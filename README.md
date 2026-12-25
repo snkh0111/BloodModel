@@ -3,11 +3,14 @@
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/snkh0111/BloodModel/actions/workflows/ci.yml/badge.svg)](https://github.com/snkh0111/BloodModel/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/snkh0111/BloodModel)](https://github.com/snkh0111/BloodModel/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 Native mathematical modeling and multi-criteria decision making (MCDM) library written in [Blood](https://github.com/anomalyco/blood).
 
-The current **BloodModel `v0.1.0`** release line (built with **Blood compiler `0.0.23`**) delivers the `mcdm` package for dense, finite, row-major `f64` decision matrices with benefit and cost criteria. It implements min-max normalization, Shannon entropy weighting, and TOPSIS scoring with non-chaining competition ranks, with zero runtime external dependencies.
+The current **BloodModel `v0.1.0`** release (built with **Blood compiler `0.0.23`**) delivers the `mcdm` package for dense, finite, row-major `f64` decision matrices with benefit and cost criteria. It implements min-max normalization, Shannon entropy weighting, and TOPSIS scoring with non-chaining competition ranks, with zero runtime external dependencies.
+
+BloodModel is in early development. Public APIs may change before `v1.0.0`.
 
 ## Scope and Use Cases
 
@@ -33,7 +36,14 @@ Note on versions: **BloodModel `v0.1.0`** is the version of this library; **Bloo
 
 ## Using `mcdm` in a Standalone Project
 
-Blood has no central package registry yet. Add `packages/mcdm` from Git in your project's `package.blood` (verified on Blood `0.0.23` with a pinned 40-hex commit SHA):
+Blood has no central package registry yet. Add `packages/mcdm` from GitHub in your project:
+
+```sh
+blood pkg add github:snkh0111/BloodModel@v0.1.0 --path packages/mcdm
+blood pkg lock
+```
+
+Or declare the dependency in `package.blood`:
 
 ```blood
 Package {
@@ -45,7 +55,7 @@ Package {
             name: "mcdm"
             source: .Git {
                 url: "https://github.com/snkh0111/BloodModel.git"
-                rev: "<40-hex-commit-sha>"
+                tag: "v0.1.0"
                 path: "packages/mcdm"
             }
         }
@@ -53,7 +63,7 @@ Package {
 }
 ```
 
-Once the `v0.1.0` release tag is published (planned for M7B after final RC review), you can alternatively use `blood pkg add github:snkh0111/BloodModel@v0.1.0 --path packages/mcdm` or `tag: "v0.1.0"` instead of `rev`. No release tag has been pushed yet during M7A.
+To pin a specific commit instead of a release tag, replace `tag: "v0.1.0"` with `rev: "<40-hex-commit-sha>"`.
 
 Lock and run:
 

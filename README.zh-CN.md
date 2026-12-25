@@ -3,11 +3,14 @@
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/snkh0111/BloodModel/actions/workflows/ci.yml/badge.svg)](https://github.com/snkh0111/BloodModel/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/snkh0111/BloodModel)](https://github.com/snkh0111/BloodModel/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 使用 [Blood](https://github.com/anomalyco/blood) 原生编写的数学建模与多准则决策（MCDM）算法库。
 
-当前 **BloodModel `v0.1.0`** 主线（基于 **Blood 编译器 `0.0.23`** 构建与验证）提供 `mcdm` 核心包，面向包含效益型与成本型指标的稠密、有限、行优先 `f64` 决策矩阵，实现极差标准化、香农熵权法、TOPSIS 及非链式并列竞赛排名，核心库零外部运行时依赖。
+当前 **BloodModel `v0.1.0`** 版本（基于 **Blood 编译器 `0.0.23`** 构建与验证）提供 `mcdm` 核心包，面向包含效益型与成本型指标的稠密、有限、行优先 `f64` 决策矩阵，实现极差标准化、香农熵权法、TOPSIS 及非链式并列竞赛排名，核心库零外部运行时依赖。
+
+BloodModel 仍处于早期开发阶段，`v1.0.0` 之前公开 API 可能发生变更。
 
 ## 定位与适用场景
 
@@ -33,7 +36,14 @@
 
 ## 独立项目依赖接入
 
-Blood 目前没有中心包注册表。在独立项目的 `package.blood` 中通过 Git 引用 `packages/mcdm`（已在 Blood `0.0.23` 下使用完整 40 位 commit SHA 实测通过）：
+Blood 目前没有中心包注册表。在独立项目中从 GitHub 添加 `packages/mcdm`：
+
+```sh
+blood pkg add github:snkh0111/BloodModel@v0.1.0 --path packages/mcdm
+blood pkg lock
+```
+
+或在 `package.blood` 中显式声明：
 
 ```blood
 Package {
@@ -45,7 +55,7 @@ Package {
             name: "mcdm"
             source: .Git {
                 url: "https://github.com/snkh0111/BloodModel.git"
-                rev: "<40-hex-commit-sha>"
+                tag: "v0.1.0"
                 path: "packages/mcdm"
             }
         }
@@ -53,7 +63,7 @@ Package {
 }
 ```
 
-在 `v0.1.0` 正式标签发布后（计划于 M7B 阶段经最终人工评审后执行），也可改为 `blood pkg add github:snkh0111/BloodModel@v0.1.0 --path packages/mcdm` 或将 `rev` 替换为 `tag: "v0.1.0"`。当前 M7A 阶段尚未推送任何版本 Tag。
+如需锁定到特定提交而非版本标签，可将 `tag: "v0.1.0"` 替换为 `rev: "<40-hex-commit-sha>"`。
 
 锁定依赖并运行：
 

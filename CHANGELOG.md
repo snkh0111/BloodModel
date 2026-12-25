@@ -1,14 +1,18 @@
 # Changelog
 
-## v0.1.0 (Unreleased — M7A Release Candidate Audit)
+## [v0.1.0] - 2026-12-25
 
-First planned release of **BloodModel · MCDM**, a native Blood library for dense finite real-valued multi-criteria decision making. Original M7 was split into **M7A** (Release Candidate Audit) and **M7B** (Official `v0.1.0` Release). Release tag and GitHub Release have not been created yet (scheduled for M7B after human review).
+Initial official release of **BloodModel · MCDM**, a native Blood library for dense finite real-valued multi-criteria decision making. Built and verified with **Blood compiler `0.0.23`**.
+
+> BloodModel is in early development. Public APIs may change before `v1.0.0`.
 
 ### Added
 
+- **M7B Official Release Preparation**:
+  - Finalized `docs/releases/v0.1.0.md` release notes and added Latest Release badges and tag-based install docs in `README.md` and `README.zh-CN.md`.
+  - Added tag-triggered standalone consumer installation verification jobs in `.github/workflows/ci.yml` (runs on Ubuntu and Windows outside the repository checkout when `refs/tags/v*` is pushed).
 - **M7A Release Candidate Audit**:
-  - Added GitHub Release Notes draft at `docs/releases/v0.1.0.md`.
-  - Added `Verify PowerShell error propagation` negative self-test step in the Windows CI job.
+  - Prepared Release Notes draft and added `Verify PowerShell error propagation` negative self-test step in the Windows CI job.
   - Added `docs/reports/M7A.md` and split M7 into M7A / M7B in `ROADMAP.md`.
 
 - **M0 Toolchain & Smoke Tests**: Windows x64 environment (Blood `0.0.23`, LLVM/Clang `20.1.8`, MSVC + Windows SDK), `packages/mcdm`, `env.ps1`, `test.cmd`, and Linux CI workflow configuration (`.github/workflows/ci.yml`).

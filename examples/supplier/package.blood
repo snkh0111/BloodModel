@@ -1,0 +1,6 @@
+Package {
+    name: "supplier"
+    version: "0.1.0"
+    entry: "supplier.main"
+    deps: [Dep { name: "mcdm" }]
+}

@@ -1,0 +1,101 @@
+namespace supplier
+
+// Synthetic supplier evaluation walkthrough (illustrative data only).
+// Usage:
+//   blood run supplier.main                  built-in synthetic dataset (6 suppliers, 5 criteria)
+//   blood run supplier.main -- FILE.csv      custom CSV with matching header + 5 criteria columns
+// Directions: unit_price (-), lead_time_days (-), on_time_rate_pct (+),
+//             quality_score (+), after_sales_score (+).
+
+@derive(Copy, std.Eq)
+pub enum CsvError { Empty, BadRow { line: u64 }, BadNumber { line: u64, col: u64 } }
+
+pub struct Table { names: Vec<str>, matrix: mcdm.DecisionMatrix }
+
+pub fn sample_csv() -> str {
+    "supplier,unit_price,lead_time_days,on_time_rate_pct,quality_score,after_sales_score\nNorthStar,48.0,12,91.5,86,78\nApexCore,52.5,7,97.2,93,88\nMeridian,43.0,18,84.0,79,72\nVanguard,55.0,9,95.8,95,91\nHarborLine,46.5,14,89.0,84,80\nCrestTech,50.0,11,93.4,89,85\n"
+}
+
+pub fn directions() -> Vec<mcdm.Direction> {
+    [.Cost, .Cost, .Benefit, .Benefit, .Benefit]
+}
+
+pub fn preference_weights() -> Vec<f64> {
+    [0.30, 0.20, 0.20, 0.20, 0.10]
+}
+
+pub fn parse_table(text: str) -> Table fails { CsvError } {
+    let lines = text.lines()
+    if lines.len() < 2 { fail .Empty }
+    let dirs = directions()
+    let cols = dirs.len()
+    let names = Vec.new<str>()
+    let values = Vec.new<f64>()
+    for k in 1..lines.len() {
+        let line = lines[k].trim()
+        if line.is_empty() { continue }
+        let cells = line.split(",")
+        if cells.len() != cols + 1 { fail .BadRow { line: k + 1 } }
+        names.push(cells[0].trim())
+        for j in 0..cols {
+            let parsed = try std.num.parse_f64(cells[j + 1].trim())
+            let .Ok(v) = parsed else { fail .BadNumber { line: k + 1, col: j + 1 } }
+            values.push(v)
+        }
+    }
+    if names.is_empty() { fail .Empty }
+    let rows = names.len()
+    Table {
+        names: move names,
+        matrix: mcdm.DecisionMatrix { rows: rows, cols: cols, values: move values, directions: move dirs }
+    }
+}
+
+pub fn fmt6(x: f64) -> str {
+    let scaled = std.f64.round(x * 1000000.0).to_u64()
+    let int_part = scaled / 1000000
+    let digits = "${scaled % 1000000}"
+    let s = "$int_part."
+    for _ in digits.len()..6u64 { s.push("0") }
+    s.push(digits)
+    s
+}
+
+priv fn section(title: str, names: Vec<str>, r: mcdm.TopsisResult) -> str {
+    let s = "\n$title\n  weights:"
+    for w in r.weights {
+        s.push(" ")
+        s.push(fmt6(w))
+    }
+    s.push("\n")
+    for i in 0..names.len() {
+        s.push("  ${names[i]}  score ${fmt6(r.scores[i])}  D+ ${fmt6(r.d_plus[i])}  D- ${fmt6(r.d_minus[i])}  rank ${r.ranks[i]}\n")
+    }
+    s
+}
+
+pub fn report(t: Table) -> str fails { mcdm.MatrixError, mcdm.TopsisError } {
+    let auto = mcdm.entropy_topsis(t.matrix)?
+    let equal = mcdm.topsis(auto.normalized, Vec.filled<f64>(t.matrix.cols, 1.0))?
+    let pref = mcdm.topsis(auto.normalized, preference_weights())?
+    let out = "Supplier evaluation (synthetic data): ${t.matrix.rows} suppliers, ${t.matrix.cols} criteria\n"
+    out.push(section("Equal weights", t.names, equal))
+    out.push(section("Procurement preference weights", t.names, pref))
+    out.push("\nEntropy per criterion:")
+    for h in auto.entropy {
+        out.push(" ")
+        out.push(fmt6(h))
+    }
+    out.push("\n")
+    out.push(section("Entropy weights (sample dispersion, not preference)", t.names, auto.evaluation))
+    out
+}
+
+pub fn main() fails { std.sys.IoError, std.Malformed, CsvError, mcdm.MatrixError, mcdm.TopsisError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let text = if args.len() > 0 { std.sys.Fs.read_text(args[0])? } else { sample_csv() }
+        let t = parse_table(text)?
+        std.sys.Stdio.write_out(std.bytes.of_str(report(t)?))?
+    }
+}

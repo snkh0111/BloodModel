@@ -1,0 +1,7 @@
+supplier,unit_price,lead_time_days,on_time_rate_pct,quality_score,after_sales_score
+NorthStar,48.0,12,91.5,86,78
+ApexCore,52.5,7,97.2,93,88
+Meridian,43.0,18,84.0,79,72
+Vanguard,55.0,9,95.8,95,91
+HarborLine,46.5,14,89.0,84,80
+CrestTech,50.0,11,93.4,89,85

@@ -1,0 +1,95 @@
+namespace sustainability
+
+// Synthetic urban sustainability evaluation walkthrough (illustrative data only).
+// Usage:
+//   blood run sustainability.main                  built-in synthetic dataset (6 cities, 6 criteria)
+//   blood run sustainability.main -- FILE.csv      custom CSV with matching header + 6 criteria columns
+// Directions: gdp_per_capita_kusd (+), pm25_ug_m3 (-), renewable_share_pct (+),
+//             water_use_m3_per_capita (-), green_space_pct (+), transit_access_pct (+).
+
+@derive(Copy, std.Eq)
+pub enum CsvError { Empty, BadRow { line: u64 }, BadNumber { line: u64, col: u64 } }
+
+pub struct Table { names: Vec<str>, matrix: mcdm.DecisionMatrix }
+
+pub fn sample_csv() -> str {
+    "city,gdp_per_capita_kusd,pm25_ug_m3,renewable_share_pct,water_use_m3_per_capita,green_space_pct,transit_access_pct\nNorthport,42.0,18.5,38.0,165,34.0,78.0\nRiverbend,36.5,24.0,22.5,190,28.5,64.0\nGreenfield,39.0,11.2,61.0,132,48.0,82.0\nSunvale,51.0,29.5,19.0,210,25.0,71.0\nHarbortown,44.5,15.0,47.5,148,41.0,86.0\nHighridge,31.0,13.8,54.0,140,45.5,69.0\n"
+}
+
+pub fn directions() -> Vec<mcdm.Direction> {
+    [.Benefit, .Cost, .Benefit, .Cost, .Benefit, .Benefit]
+}
+
+pub fn parse_table(text: str) -> Table fails { CsvError } {
+    let lines = text.lines()
+    if lines.len() < 2 { fail .Empty }
+    let dirs = directions()
+    let cols = dirs.len()
+    let names = Vec.new<str>()
+    let values = Vec.new<f64>()
+    for k in 1..lines.len() {
+        let line = lines[k].trim()
+        if line.is_empty() { continue }
+        let cells = line.split(",")
+        if cells.len() != cols + 1 { fail .BadRow { line: k + 1 } }
+        names.push(cells[0].trim())
+        for j in 0..cols {
+            let parsed = try std.num.parse_f64(cells[j + 1].trim())
+            let .Ok(v) = parsed else { fail .BadNumber { line: k + 1, col: j + 1 } }
+            values.push(v)
+        }
+    }
+    if names.is_empty() { fail .Empty }
+    let rows = names.len()
+    Table {
+        names: move names,
+        matrix: mcdm.DecisionMatrix { rows: rows, cols: cols, values: move values, directions: move dirs }
+    }
+}
+
+pub fn fmt6(x: f64) -> str {
+    let scaled = std.f64.round(x * 1000000.0).to_u64()
+    let int_part = scaled / 1000000
+    let digits = "${scaled % 1000000}"
+    let s = "$int_part."
+    for _ in digits.len()..6u64 { s.push("0") }
+    s.push(digits)
+    s
+}
+
+priv fn section(title: str, names: Vec<str>, r: mcdm.TopsisResult) -> str {
+    let s = "\n$title\n  weights:"
+    for w in r.weights {
+        s.push(" ")
+        s.push(fmt6(w))
+    }
+    s.push("\n")
+    for i in 0..names.len() {
+        s.push("  ${names[i]}  score ${fmt6(r.scores[i])}  D+ ${fmt6(r.d_plus[i])}  D- ${fmt6(r.d_minus[i])}  rank ${r.ranks[i]}\n")
+    }
+    s
+}
+
+pub fn report(t: Table) -> str fails { mcdm.MatrixError, mcdm.TopsisError } {
+    let auto = mcdm.entropy_topsis(t.matrix)?
+    let equal = mcdm.topsis(auto.normalized, Vec.filled<f64>(t.matrix.cols, 1.0))?
+    let out = "Urban sustainability evaluation (synthetic data): ${t.matrix.rows} cities, ${t.matrix.cols} criteria\n"
+    out.push(section("Equal weights", t.names, equal))
+    out.push("\nEntropy per criterion:")
+    for h in auto.entropy {
+        out.push(" ")
+        out.push(fmt6(h))
+    }
+    out.push("\n")
+    out.push(section("Entropy weights (sample dispersion, not policy target)", t.names, auto.evaluation))
+    out
+}
+
+pub fn main() fails { std.sys.IoError, std.Malformed, CsvError, mcdm.MatrixError, mcdm.TopsisError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let text = if args.len() > 0 { std.sys.Fs.read_text(args[0])? } else { sample_csv() }
+        let t = parse_table(text)?
+        std.sys.Stdio.write_out(std.bytes.of_str(report(t)?))?
+    }
+}

@@ -1,0 +1,6 @@
+Package {
+    name: "sustainability"
+    version: "0.1.0"
+    entry: "sustainability.main"
+    deps: [Dep { name: "mcdm" }]
+}

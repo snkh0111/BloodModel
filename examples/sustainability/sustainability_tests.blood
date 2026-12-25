@@ -1,0 +1,29 @@
+namespace sustainability
+
+test "synthetic sustainability dataset matches Python Decimal reference" {
+    let t = parse_table(sample_csv())?
+    assert t.names.len() == 6 && t.matrix.cols == 6
+    let auto = mcdm.entropy_topsis(t.matrix)?
+    let equal = mcdm.topsis(auto.normalized, Vec.filled<f64>(6, 1.0))?
+    assert equal.ranks == [4, 6, 1, 5, 2, 3]
+    assert auto.evaluation.ranks == [4, 6, 1, 5, 2, 3]
+    assert std.f64.abs(auto.evaluation.weights[2] - 0.200065) < 1e-6
+    assert std.f64.abs(auto.evaluation.scores[2] - 0.792913) < 1e-6
+    assert std.f64.abs(auto.evaluation.scores[4] - 0.748152) < 1e-6
+}
+
+test "report formats equal and entropy evaluations" {
+    let text = report(parse_table(sample_csv())?)?
+    assert text.contains("Equal weights")
+    assert text.contains("Entropy weights")
+    assert text.contains("Greenfield  score 0.792913")
+    assert text.contains("Riverbend  score 0.181910")
+}
+
+test "csv parser reports malformed row and number positions" {
+    let bad_row = try { let _ = parse_table("h\nA,1,2\n")?; false }
+        catch { CsvError.BadRow { line } => line == 2, _ => ? }
+    let bad_num = try { let _ = parse_table("h\nA,1,2,3,4,oops,6\n")?; false }
+        catch { CsvError.BadNumber { line, col } => line == 2 && col == 5, _ => ? }
+    assert bad_row && bad_num
+}

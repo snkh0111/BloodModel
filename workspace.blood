@@ -1,3 +1,9 @@
 Workspace {
-    members: ["packages/mcdm", "examples/equipment", "bench/mcdm_bench"]
+    members: [
+        "packages/mcdm",
+        "examples/equipment",
+        "examples/supplier",
+        "examples/sustainability",
+        "bench/mcdm_bench"
+    ]
 }

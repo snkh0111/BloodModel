@@ -1,103 +1,74 @@
 # BloodModel 开发交接
 
+## Stage-Gate 状态
+
+- **Current Stage**: M6
+- **Approved Scope**: M6 only（开源工程规范、中英文文档、数学算法文档、独立项目接入验证、新增应用案例、Benchmark 校验和修复、CI 升级与 Windows CI、发布前质量验证）
+- **Review Status**: REVIEW_PENDING
+- **Next Proposed Stage**: M7（`v0.1.0` 正式发布准备、最终审计、Git Tag 与 GitHub Release）
+- **Next Stage Authorized**: NO
+
 ## 新对话入口
 
-项目位于 D:\BloodModel，远端仓库为 `https://github.com/snkh0111/BloodModel`（分支 `main`），目标为 Blood 原生数学建模库，首版只做 MCDM。请先读 AGENTS.md 和 packages/mcdm/AGENTS.md，再检查 git status。
+远端仓库：`https://github.com/snkh0111/BloodModel`（分支 `main`）。开始任务前先读 `AGENTS.md`、`ROADMAP.md`、`packages/mcdm/AGENTS.md` 与本文件，再检查 `git status`、当前分支、最近提交与 CI 状态。详细历史见 `docs/reports/`。
 
-## 当前状态 · 2026-12-25 · M5 完成，Windows x64、Linux (`snkh`) 与 GitHub Actions CI 全部实测通过
+## Completed Work（截至 M6）
 
-- **M0**：完成 Windows x64 本地环境。Blood 0.0.23、LLVM 20.1.8 在 `.tools`，MSVC 和 Windows SDK 由系统提供。
-- **M1**：`packages/mcdm/matrix.blood` 实现 `Direction`、`DecisionMatrix`、`NormalizedMatrix`、`MatrixError`、`validate`、`normalize`（`matrix_tests.blood` 10 项，`lib.blood` 4 项冒烟测试）。
-- **M2**：`packages/mcdm/topsis.blood` 实现 `topsis`、`TopsisResult`、`TopsisError`（`topsis_tests.blood` 10 项）。
-- **M3**：`packages/mcdm/entropy.blood` 实现 `entropy_weights(z)`、`entropy_topsis(m)`（`entropy_tests.blood` 10 项）。`validation/compare.py` 固定案例 VM 与原生各通过 22 项，未改写基准。
-- **M4**：完成大批量随机矩阵验证、极端数据压力测试、算法性质测试、跨语言精度分析与数值稳定性修复（`validation/m4_suite.py` 301 用例、`packages/mcdm/stability_tests.blood` 11 项），修复近均匀列相消、近零熵 `1 - d` 相消和 TOPSIS 宽矩阵逐列 `hypot` 累加误差。
-- **M5**：完成发布准备、工作区整合、可运行示例、性能基准与热路径优化：
-  1. **修复精确 2 的幂次缩放常量**：修正 `packages/mcdm/entropy.blood` 中 `column_pow2_scale` 的 `2^400` / `2^800` 位模式（`6408622269748215808` / `8210062120696414208`），在 `stability_tests.blood` 新增与反复乘 2 及位精确往返比对的回归测试。
-  2. **工作区与可运行示例**：新增根目录 `workspace.blood`（成员：`packages/mcdm`、`examples/equipment`、`bench/mcdm_bench`）及示例包 `examples/equipment`（`equipment.blood` + `equipment_tests.blood` 6 项测试），支持内置三设备案例及自定义 CSV（`blood run equipment.main -- FILE.csv +-`）。
-  3. **性能基准与热路径优化**：新增 `bench/mcdm_bench`（8 项基准）。合并 `entropy_topsis` 中重复的 `checked_bounds` 校验，并将 `topsis` 距离计算由每行 3 遍改为单遍 Neumaier 补偿平方和 + 仅在 `peak < 2^-450` 时走冷路径缩放（新增 `tiny weighted gaps keep relative precision instead of underflowing` 回归测试，共 52 项测试）。
-     - `blood bench bench/mcdm_bench`（Windows x64, `-O3`）：`topsis_1000x20` **180.4 µs → 95.8 µs (-46.9%)**，`entropy_topsis_10000x10` **4.44 ms → 3.84 ms (-13.4%)**，`entropy_topsis_1000x20` 601.5 µs → 591.5 µs (-1.7%)，`entropy_topsis_50x1000` 1.53 ms → 1.56 ms (+1.3%)，RSS 3.8–5.7 MiB。
-     - 注：`blood bench --compare m5-baseline --save m5-opt1` 因两轮自动调整迭代次数导致累积 `acc` 报 `CHECKSUM_MISMATCH`（退出码 1），非计算结果错误。
-  4. **双语文档、变更日志与 CI**：重写 `README.md` 为中英文双语快速入门（含平台实测状态与基准表），新增 `CHANGELOG.md`，更新 `test.cmd` 与 `.github/workflows/ci.yml` 覆盖全工作区检查、示例运行与跨语言验证。
+- **M0–M5**：工具链初始化、`mcdm` 核心库（`matrix.blood` / `topsis.blood` / `entropy.blood` / `stability_tests.blood`）、工作区、`examples/equipment`、`bench/mcdm_bench`、301 用例 80 位 Decimal 跨语言验证、Linux (`snkh`) 与 GitHub Actions Linux CI 全部通过（见 `CHANGELOG.md`）。
+- **M6.1 开源工程规范**：新增 `LICENSE`（MIT，`Copyright (c) 2026 snkh0111` — 待人工确认版权署名）、`CONTRIBUTING.md`、`SECURITY.md`、`ROADMAP.md`、完善 `.gitignore`、新增 `.github/ISSUE_TEMPLATE/`（bug / algorithm proposal / config）与 `.github/PULL_REQUEST_TEMPLATE.md`；核对并修正 `CHANGELOG.md`（`equipment_tests` 实际为 5 项，此前误记为 6 项）。
+- **M6.2 中英文文档**：保持 `README.md` 简洁英文工程风格并补齐全部必需章节（含独立项目接入、Error Handling、Examples、Limitations、License、Contributing），新增 `README.zh-CN.md` 并建立中英文双向跳转。
+- **M6.3 数学算法文档**：新增 `docs/algorithms/` 下 5 份完整规格文档（`normalization.md`、`entropy-weighting.md`、`topsis.md`、`entropy-topsis.md`、`numerical-stability.md`），均含公式、符号、流程、复杂度、边界、数值稳定性、示例、局限与经核实的学术参考文献及 DOI。
+- **M6.4 独立项目接入验证**：在仓库外分别于 Windows（`https://github.com/snkh0111/BloodModel.git` 固定 40 位 SHA）和 Linux `snkh`（`file://` 本地 Git 仓库固定 SHA）验证通过 `blood pkg lock`、`blood check` 与 `blood run`，并准确记录 Blood `0.0.23` `.Path` 限制。
+- **M6.5 应用案例**：保留 `examples/equipment`，新增两个标注**合成数据**的独立可运行案例及 50 位 Decimal 核对脚本：`examples/supplier`（6 供应商 × 5 指标，3 项测试）与 `examples/sustainability`（6 城市 × 6 指标，3 项测试），加入 `workspace.blood`。
+- **M6.6 Benchmark 与 CI**：定位并修复 `bench/mcdm_bench/bench.blood` 校验和随 `b.step()` 自动调参迭代次数变化的根因（改为循环结束后对单次完整输出计算 FNV-1a 摘要，循环内保留 `.black_box()`）；CI 升级 `actions/checkout@v4` → `@v6`（Node.js 24），新增 `windows-2022` CI 任务、两个合成案例校验与 benchmark 校验和稳定性检查。
+- **M6.7 发布前质量验证与治理**：更新 `AGENTS.md` 与 `test.cmd`，创建独立阶段报告 `docs/reports/M6.md`。
 
-### 最新实测结果（Windows x64，禁用判定缓存 `$env:BLOOD_NO_VERDICT_CACHE = '1'`）
+## Architecture Decisions
 
-- `.\test.cmd`：退出码 **0**；`blood check` 通过、`blood lint` 0 项、VM **52/52** 通过、原生 **52/52** 通过、`equipment.main` 输出与预期一致。
-- `blood run equipment.main -- validation/case.csv +-`：退出码 **0**，输出等权 `[1, 3, 1]`、熵权 `[0.435815, 0.564185]`、名次 `[1, 3, 2]`；非法方向 `+x` 退出码 **1** 并报 `equipment.CsvError`。
-- `python validation/compare.py`：退出码 **0**；固定设备案例 VM 与原生各通过 22 项；M4 53 项代表用例 VM 与原生全部通过；原生 301 用例全量对照（147,964 项检查）**0 失败**，名次 **276/276** 一致，47 组性质对照全部通过（最大漂移 `7.094e-12`）：
-  - `normalized`：`2.553e-16` / rel `2.746e-16` (2 ULP)
-  - `entropy`：`2.008e-16` / rel `3.460e-16` (3 ULP)
-  - `weights`：`1.708e-16` / rel `6.333e-16` (4 ULP)
-  - `d_plus`：`1.960e-16` / rel `7.017e-13` (3491 ULP，源于 `f64` 中 `1 - z` 条件数放大，远低于 `1e-10` 契约)
-  - `d_minus`：`1.500e-16` / rel `5.823e-16` (4 ULP)
-  - `scores`：`2.305e-16` / rel `4.869e-16` (4 ULP)
-  - 极端压力分类（54,810 项）：最大绝对误差 `1.960e-16`，最大相对误差 `4.573e-16`（≤3 ULP）。
+- 核心 `packages/mcdm` 公开 API 与数值算法在 M6 保持不变。
+- `bench/mcdm_bench` 保留单次迭代完整结果 `last` 并在循环外计算 FNV-1a 摘要，避免在热循环内引入哈希开销，同时保证跨 `--samples` / `ips` 校验和完全一致。
+- 独立外部项目在 Blood `0.0.23` 下必须使用 `.Git` 依赖（`.Path` 仅支持同一 workspace 内成员）。
+- M6 未创建任何 Git Tag 或 GitHub Release。
 
-## 本地命令
+## Verified Results（2026-12-25，禁用判定缓存 `BLOOD_NO_VERDICT_CACHE=1`）
 
-~~~powershell
-cd D:\BloodModel
-$env:BLOOD_NO_VERDICT_CACHE = '1'
-.\test.cmd
-. .\env.ps1
-python validation/compare.py
-blood run equipment.main
-blood run equipment.main -- validation/case.csv +-
-blood bench bench/mcdm_bench
+### Windows x64（Blood `0.0.23`, Clang `20.1.8`, MSVC + Windows SDK）
+
+- `.\test.cmd`：退出码 `0`；`blood check` 通过、`blood lint` `0 lint findings`、VM **58/58**、原生 **58/58**、`equipment.main` / `supplier.main` / `sustainability.main` 全部正常。
+- `blood run equipment.main -- validation/case.csv +-`：输出与预期一致。
+- `python examples/supplier/verify.py --check-blood`：18 行对照全部通过（`1e-6` 舍入容差）。
+- `python examples/sustainability/verify.py --check-blood`：12 行对照全部通过（`1e-6` 舍入容差）。
+- `python validation/compare.py`：退出码 `0`；固定案例每引擎 22 项；M4 53 项 VM/原生代表用例通过；原生 301 用例 / 147,964 项检查 **0 失败**，名次 **276/276**，47 组性质对照（最大漂移 `7.094e-12`）。
+- `blood bench bench/mcdm_bench`：`--samples 3 --save m6-check` 与 `--samples 5 --compare m6-check` 退出码 `0`（8 项基准校验和全部一致，含 `ips` 从 8→4 及 256→128 的变化用例）。
+- 独立项目接入（仓库外临时目录，GitHub `rev=bf415b76a1819ebe6f29400b46d02f5aa0f655c3`）：`blood pkg lock`、`blood pkg lock --offline`、`blood check`、`blood run` 全部通过（退出码 `0`）；`.Path` 外部路径按预期被 Blood `0.0.23` 拒绝。
+
+### Linux x86_64（`snkh`, Ubuntu Linux `7.0.0-48-generic`, Blood `0.0.23`, Clang `21.1.8`, Python `3.14.4`）
+
+- `blood check`、`blood lint`（0 项）、VM **58/58**、原生 **58/58** 全部通过。
+- `equipment.main -- validation/case.csv +-`、`supplier/verify.py --check-blood`（18 行）、`sustainability/verify.py --check-blood`（12 行）全部通过。
+- `python3 validation/compare.py`：退出码 `0`；固定案例每引擎 22 项；53 项 VM/原生代表用例通过；原生 301 用例 / 147,964 项检查 **0 失败**，名次 **276/276**，47 组性质对照（最大漂移 `7.094e-12`）。
+- `blood bench bench/mcdm_bench -k entropy_topsis_10x5`：`--samples 2 --save linux-m6` 与 `--samples 3 --compare linux-m6` 退出码 `0`。
+- 独立项目接入（`/tmp/bm-consumer-linux`，`file://` 本地 Git 仓库固定 SHA）：`blood pkg lock`、`blood check`、`blood run` 全部通过（退出码 `0`）。
+
+## Known Issues
+
+- Blood `0.0.23` 不支持在 workspace 外使用 `.Path` 依赖。
+- Blood `0.0.23` 为 pre-alpha，Windows 官方支持仍属实验性质。
+- `d_plus` 在 `z ≈ 1` 时受 `1 - z` 固有条件数影响（实测最大相对误差 `7.017e-13`，3491 ULP，远低于 `1e-10` 契约）。
+- `1e-12` 并列阈值严格作用于二进制 `f64` 得分。
+
+## Pending Decisions
+
+1. 确认 `LICENSE` 中的版权署名（当前写入 `Copyright (c) 2026 snkh0111`）是否满足正式发布要求。
+2. 人工评审 M6 并确认 GitHub Actions（Linux + Windows）结果后，是否明确授权进入 **M7**（`v0.1.0` 正式打 Tag 与发布 GitHub Release）。
+
+## 常用命令
+
+~~~sh
+blood check && blood lint && blood test --engine vm && blood test
+python3 validation/compare.py
+python3 examples/supplier/verify.py --check-blood
+python3 examples/sustainability/verify.py --check-blood
+blood bench bench/mcdm_bench --samples 3 --save baseline
+blood bench bench/mcdm_bench --samples 5 --compare baseline
 ~~~
-
-## 关键文件
-
-- `workspace.blood`：工作区清单（`packages/mcdm`、`examples/equipment`、`bench/mcdm_bench`）
-- `packages/mcdm/matrix.blood` / `matrix_tests.blood`：M1 矩阵校验与极差标准化（10 测试）
-- `packages/mcdm/topsis.blood` / `topsis_tests.blood`：M2 手动赋权 TOPSIS、共享 `CompSum`/`checked_bounds`、单遍补偿范数 + 冷路径缩放与竞赛排名（10 测试）
-- `packages/mcdm/entropy.blood` / `entropy_tests.blood`：M3 熵权与 `entropy_topsis` 组合入口、精确 2 的幂次缩放与双路径高精度熵（10 测试）
-- `packages/mcdm/stability_tests.blood`：M4/M5 性质测试、极端压力、2 的幂次缩放与极小间隙防下溢测试（13 测试）
-- `packages/mcdm/lib.blood`：基础距离与冒烟测试（4 测试）
-- `examples/equipment/`：可运行设备选型与 CSV CLI 示例（6 测试）
-- `bench/mcdm_bench/`：`blood bench` 基准套件（8 项）
-- `validation/case.csv`、`reference.py`、`expected.json`：固定 50 位 Decimal 基准对照（禁止自动覆写）
-- `validation/m4_suite.py`、`compare.py`：M4 80 位 Decimal 独立参考、301 用例批量对照与跨语言精度报告
-- `README.md`、`CHANGELOG.md`、`.github/workflows/ci.yml`：双语快速入门、变更日志与 CI 配置
-
-## 决策与测试基准
-
-按行存储 `f64`，行代表方案，列代表指标。`normalize` 自动校验，保留输入顺序、原始列号及 `constant` 掩码。常量列置零，后续赋权忽略，全常量报 `NoVariation`，极差溢出报 `RangeOverflow`。错误坐标从 0 开始。
-
-`validation/case.csv`、`reference.py`、`expected.json` 为固定对照，禁止自动刷新基准。`topsis` 与 `entropy_topsis` 均不重复归一化；`entropy_topsis` 只执行一次 `checked_bounds`。`1e-12` 并列边界不链式扩张，且已知 `0.5 - (0.5 - 1e-12)` 在二进制浮点中约为 `1.0000889e-12 > 1e-12`。
-
-### Linux (`snkh`) 实测结果（2026-12-25）
-
-- 环境：`snkh`（Ubuntu x86_64，Linux `7.0.0-48-generic`，Ubuntu Clang `21.1.8`，Python `3.14.4`）。因 `snkh` 直连 `release-assets.githubusercontent.com` 失败，已从 Windows 下载并校验 SHA256（`22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a`）后上传至 `~/blood-sdk/`，工作区快照解压至 `~/BloodModel/`。
-- **发现并修复 CI 真实缺陷**：`blood-0.0.23-linux-x86_64.tar.gz` 解压后 `blood` 二进制位于根目录（`blood-sdk/blood`），而非 `*/bin/blood`。已修复 `.github/workflows/ci.yml` 的查找表达式（`find ... -type f -name blood -executable -print -quit`）并补充 `clang` / `lld` 安装守卫。
-- **全部通过**（`BLOOD_NO_VERDICT_CACHE=1`）：
-  - `blood --version`：`blood 0.0.23 (#304e45c1, store vintage #ce5d0f30)`
-  - `blood check`：通过
-  - `blood lint`：`0 lint findings`
-  - `blood test --engine vm`：**52/52 通过**（0 失败 / 0 拒绝）
-  - `blood test`（native）：**52/52 通过**（0 失败 / 0 拒绝）
-  - `blood run equipment.main` 与 `blood run equipment.main -- validation/case.csv +-`：输出与 Windows 完全一致
-  - `python3 validation/compare.py`：退出码 **0**；固定案例 VM 与原生各通过 22 项；M4 53 项代表用例 VM 与原生全部通过；原生 301 用例全量对照（147,964 项检查）**0 失败**，名次 **276/276** 一致，47 组性质对照全部通过（最大漂移 `7.094e-12`）：
-    - `normalized`：`2.485e-16` / rel `2.746e-16` (2 ULP)
-    - `entropy`：`2.008e-16` / rel `3.460e-16` (3 ULP)
-    - `weights`：`1.708e-16` / rel `6.333e-16` (4 ULP)
-    - `d_plus`：`1.960e-16` / rel `7.017e-13` (3491 ULP，源于 `f64` 中 `1 - z` 条件数放大)
-    - `d_minus`：`1.500e-16` / rel `5.823e-16` (4 ULP)
-    - `scores`：`2.305e-16` / rel `4.869e-16` (4 ULP)
-    - 极端压力分类（54,810 项）：最大绝对误差 `1.960e-16`，最大相对误差 `4.573e-16`（≤3 ULP）
-
-### GitHub 仓库与 CI 实测结果（2026-12-25）
-
-- 已创建公开仓库：`https://github.com/snkh0111/BloodModel`（`origin` → `https://github.com/snkh0111/BloodModel.git`），已推送 `main`（初始提交 `f55263a`，Linux 实测文档提交 `fc88232`）。
-- 已按用户要求将 `README.md` 重写为纯英文、克制直观的工程化风格（含 CI badge、Requirements、Quickstart、Usage、API、Numerical Contract、Example CLI、Verification and Benchmarks、Layout），已同步推送至 GitHub。
-- GitHub Actions `Blood MCDM`（`ubuntu-24.04`，run `51786422804`）：**全部通过（44s）** — `Ensure Clang is available`、`Install Blood 0.0.23`、`Check, lint, and test workspace`、`Run equipment example`、`Cross-language Python comparison` 均为绿色。
-  - 注：仅有 `actions/checkout@v4` 的 Node.js 20 弃用提示（非失败）。
-
-## 未验证项
-
-- `blood bench --compare` 尚未改写为与迭代次数无关的稳定校验和。
-- `v0.1.0` Git tag / GitHub Release 尚未创建（待用户确认是否正式打 tag 发布）。
-
-## 下一步
-
-1. 如需正式发布 `v0.1.0`，打 tag `v0.1.0` 并推送 / 创建 GitHub Release。
-2. 如后续继续迭代 `v0.2.0`，按开发计划评估 CRITIC 或 AHP 赋权模块，并顺带将 CI 的 `actions/checkout@v4` 升级为较新主版本。

@@ -5,7 +5,7 @@ Native multi-criteria decision making (MCDM) library written in [Blood](https://
 | Platform | Status | Toolchain |
 |---|---|---|
 | Windows x64 | Verified locally (M0–M5) | Blood 0.0.23 · LLVM/Clang 20.1.8 · MSVC + Windows SDK |
-| Linux x86_64 | Verified locally on `snkh` (VM + native + `compare.py`); GitHub Actions workflow ready | Blood 0.0.23 · Ubuntu Clang 21.1.8 · Python 3.14.4 (`.github/workflows/ci.yml`) |
+| Linux x86_64 | Verified on `snkh` and GitHub Actions (`ubuntu-24.04`, 44s pass) | Blood 0.0.23 · Clang 21.1.8 (`snkh`) / CI `.github/workflows/ci.yml` |
 
 ---
 

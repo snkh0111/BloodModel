@@ -2,9 +2,9 @@
 
 ## 新对话入口
 
-项目位于 D:\BloodModel，目标为 Blood 原生数学建模库，首版只做 MCDM。请先读 AGENTS.md 和 packages/mcdm/AGENTS.md，再检查 git status。当前没有远端和首个提交，文件显示为未跟踪，不能依赖 git diff 还原全部工作。
+项目位于 D:\BloodModel，远端仓库为 `https://github.com/snkh0111/BloodModel`（分支 `main`），目标为 Blood 原生数学建模库，首版只做 MCDM。请先读 AGENTS.md 和 packages/mcdm/AGENTS.md，再检查 git status。
 
-## 当前状态 · 2026-12-25 · M5 完成，Windows x64 与 Linux x86_64 (`snkh`) 双平台全量实测通过
+## 当前状态 · 2026-12-25 · M5 完成，Windows x64、Linux (`snkh`) 与 GitHub Actions CI 全部实测通过
 
 - **M0**：完成 Windows x64 本地环境。Blood 0.0.23、LLVM 20.1.8 在 `.tools`，MSVC 和 Windows SDK 由系统提供。
 - **M1**：`packages/mcdm/matrix.blood` 实现 `Direction`、`DecisionMatrix`、`NormalizedMatrix`、`MatrixError`、`validate`、`normalize`（`matrix_tests.blood` 10 项，`lib.blood` 4 项冒烟测试）。
@@ -85,12 +85,18 @@ blood bench bench/mcdm_bench
     - `scores`：`2.305e-16` / rel `4.869e-16` (4 ULP)
     - 极端压力分类（54,810 项）：最大绝对误差 `1.960e-16`，最大相对误差 `4.573e-16`（≤3 ULP）
 
+### GitHub 仓库与 CI 实测结果（2026-12-25）
+
+- 已创建公开仓库：`https://github.com/snkh0111/BloodModel`（`origin` → `https://github.com/snkh0111/BloodModel.git`），已推送 `main`（初始提交 `f55263a`，Linux 实测文档提交 `fc88232`）。
+- GitHub Actions `Blood MCDM`（`ubuntu-24.04`，run `51786422804`）：**全部通过（44s）** — `Ensure Clang is available`、`Install Blood 0.0.23`、`Check, lint, and test workspace`、`Run equipment example`、`Cross-language Python comparison` 均为绿色。
+  - 注：仅有 `actions/checkout@v4` 的 Node.js 20 弃用提示（非失败）。
+
 ## 未验证项
 
-- **GitHub Actions CI（`.github/workflows/ci.yml`）**：待推送到 `https://github.com/snkh0111/BloodModel` 后查看首次运行结果。
 - `blood bench --compare` 尚未改写为与迭代次数无关的稳定校验和。
+- `v0.1.0` Git tag / GitHub Release 尚未创建（待用户确认是否正式打 tag 发布）。
 
 ## 下一步
 
-1. 推送 `main` 分支到 `https://github.com/snkh0111/BloodModel` 并观察 GitHub Actions Linux CI 通过情况；确认全绿后按需打 `v0.1.0` tag / Release。
-2. 如后续继续迭代 `v0.2.0`，按开发计划评估 CRITIC 或 AHP 赋权模块。
+1. 如需正式发布 `v0.1.0`，打 tag `v0.1.0` 并推送 / 创建 GitHub Release。
+2. 如后续继续迭代 `v0.2.0`，按开发计划评估 CRITIC 或 AHP 赋权模块，并顺带将 CI 的 `actions/checkout@v4` 升级为较新主版本。

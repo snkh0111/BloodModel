@@ -13,14 +13,12 @@ BloodModel follows a **Stage-Gate** development process. Only one explicitly app
 - **M4:** Numerical stability & cross-language verification (301 cases, 80-digit Python `Decimal`)
 - **M5:** Performance benchmarks & cross-platform verification (Windows x64, Linux `snkh`, GitHub Actions)
 - **M6 (Conditionally Passed):** Open-source engineering, MIT License, bilingual documentation, mathematical algorithm docs, standalone consumer verification, synthetic supplier & sustainability examples, benchmark checksum fix, Windows + Linux CI
+- **M7A (Passed):** Release Candidate Audit (Windows CI exit-code reliability fix & self-test, version/link/hygiene audit, RC standalone GitHub integration re-verification, Release Notes draft)
 
-## v0.1.0 — Foundation
+## v0.1.0 — Foundation (Released 2026-12-25)
 
-Original M7 has been split into **M7A** and **M7B** following the M6 human technical review:
-
-- **M7A (Current — Pending Review):** Release Candidate Audit (Windows CI exit-code reliability fix & self-test, version/link/hygiene audit, `docs/releases/v0.1.0.md` draft, RC-commit standalone GitHub integration re-verification, full final verification)
-- **M7B (Planned — Not Authorized):** Official `v0.1.0` Release (Git tag `v0.1.0`, GitHub Release, published Release Notes, tag-based consumer install reproduction)
-- **M8 (Planned):** Ecosystem integration & community building
+- **M7B (Current — Pending Review):** Official `v0.1.0` Release — tag [`v0.1.0`](https://github.com/snkh0111/BloodModel/tree/v0.1.0) at `45169009a8621cb0f5e6fd3a2489d9fc7e165047`, [GitHub Release](https://github.com/snkh0111/BloodModel/releases/tag/v0.1.0), verified remote tag installation on Windows and Ubuntu, repository metadata updated.
+- **M8 (Planned — Not Authorized):** Ecosystem integration & community building
 
 ## Planned Future Tracks
 

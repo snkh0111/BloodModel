@@ -2,6 +2,38 @@ namespace mcdm_bench
 
 // Run from the repository root: blood bench bench/mcdm_bench
 // Matrices are built once outside the timed loop with a fixed MINSTD seed.
+// Checksums are computed from a single result digest (not accumulated across
+// b.step() iterations) so comparisons stay independent of auto-tuned ips.
+
+priv fn fnv_u64(h: u64, x: u64) -> u64 {
+    (h ^ x).wrapping_mul(1099511628211u64)
+}
+
+priv fn fnv_f64(h: u64, x: f64) -> u64 {
+    fnv_u64(h, std.f64.to_bits(x))
+}
+
+priv fn digest_topsis(t: mcdm.TopsisResult) -> u64 {
+    let h = 14695981039346656037u64
+    for w in t.weights { h = fnv_f64(h, w) }
+    for s in t.scores { h = fnv_f64(h, s) }
+    for r in t.ranks { h = fnv_u64(h, r) }
+    h
+}
+
+priv fn digest_entropy_weights(e: mcdm.EntropyWeights) -> u64 {
+    let h = 14695981039346656037u64
+    for v in e.entropy { h = fnv_f64(h, v) }
+    for w in e.weights { h = fnv_f64(h, w) }
+    h
+}
+
+priv fn digest_normalized(z: mcdm.NormalizedMatrix) -> u64 {
+    let h = 14695981039346656037u64
+    for v in z.values { h = fnv_f64(h, v) }
+    for c in z.constant { h = fnv_u64(h, if c { 1u64 } else { 0u64 }) }
+    h
+}
 
 priv fn lcg_matrix(rows: u64, cols: u64, seed: u64) -> mcdm.DecisionMatrix {
     let state = seed
@@ -17,12 +49,21 @@ priv fn lcg_matrix(rows: u64, cols: u64, seed: u64) -> mcdm.DecisionMatrix {
 
 priv fn run_entropy_topsis(mut b: std.perf.Bencher, rows: u64, cols: u64) -> u64 {
     let m = lcg_matrix(rows, cols, 20261225)
-    let acc = 0u64
+    let last: Option<mcdm.EntropyTopsisResult> = .None
     while b.step() {
         let r: Option<mcdm.EntropyTopsisResult> = try mcdm.entropy_topsis(m)
-        if r is .Some(v) { acc = acc + v.evaluation.ranks[0] }
+        if r is .Some(v) {
+            let _ = v.evaluation.ranks[0].black_box()
+            last = .Some(move v)
+        }
     }
-    acc
+    if last is .Some(v) {
+        let h = digest_topsis(v.evaluation)
+        for e in v.entropy { h = fnv_f64(h, e) }
+        h
+    } else {
+        0u64
+    }
 }
 
 pub fn bench_entropy_topsis_10x5(mut b: std.perf.Bencher) -> u64 { run_entropy_topsis(mut b, 10, 5) }
@@ -33,35 +74,44 @@ pub fn bench_entropy_topsis_50x1000(mut b: std.perf.Bencher) -> u64 { run_entrop
 
 pub fn bench_normalize_1000x20(mut b: std.perf.Bencher) -> u64 {
     let m = lcg_matrix(1000, 20, 7)
-    let acc = 0u64
+    let last: Option<mcdm.NormalizedMatrix> = .None
     while b.step() {
         let r = try mcdm.normalize(m)
-        if r is .Ok(z) { acc = acc + z.rows }
+        if r is .Ok(z) {
+            let _ = z.values[0].black_box()
+            last = .Some(move z)
+        }
     }
-    acc
+    if last is .Some(z) { digest_normalized(z) } else { 0u64 }
 }
 
 pub fn bench_entropy_weights_1000x20(mut b: std.perf.Bencher) -> u64 {
-    let acc = 0u64
+    let last: Option<mcdm.EntropyWeights> = .None
     let z = try mcdm.normalize(lcg_matrix(1000, 20, 11))
     if z is .Ok(nz) {
         while b.step() {
             let r = try mcdm.entropy_weights(nz)
-            if r is .Ok(e) { acc = acc + e.weights.len() }
+            if r is .Ok(e) {
+                let _ = e.weights[0].black_box()
+                last = .Some(move e)
+            }
         }
     }
-    acc
+    if last is .Some(e) { digest_entropy_weights(e) } else { 0u64 }
 }
 
 pub fn bench_topsis_1000x20(mut b: std.perf.Bencher) -> u64 {
-    let acc = 0u64
+    let last: Option<mcdm.TopsisResult> = .None
     let z = try mcdm.normalize(lcg_matrix(1000, 20, 13))
     let w = Vec.filled<f64>(20, 1.0)
     if z is .Ok(nz) {
         while b.step() {
             let r = try mcdm.topsis(nz, w)
-            if r is .Ok(t) { acc = acc + t.ranks[0] }
+            if r is .Ok(t) {
+                let _ = t.ranks[0].black_box()
+                last = .Some(move t)
+            }
         }
     }
-    acc
+    if last is .Some(t) { digest_topsis(t) } else { 0u64 }
 }

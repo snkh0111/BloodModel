@@ -6,7 +6,7 @@ jobs:
   linux:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Ensure Clang is available
         run: |
           if ! command -v clang >/dev/null 2>&1; then
@@ -31,10 +31,76 @@ jobs:
           blood lint
           blood test --engine vm
           blood test
-      - name: Run equipment example
+      - name: Run examples and Decimal checks
         run: |
           blood run equipment.main
           blood run equipment.main -- validation/case.csv +-
+          python3 examples/supplier/verify.py --check-blood
+          python3 examples/sustainability/verify.py --check-blood
       - name: Cross-language Python comparison
         run: |
           python3 validation/compare.py
+      - name: Verify benchmark checksum stability
+        run: |
+          blood bench bench/mcdm_bench -k entropy_topsis_10x5 --samples 2 --save ci-check
+          blood bench bench/mcdm_bench -k entropy_topsis_10x5 --samples 3 --compare ci-check
+
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v6
+      - name: Ensure Clang is available
+        shell: pwsh
+        run: |
+          $llvmBin = "C:\Program Files\LLVM\bin"
+          if (-not (Get-Command clang -ErrorAction SilentlyContinue)) {
+            if (Test-Path "$llvmBin\clang.exe") {
+              $llvmBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+              $env:Path = "$llvmBin;$env:Path"
+            } else {
+              choco install llvm -y --no-progress
+              $llvmBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+              $env:Path = "$llvmBin;$env:Path"
+            }
+          }
+          $clangPath = (Get-Command clang).Source
+          "BLOOD_CC=$clangPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          clang --version
+      - name: Install Blood 0.0.23
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP "blood.zip"
+          $sdk = Join-Path $env:RUNNER_TEMP "blood-sdk"
+          curl.exe -fsSL --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-windows-x86_64.zip -o $zip
+          $actual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          $expected = "5db3eb5c56217271f373b0000e5e6f8943a2eb22bf043af9d9da8aa95a2869dc"
+          if ($actual -ne $expected) { throw "SHA256 mismatch: $actual != $expected" }
+          New-Item -ItemType Directory -Path $sdk -Force | Out-Null
+          Expand-Archive -Path $zip -DestinationPath $sdk -Force
+          $compiler = Get-ChildItem -Path $sdk -Filter blood.exe -Recurse | Select-Object -First 1
+          if (-not $compiler) { throw "blood.exe not found in archive" }
+          $compiler.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Check, lint, and test workspace
+        shell: pwsh
+        run: |
+          blood --version
+          blood check
+          blood lint
+          blood test --engine vm
+          blood test
+      - name: Run examples and Decimal checks
+        shell: pwsh
+        run: |
+          blood run equipment.main
+          blood run equipment.main -- validation/case.csv +-
+          python examples/supplier/verify.py --check-blood
+          python examples/sustainability/verify.py --check-blood
+      - name: Cross-language Python comparison
+        shell: pwsh
+        run: |
+          python validation/compare.py
+      - name: Verify benchmark checksum stability
+        shell: pwsh
+        run: |
+          blood bench bench/mcdm_bench -k entropy_topsis_10x5 --samples 2 --save ci-check
+          blood bench bench/mcdm_bench -k entropy_topsis_10x5 --samples 3 --compare ci-check

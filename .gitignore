@@ -1,3 +1,31 @@
+# Local toolchain and Blood workspace cache
 .tools/
 .blood/
+package.lock.tmp
+
+# Python caches and transient validation logs
 __pycache__/
+*.py[cod]
+validation/m4_failures.json
+
+# Build and profiling artifacts
+*.exe
+*.dll
+*.so
+*.dylib
+*.lib
+*.obj
+*.o
+*.pdb
+*.ilk
+*.exp
+*.profraw
+*.profdata
+
+# OS and editor metadata
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/

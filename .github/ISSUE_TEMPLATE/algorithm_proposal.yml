@@ -1,0 +1,38 @@
+name: Algorithm proposal
+description: Propose a new mathematical modeling or MCDM algorithm for BloodModel
+title: "[Algorithm]: "
+labels: ["enhancement"]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Algorithm name and family
+      placeholder: "e.g., CRITIC weighting (MCDM)"
+    validations:
+      required: true
+  - type: textarea
+    id: math
+    attributes:
+      label: Mathematical definition and variant
+      description: Exact formulas, normalization assumptions, and which standard variant is proposed.
+    validations:
+      required: true
+  - type: textarea
+    id: refs
+    attributes:
+      label: Verifiable references
+      description: Peer-reviewed papers, textbooks, and DOIs/ISBNs.
+    validations:
+      required: true
+  - type: textarea
+    id: edge_cases
+    attributes:
+      label: Edge cases and numerical stability
+      description: Constant columns, zero variance, collinearity, scaling/overflow, tie handling, etc.
+    validations:
+      required: true
+  - type: textarea
+    id: validation
+    attributes:
+      label: Independent validation plan
+      description: How results will be verified (hand-worked fixture, Python Decimal reference, property tests).

@@ -1,0 +1,48 @@
+name: Bug report
+description: Report a numerical discrepancy, unexpected error, or bug in BloodModel
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Description
+      description: Clear description of what happened vs. what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: Input matrix, directions, weights, or command/seed to reproduce the issue.
+      placeholder: |
+        blood --version
+        blood test --engine vm
+        DecisionMatrix { ... }
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: OS, architecture, Blood version, Clang version, Python version (if applicable).
+      placeholder: "Ubuntu 24.04 x86_64, blood 0.0.23, clang 18.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Execution engine
+      options:
+        - Both VM and native
+        - VM only (--engine vm)
+        - Native only
+        - Example CLI / Python validation
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Actual output / error
+      render: text

@@ -1,0 +1,4 @@
+Package {
+    name: "mcdm"
+    version: "0.1.0"
+}

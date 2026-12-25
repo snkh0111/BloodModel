@@ -1,0 +1,103 @@
+namespace equipment
+
+// Runnable MCDM walkthrough. Usage:
+//   blood run equipment.main                       built-in three-device sample
+//   blood run equipment.main -- FILE.csv +-        CSV with a header row; one +/- per criterion
+// '+' marks a benefit criterion (higher is better), '-' a cost criterion (lower is better).
+
+@derive(Copy, std.Eq)
+pub enum CsvError { Empty, BadRow { line: u64 }, BadNumber { line: u64, col: u64 }, BadDirections }
+
+pub struct Table { names: Vec<str>, matrix: mcdm.DecisionMatrix }
+
+pub fn sample_csv() -> str {
+    "name,performance,cost\nA,60,100\nB,75,130\nC,90,140\n"
+}
+
+pub fn parse_directions(spec: str) -> Vec<mcdm.Direction> fails { CsvError } {
+    let dirs = Vec.new<mcdm.Direction>()
+    for i in 0..spec.len() {
+        let c = spec.byte(i)
+        if c == 43u8 { dirs.push(.Benefit) }
+        else if c == 45u8 { dirs.push(.Cost) }
+        else { fail .BadDirections }
+    }
+    if dirs.is_empty() { fail .BadDirections }
+    move dirs
+}
+
+// First line is a header. Each later non-empty line is `name,v1,...,vk`. Line numbers start at 1.
+pub fn parse_table(text: str, directions: Vec<mcdm.Direction>) -> Table fails { CsvError } {
+    let lines = text.lines()
+    if lines.len() < 2 { fail .Empty }
+    let cols = directions.len()
+    let names = Vec.new<str>()
+    let values = Vec.new<f64>()
+    for k in 1..lines.len() {
+        let line = lines[k].trim()
+        if line.is_empty() { continue }
+        let cells = line.split(",")
+        if cells.len() != cols + 1 { fail .BadRow { line: k + 1 } }
+        names.push(cells[0].trim())
+        for j in 0..cols {
+            let parsed = try std.num.parse_f64(cells[j + 1].trim())
+            let .Ok(v) = parsed else { fail .BadNumber { line: k + 1, col: j + 1 } }
+            values.push(v)
+        }
+    }
+    if names.is_empty() { fail .Empty }
+    let rows = names.len()
+    Table { names: move names, matrix: mcdm.DecisionMatrix {
+        rows: rows, cols: cols, values: move values, directions: directions.clone()
+    } }
+}
+
+// Fixed six decimals for non-negative values below 1e12 (weights, entropies, distances, scores).
+pub fn fmt6(x: f64) -> str {
+    let scaled = std.f64.round(x * 1000000.0).to_u64()
+    let int_part = scaled / 1000000
+    let digits = "${scaled % 1000000}"
+    let s = "$int_part."
+    for _ in digits.len()..6u64 { s.push("0") }
+    s.push(digits)
+    s
+}
+
+priv fn section(title: str, names: Vec<str>, r: mcdm.TopsisResult) -> str {
+    let s = "\n$title\n  weights:"
+    for w in r.weights {
+        s.push(" ")
+        s.push(fmt6(w))
+    }
+    s.push("\n")
+    for i in 0..names.len() {
+        s.push("  ${names[i]}  score ${fmt6(r.scores[i])}  D+ ${fmt6(r.d_plus[i])}  D- ${fmt6(r.d_minus[i])}  rank ${r.ranks[i]}\n")
+    }
+    s
+}
+
+// Normalizes once, then compares user equal weights with automatic entropy weights.
+pub fn report(t: Table) -> str fails { mcdm.MatrixError, mcdm.TopsisError } {
+    let auto = mcdm.entropy_topsis(t.matrix)?
+    let equal = mcdm.topsis(auto.normalized, Vec.filled<f64>(t.matrix.cols, 1.0))?
+    let out = "BloodModel MCDM example: ${t.matrix.rows} alternatives, ${t.matrix.cols} criteria\n"
+    out.push(section("Equal weights (user preference)", t.names, equal))
+    out.push("\nEntropy per criterion:")
+    for h in auto.entropy {
+        out.push(" ")
+        out.push(fmt6(h))
+    }
+    out.push("\n")
+    out.push(section("Entropy weights (sample dispersion, not preference)", t.names, auto.evaluation))
+    out
+}
+
+pub fn main() fails { std.sys.IoError, std.Malformed, CsvError, mcdm.MatrixError, mcdm.TopsisError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let text = if args.len() > 0 { std.sys.Fs.read_text(args[0])? } else { sample_csv() }
+        let spec = if args.len() > 1 { args[1].clone() } else { "+-" }
+        let t = parse_table(text, parse_directions(spec)?)?
+        std.sys.Stdio.write_out(std.bytes.of_str(report(t)?))?
+    }
+}

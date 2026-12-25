@@ -1,0 +1,148 @@
+namespace mcdm
+
+@derive(Copy, std.Eq)
+pub enum TopsisError {
+    InvalidShape, InvalidMask { col: u64 }, InvalidValue { row: u64, col: u64 },
+    InvalidWeights, NumericFailure
+}
+
+pub struct TopsisResult {
+    weights: Vec<f64>, d_plus: Vec<f64>, d_minus: Vec<f64>,
+    scores: Vec<f64>, ranks: Vec<u64>
+}
+
+@derive(Copy)
+priv struct CompSum { hi: f64, lo: f64 }
+
+priv fn add_comp(s: CompSum, x: f64) -> CompSum {
+    let t = s.hi + x
+    let c = if std.f64.abs(s.hi) >= std.f64.abs(x) {
+        (s.hi - t) + x
+    } else {
+        (x - t) + s.hi
+    }
+    CompSum { hi: t, lo: s.lo + c }
+}
+
+// Scale by the largest active weight first so even [1e308, 1e308] is safe.
+priv fn effective_weights(m: NormalizedMatrix, weights: Vec<f64>) -> Vec<f64> fails { TopsisError } {
+    if weights.len() != m.cols { fail .InvalidWeights }
+    let peak = 0.0
+    for j in 0..m.cols {
+        let w = weights[j]
+        if !std.f64.is_finite(w) || w < 0.0 { fail .InvalidWeights }
+        if !m.constant[j] && w > peak { peak = w }
+    }
+    if peak == 0.0 { fail .InvalidWeights }
+    let result = Vec.filled<f64>(m.cols, 0.0)
+    let acc = CompSum { hi: 0.0, lo: 0.0 }
+    for j in 0..m.cols {
+        if !m.constant[j] {
+            let scaled = weights[j] / peak
+            result[j] = scaled
+            acc = add_comp(acc, scaled)
+        }
+    }
+    let sum = acc.hi + acc.lo
+    for j in 0..m.cols { result[j] = result[j] / sum }
+    move result
+}
+
+// Exact descending sort first. Never use tolerance in the comparator.
+priv fn competition_ranks(scores: Vec<f64>) -> Vec<u64> {
+    let order = Vec.with_capacity<u64>(scores.len())
+    for i in 0..scores.len() { order.push(i) }
+    order.sort_by { (a: u64, b: u64) -> Ordering =>
+        if scores[a] > scores[b] { .Less }
+        else if scores[a] < scores[b] { .Greater }
+        else { .Equal }
+    }
+    let ranks = Vec.filled<u64>(scores.len(), 0)
+    let leader = 0u64
+    for k in 0..order.len() {
+        if scores[order[leader]] - scores[order[k]] > 1e-12 { leader = k }
+        ranks[order[k]] = leader + 1
+    }
+    move ranks
+}
+
+priv fn checked_bounds(m: NormalizedMatrix) -> (Vec<f64>, Vec<f64>) fails { TopsisError } {
+    if m.rows < 2 || m.cols == 0 || m.constant.len() != m.cols { fail .InvalidShape }
+    if m.values.len() / m.cols != m.rows || m.values.len() % m.cols != 0 { fail .InvalidShape }
+    let lo = Vec.filled<f64>(m.cols, 1.0)
+    let hi = Vec.filled<f64>(m.cols, 0.0)
+    for i in 0..m.rows {
+        for j in 0..m.cols {
+            let x = m.values[i * m.cols + j]
+            if !std.f64.is_finite(x) || x < 0.0 || x > 1.0 { fail .InvalidValue { row: i, col: j } }
+            if x < lo[j] { lo[j] = x }
+            if x > hi[j] { hi[j] = x }
+        }
+    }
+    for j in 0..m.cols {
+        if m.constant[j] != (lo[j] == hi[j]) { fail .InvalidMask { col: j } }
+    }
+    (move lo, move hi)
+}
+
+// Exact powers of two, bits (1023 + k) << 52. Weighted gaps are at most 1, so squares cannot
+// overflow; only rows whose largest gap is below 2^-450 are rescaled to avoid underflow.
+priv fn tiny_gap() -> f64 { std.f64.from_bits(2580562586483294208u64) } // 2^-450
+priv fn gap_up() -> f64 { std.f64.from_bits(7309342195222315008u64) } // 2^600
+priv fn gap_down() -> f64 { std.f64.from_bits(1905022642377719808u64) } // 2^-600
+
+priv fn rescaled_distance(m: NormalizedMatrix, i: u64, w: Vec<f64>, lo: Vec<f64>, hi: Vec<f64>, plus: bool) -> f64 {
+    let up = gap_up()
+    let acc = CompSum { hi: 0.0, lo: 0.0 }
+    for j in 0..m.cols {
+        let x = m.values[i * m.cols + j]
+        let t = if plus { w[j] * (hi[j] - x) * up } else { w[j] * (x - lo[j]) * up }
+        acc = add_comp(acc, t * t)
+    }
+    std.f64.sqrt(acc.hi + acc.lo) * gap_down()
+}
+
+// Input is already oriented so that higher is better. Preserve original row order.
+pub fn topsis(m: NormalizedMatrix, weights: Vec<f64>) -> TopsisResult fails { TopsisError } {
+    let (lo, hi) = checked_bounds(m)?
+    topsis_checked(m, lo, hi, weights)?
+}
+
+// Shared by topsis and entropy_topsis after one checked_bounds pass.
+priv fn topsis_checked(m: NormalizedMatrix, lo: Vec<f64>, hi: Vec<f64>, weights: Vec<f64>) -> TopsisResult fails { TopsisError } {
+    let w = effective_weights(m, weights)?
+    let plus = Vec.with_capacity<f64>(m.rows)
+    let minus = Vec.with_capacity<f64>(m.rows)
+    let scores = Vec.with_capacity<f64>(m.rows)
+    let tiny = tiny_gap()
+    for i in 0..m.rows {
+        let base = i * m.cols
+        let peak_p = 0.0
+        let peak_m = 0.0
+        let sp = CompSum { hi: 0.0, lo: 0.0 }
+        let sm = CompSum { hi: 0.0, lo: 0.0 }
+        for j in 0..m.cols {
+            let x = m.values[base + j]
+            let tp = w[j] * (hi[j] - x)
+            let tm = w[j] * (x - lo[j])
+            if tp > peak_p { peak_p = tp }
+            if tm > peak_m { peak_m = tm }
+            sp = add_comp(sp, tp * tp)
+            sm = add_comp(sm, tm * tm)
+        }
+        let dp = if peak_p == 0.0 { 0.0 }
+            else if peak_p < tiny { rescaled_distance(m, i, w, lo, hi, true) }
+            else { std.f64.sqrt(sp.hi + sp.lo) }
+        let dm = if peak_m == 0.0 { 0.0 }
+            else if peak_m < tiny { rescaled_distance(m, i, w, lo, hi, false) }
+            else { std.f64.sqrt(sm.hi + sm.lo) }
+        let denom = dp + dm
+        if denom <= 0.0 || !std.f64.is_finite(denom) { fail .NumericFailure }
+        plus.push(dp)
+        minus.push(dm)
+        scores.push(dm / denom)
+    }
+    let ranks = competition_ranks(scores)
+    TopsisResult { weights: move w, d_plus: move plus, d_minus: move minus,
+        scores: move scores, ranks: move ranks }
+}

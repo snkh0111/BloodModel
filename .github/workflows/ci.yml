@@ -1,0 +1,40 @@
+name: Blood MCDM
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ensure Clang is available
+        run: |
+          if ! command -v clang >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y clang lld
+          fi
+          clang --version
+      - name: Install Blood 0.0.23
+        run: |
+          curl -fsSL --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-linux-x86_64.tar.gz -o "$RUNNER_TEMP/blood.tar.gz"
+          cd "$RUNNER_TEMP"
+          echo '22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a  blood.tar.gz' | sha256sum -c -
+          mkdir -p blood-sdk
+          tar xzf blood.tar.gz -C blood-sdk
+          compiler=$(find "$RUNNER_TEMP/blood-sdk" -type f -name blood -executable -print -quit)
+          test -n "$compiler" && test -x "$compiler"
+          dirname "$compiler" >> "$GITHUB_PATH"
+      - name: Check, lint, and test workspace
+        run: |
+          blood --version
+          blood check
+          blood lint
+          blood test --engine vm
+          blood test
+      - name: Run equipment example
+        run: |
+          blood run equipment.main
+          blood run equipment.main -- validation/case.csv +-
+      - name: Cross-language Python comparison
+        run: |
+          python3 validation/compare.py

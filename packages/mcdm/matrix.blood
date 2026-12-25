@@ -1,0 +1,68 @@
+namespace mcdm
+
+@derive(Copy)
+pub enum Direction { Benefit, Cost }
+
+@derive(Copy, std.Eq)
+pub enum MatrixError {
+    TooFewRows, NoColumns, ShapeMismatch, DirectionMismatch,
+    NonFinite { row: u64, col: u64 }, RangeOverflow { col: u64 }, NoVariation
+}
+
+// Flat row-major storage. Column indices are never renumbered.
+pub struct DecisionMatrix {
+    rows: u64, cols: u64, values: Vec<f64>, directions: Vec<Direction>
+}
+
+pub struct NormalizedMatrix {
+    rows: u64, cols: u64, values: Vec<f64>, constant: Vec<bool>
+}
+
+pub fn validate(m: DecisionMatrix) fails { MatrixError } {
+    if m.rows < 2 { fail .TooFewRows }
+    if m.cols == 0 { fail .NoColumns }
+    // Avoid overflowing rows * cols on untrusted dimensions.
+    if m.values.len() / m.cols != m.rows || m.values.len() % m.cols != 0 {
+        fail .ShapeMismatch
+    }
+    if m.directions.len() != m.cols { fail .DirectionMismatch }
+    for i in 0..m.values.len() {
+        if !std.f64.is_finite(m.values[i]) {
+            fail .NonFinite { row: i / m.cols, col: i % m.cols }
+        }
+    }
+}
+
+pub fn normalize(m: DecisionMatrix) -> NormalizedMatrix fails { MatrixError } {
+    validate(m)?
+    let values = Vec.filled<f64>(m.values.len(), 0.0)
+    let constant = Vec.filled<bool>(m.cols, false)
+    let varying = false
+    for j in 0..m.cols {
+        let lo = m.values[j]
+        let hi = lo
+        for i in 1..m.rows {
+            let x = m.values[i * m.cols + j]
+            if x < lo { lo = x }
+            if x > hi { hi = x }
+        }
+        if hi == lo {
+            constant[j] = true
+            continue
+        }
+        varying = true
+        let span = hi - lo
+        if !std.f64.is_finite(span) { fail .RangeOverflow { col: j } }
+        for i in 0..m.rows {
+            let k = i * m.cols + j
+            let x = m.values[k]
+            let delta = match m.directions[j] {
+                .Benefit => x - lo,
+                .Cost => hi - x,
+            }
+            values[k] = delta / span
+        }
+    }
+    if !varying { fail .NoVariation }
+    NormalizedMatrix { rows: m.rows, cols: m.cols, values: move values, constant: move constant }
+}

@@ -1,0 +1,103 @@
+namespace mcdm
+
+priv fn equipment() -> DecisionMatrix {
+    DecisionMatrix { rows: 3, cols: 2, directions: [.Benefit, .Cost],
+        values: [60.0, 100.0, 75.0, 130.0, 90.0, 140.0] }
+}
+
+priv fn near(a: f64, b: f64) -> bool {
+    std.f64.abs(a - b) <= 1e-12
+}
+
+test "equipment equal weights and ties in original order" {
+    let z = normalize(equipment())?
+    let r = topsis(z, [1.0, 1.0])?
+    assert r.weights == [0.5, 0.5]
+    assert r.ranks == [1, 3, 1]
+    assert r.scores[0] == 0.5 && r.scores[2] == 0.5
+    assert near(r.scores[1], std.f64.sqrt(5.0) / (std.f64.sqrt(5.0) + std.f64.sqrt(13.0)))
+}
+
+test "equipment fixed weights match validation expected json" {
+    let z = normalize(equipment())?
+    let r = topsis(z, [0.4358149959174236, 0.5641850040825764])?
+    let dp: Vec<f64> = [0.4358149959174236, 0.4759517643726441, 0.5641850040825764]
+    let dm: Vec<f64> = [0.5641850040825764, 0.2595721914874637, 0.4358149959174236]
+    let scores: Vec<f64> = [0.5641850040825764, 0.35290786849209405, 0.4358149959174236]
+    for i in 0..3u64 {
+        assert near(r.d_plus[i], dp[i])
+        assert near(r.d_minus[i], dm[i])
+        assert near(r.scores[i], scores[i])
+    }
+    assert r.ranks == [1, 3, 2]
+}
+
+test "hand calculation and weight scale invariance" {
+    let z = NormalizedMatrix { rows: 2, cols: 2, values: [0.0, 1.0, 1.0, 0.0], constant: [false, false] }
+    let r = topsis(z, [7.0, 3.0])?
+    let s = topsis(z, [0.7, 0.3])?
+    assert near(r.scores[0], 0.3) && near(r.scores[1], 0.7)
+    assert near(s.scores[0], r.scores[0]) && s.ranks == r.ranks
+    assert r.ranks == [2, 1]
+}
+
+test "overflowing raw sum still yields equal weights" {
+    let z = normalize(equipment())?
+    let r = topsis(z, [1e308, 1e308])?
+    assert r.weights == [0.5, 0.5]
+    assert r.ranks == [1, 3, 1]
+}
+
+test "zero weights and constant columns ignored" {
+    let z = normalize(DecisionMatrix { rows: 3, cols: 3, directions: [.Benefit, .Benefit, .Cost],
+        values: [60.0, 5.0, 100.0, 75.0, 5.0, 130.0, 90.0, 5.0, 140.0] })?
+    let r = topsis(z, [2.0, 1e308, 0.0])?
+    assert r.weights == [1.0, 0.0, 0.0]
+    assert r.scores == [0.0, 0.5, 1.0]
+    assert r.ranks == [3, 2, 1]
+}
+
+test "single criterion uses observed extrema and duplicate rows tie" {
+    let r = topsis(NormalizedMatrix { rows: 4, cols: 1, constant: [false],
+        values: [0.5, 0.75, 0.5, 0.25] }, [5.0])?
+    assert r.scores == [0.5, 1.0, 0.5, 0.0]
+    assert r.ranks == [2, 1, 2, 4]
+}
+
+test "tie tolerance includes boundary and does not chain" {
+    assert competition_ranks([0.0, 1e-12, 1.0]) == [2, 2, 1]
+    assert competition_ranks([0.0, 8e-13, 1.6e-12, 1.0]) == [4, 2, 2, 1]
+}
+
+priv fn refuses(z: NormalizedMatrix, w: Vec<f64>, expected: TopsisError) -> bool {
+    try { let _ = topsis(z, w)?; false } catch { e => e == expected }
+}
+
+test "reject invalid or absent effective weights" {
+    let z = normalize(equipment())?
+    assert refuses(z, [1.0], .InvalidWeights)
+    assert refuses(z, [1.0, 2.0, 3.0], .InvalidWeights)
+    assert refuses(z, [0.0, 0.0], .InvalidWeights)
+    assert refuses(z, [-1.0, 2.0], .InvalidWeights)
+    assert refuses(z, [std.f64.NAN, 1.0], .InvalidWeights)
+    assert refuses(z, [1.0, std.f64.INFINITY], .InvalidWeights)
+    let c = NormalizedMatrix { rows: 2, cols: 2, constant: [true, false], values: [0.0, 1.0, 0.0, 0.0] }
+    assert refuses(c, [1.0, 0.0], .InvalidWeights)
+    assert refuses(c, [-1.0, 1.0], .InvalidWeights)
+}
+
+test "reject malformed normalized matrices before indexing" {
+    assert refuses(NormalizedMatrix { rows: 2, cols: 0, constant: [], values: [] }, [], .InvalidShape)
+    assert refuses(NormalizedMatrix { rows: 2, cols: 1, constant: [], values: [0.0, 1.0] }, [1.0], .InvalidShape)
+    assert refuses(NormalizedMatrix { rows: 2, cols: 1, constant: [false], values: [] }, [1.0], .InvalidShape)
+    assert refuses(NormalizedMatrix { rows: 2, cols: 1, constant: [true], values: [0.0, 1.0] }, [1.0], .InvalidMask { col: 0 })
+    assert refuses(NormalizedMatrix { rows: 2, cols: 1, constant: [false], values: [0.0, 0.0] }, [1.0], .InvalidMask { col: 0 })
+}
+
+test "reject invalid normalized values" {
+    let invalid: Vec<f64> = [-0.1, 1.1, std.f64.NAN, std.f64.INFINITY]
+    for x in invalid {
+        assert refuses(NormalizedMatrix { rows: 2, cols: 1, constant: [false], values: [0.0, x] },
+            [1.0], .InvalidValue { row: 1, col: 0 })
+    }
+}

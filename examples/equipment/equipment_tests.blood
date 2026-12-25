@@ -1,0 +1,54 @@
+namespace equipment
+
+test "sample reproduces documented equal and entropy rankings" {
+    let t = parse_table(sample_csv(), parse_directions("+-")?)?
+    assert t.names == ["A", "B", "C"]
+    assert t.matrix.values == [60.0, 100.0, 75.0, 130.0, 90.0, 140.0]
+    let text = report(t)?
+    assert text.contains("A  score 0.500000")
+    assert text.contains("C  score 0.500000")
+    assert text.contains("A  score 0.564185")
+    assert text.contains("B  score 0.352908")
+    assert text.contains("C  score 0.435815")
+    assert text.contains("weights: 0.435815 0.564185")
+}
+
+test "fixed six decimal formatting rounds and pads" {
+    assert fmt6(0.0) == "0.000000"
+    assert fmt6(0.5) == "0.500000"
+    assert fmt6(1.0) == "1.000000"
+    assert fmt6(0.0000004) == "0.000000"
+    assert fmt6(0.0000006) == "0.000001"
+    assert fmt6(0.35290786849209405) == "0.352908"
+    assert fmt6(12.25) == "12.250000"
+}
+
+test "windows line endings blank lines and spaces are accepted" {
+    let t = parse_table("n,p,c\r\nA, 1 ,2\r\n\r\nB,3, 4\r\n", parse_directions("+-")?)?
+    assert t.names == ["A", "B"]
+    assert t.matrix.rows == 2 && t.matrix.values == [1.0, 2.0, 3.0, 4.0]
+}
+
+priv fn csv_rejects(text: str, spec: str, expected: CsvError) -> bool {
+    try {
+        let _ = parse_table(text, parse_directions(spec)?)?
+        false
+    } catch { e => e == expected }
+}
+
+test "malformed csv and direction specs report positions" {
+    assert csv_rejects(sample_csv(), "", .BadDirections)
+    assert csv_rejects(sample_csv(), "+x", .BadDirections)
+    assert csv_rejects("header only\n", "+-", .Empty)
+    assert csv_rejects("h\nA,1\n", "+-", .BadRow { line: 2 })
+    assert csv_rejects("h\nA,1,2\nB,3,oops\n", "+-", .BadNumber { line: 3, col: 2 })
+}
+
+test "library errors propagate through the report" {
+    let t = parse_table("h\nA,5,1\nB,5,1\n", parse_directions("+-")?)?
+    let caught = try {
+        let _ = report(t)?
+        false
+    } catch { mcdm.MatrixError.NoVariation => true, _ => ? }
+    assert caught
+}

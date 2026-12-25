@@ -1,0 +1,120 @@
+namespace mcdm
+
+pub struct EntropyWeights {
+    entropy: Vec<f64>, weights: Vec<f64>
+}
+
+pub struct EntropyTopsisResult {
+    normalized: NormalizedMatrix, entropy: Vec<f64>, evaluation: TopsisResult
+}
+
+// t = n*p and u = t - 1 computed directly without cancellation near uniform.
+// Summing t*ln(t) - u gives n times the KL divergence from uniform.
+priv fn divergence_term(t: f64, u: f64) -> f64 {
+    if t == 0.0 { return 1.0 }
+    if std.f64.abs(u) < 0.05 {
+        let poly = 1.0 / 2.0 + u * (-1.0 / 6.0 + u * (1.0 / 12.0 + u * (-1.0 / 20.0
+            + u * (1.0 / 30.0 + u * (-1.0 / 42.0 + u * (1.0 / 56.0 + u * (-1.0 / 72.0
+            + u * (1.0 / 90.0 + u * (-1.0 / 110.0 + u / 132.0)))))))))
+        return u * u * poly
+    }
+    if t >= 0.5 && t <= 1.5 {
+        return t * std.f64.log1p(u) - u
+    }
+    t * std.f64.ln(t) - u
+}
+
+// Exact power-of-two scaling avoids underflow on tiny columns without mantissa rounding.
+// Bits are (1023 + k) << 52 with a zero mantissa; stability_tests checks them against repeated doubling.
+priv fn column_pow2_scale(hi: f64) -> f64 {
+    if hi < 1e-200 { return std.f64.from_bits(8210062120696414208u64) } // 2^800
+    if hi < 1e-100 { return std.f64.from_bits(6408622269748215808u64) } // 2^400
+    1.0
+}
+
+pub fn entropy_weights(m: NormalizedMatrix) -> EntropyWeights fails { TopsisError } {
+    let (_, hi) = checked_bounds(m)?
+    entropy_checked(m, hi)?
+}
+
+// Shared by entropy_weights and entropy_topsis after one checked_bounds pass.
+priv fn entropy_checked(m: NormalizedMatrix, hi: Vec<f64>) -> EntropyWeights fails { TopsisError } {
+    let n = m.rows.to_f64()
+    let ln_n = std.f64.ln(n)
+    let scale = n * ln_n
+    let entropy = Vec.filled<f64>(m.cols, 1.0)
+    let weights = Vec.filled<f64>(m.cols, 0.0)
+    let peak = 0.0
+    for j in 0..m.cols {
+        if m.constant[j] { continue }
+        let x_scale = column_pow2_scale(hi[j])
+        let sum_acc = CompSum { hi: 0.0, lo: 0.0 }
+        for i in 0..m.rows {
+            sum_acc = add_comp(sum_acc, m.values[i * m.cols + j] * x_scale)
+        }
+        let sum_hi = sum_acc.hi + sum_acc.lo
+        let sum_lo = (sum_acc.hi - sum_hi) + sum_acc.lo
+        let sum_val = sum_hi
+        if sum_val <= 0.0 || !std.f64.is_finite(sum_val) { fail .NumericFailure }
+        let div_acc = CompSum { hi: 0.0, lo: 0.0 }
+        for i in 0..m.rows {
+            let s = m.values[i * m.cols + j] * x_scale
+            if s == 0.0 {
+                div_acc = add_comp(div_acc, 1.0)
+            } else {
+                let p_hi = n * s
+                let p_lo = std.f64.fma(n, s, -p_hi)
+                let t = p_hi / sum_val
+                let u = ((p_hi - sum_hi) + (p_lo - sum_lo)) / sum_val
+                div_acc = add_comp(div_acc, divergence_term(t, u))
+            }
+        }
+        let d = (div_acc.hi + div_acc.lo) / scale
+        if !std.f64.is_finite(d) || d < 0.0 || d > 1.0 + 1e-12 { fail .NumericFailure }
+        let clamped_d = if d > 1.0 { 1.0 } else { d }
+        weights[j] = clamped_d
+        if clamped_d > peak { peak = clamped_d }
+        if clamped_d <= 0.5 {
+            entropy[j] = 1.0 - clamped_d
+        } else {
+            // Near-zero entropy: sum -p*ln(p) directly to avoid 1 - d cancellation.
+            let h_acc = CompSum { hi: 0.0, lo: 0.0 }
+            for i in 0..m.rows {
+                let s = m.values[i * m.cols + j] * x_scale
+                if s > 0.0 {
+                    let p = s / sum_val
+                    let term = if p > 0.5 {
+                        let q = ((s - sum_hi) - sum_lo) / sum_val
+                        -p * std.f64.log1p(q)
+                    } else {
+                        -p * std.f64.ln(p)
+                    }
+                    h_acc = add_comp(h_acc, term)
+                }
+            }
+            let h = (h_acc.hi + h_acc.lo) / ln_n
+            entropy[j] = if h < 0.0 { 0.0 } else if h > 1.0 { 1.0 } else { h }
+        }
+    }
+    if peak <= 0.0 { fail .InvalidWeights }
+    let total_acc = CompSum { hi: 0.0, lo: 0.0 }
+    for j in 0..m.cols {
+        if !m.constant[j] {
+            let scaled = weights[j] / peak
+            weights[j] = scaled
+            total_acc = add_comp(total_acc, scaled)
+        }
+    }
+    let total = total_acc.hi + total_acc.lo
+    if total <= 0.0 || !std.f64.is_finite(total) { fail .InvalidWeights }
+    for j in 0..m.cols { weights[j] = weights[j] / total }
+    EntropyWeights { entropy: move entropy, weights: move weights }
+}
+
+pub fn entropy_topsis(m: DecisionMatrix) -> EntropyTopsisResult fails { MatrixError, TopsisError } {
+    let z = normalize(m)?
+    let (lo, hi) = checked_bounds(z)?
+    let e = entropy_checked(z, hi)?
+    let evaluation = topsis_checked(z, lo, hi, e.weights)?
+    EntropyTopsisResult { normalized: move z, entropy: move e.entropy, evaluation: move evaluation }
+}

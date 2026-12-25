@@ -1,0 +1,92 @@
+namespace mcdm
+
+test "equipment benefit and cost match the Python fixture" {
+    let m = DecisionMatrix {
+        rows: 3, cols: 2, directions: [.Benefit, .Cost],
+        values: [60.0, 100.0, 75.0, 130.0, 90.0, 140.0]
+    }
+    let z = normalize(m)?
+    assert z.rows == 3 && z.cols == 2
+    assert z.values == [0.0, 1.0, 0.5, 0.25, 1.0, 0.0]
+    assert z.constant == [false, false]
+    assert m.values[3] == 130.0
+}
+
+test "constant column keeps its position and negative costs work" {
+    let z = normalize(DecisionMatrix {
+        rows: 3, cols: 3, directions: [.Cost, .Benefit, .Benefit],
+        values: [-8.0, 7.0, -2.0, -6.0, 7.0, -3.0, 0.0, 7.0, -1.0]
+    })?
+    assert z.constant == [false, true, false]
+    assert z.values == [1.0, 0.0, 0.5, 0.75, 0.0, 0.0, 0.0, 0.0, 1.0]
+}
+
+test "single criterion duplicate rows and positive affine invariance" {
+    let a = normalize(DecisionMatrix {
+        rows: 4, cols: 1, directions: [.Benefit], values: [-1.0, 0.0, 0.0, 2.0]
+    })?
+    let b = normalize(DecisionMatrix {
+        rows: 4, cols: 1, directions: [.Benefit], values: [5.0, 7.0, 7.0, 11.0]
+    })?
+    assert a.values == b.values
+    assert std.f64.abs(a.values[1] - 1.0 / 3.0) < 1e-12
+    assert a.values[1] == a.values[2]
+}
+
+priv fn rejected(m: DecisionMatrix, expected: MatrixError) -> bool {
+    try { let _ = normalize(m)?; false } catch { e => e == expected }
+}
+
+test "reject empty or single row" {
+    assert rejected(DecisionMatrix { rows: 0, cols: 0, values: [], directions: [] }, .TooFewRows)
+    assert rejected(DecisionMatrix { rows: 1, cols: 1, values: [1.0], directions: [.Cost] }, .TooFewRows)
+    assert rejected(DecisionMatrix { rows: 2, cols: 0, values: [], directions: [] }, .NoColumns)
+}
+
+test "reject short long and overflowing shapes" {
+    assert rejected(DecisionMatrix { rows: 2, cols: 1, values: [1.0], directions: [.Cost] }, .ShapeMismatch)
+    assert rejected(DecisionMatrix {
+        rows: 2, cols: 2, values: [1.0, 2.0, 3.0, 4.0, 5.0], directions: [.Cost, .Cost]
+    }, .ShapeMismatch)
+    assert rejected(DecisionMatrix {
+        rows: std.u64.MAX, cols: 2, values: [], directions: [.Cost, .Cost]
+    }, .ShapeMismatch)
+}
+
+test "reject missing and extra directions" {
+    assert rejected(DecisionMatrix {
+        rows: 2, cols: 1, values: [1.0, 2.0], directions: []
+    }, .DirectionMismatch)
+    assert rejected(DecisionMatrix {
+        rows: 2, cols: 1, values: [1.0, 2.0], directions: [.Benefit, .Cost]
+    }, .DirectionMismatch)
+}
+
+test "reject NaN and both infinities with zero based coordinates" {
+    let bad: Vec<f64> = [std.f64.NAN, std.f64.INFINITY, -std.f64.INFINITY]
+    for x in bad {
+        assert rejected(DecisionMatrix {
+            rows: 2, cols: 2, values: [1.0, 2.0, x, 4.0], directions: [.Cost, .Benefit]
+        }, .NonFinite { row: 1, col: 0 })
+    }
+}
+
+test "reject all constant columns" {
+    assert rejected(DecisionMatrix {
+        rows: 2, cols: 2, values: [0.0, -4.0, 0.0, -4.0], directions: [.Benefit, .Cost]
+    }, .NoVariation)
+}
+
+test "reject overflowing finite range" {
+    assert rejected(DecisionMatrix {
+        rows: 2, cols: 1, values: [-1e308, 1e308], directions: [.Benefit]
+    }, .RangeOverflow { col: 0 })
+}
+
+test "permuting equipment rows and criteria preserves their identity" {
+    let z = normalize(DecisionMatrix {
+        rows: 3, cols: 2, directions: [.Cost, .Benefit],
+        values: [140.0, 90.0, 100.0, 60.0, 130.0, 75.0]
+    })?
+    assert z.values == [0.0, 1.0, 1.0, 0.0, 0.25, 0.5]
+}

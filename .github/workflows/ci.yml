@@ -77,8 +77,16 @@ jobs:
           Invoke-Checked 'failing-step' { cmd /c "exit 42" }
           Invoke-Checked 'trailing-step' { Write-Output 'SHOULD_NOT_RUN'; cmd /c "exit 0" }
           '@ | Set-Content -Path $probe -Encoding UTF8
+          $prevNative = $null
+          if (Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) {
+            $prevNative = $PSNativeCommandUseErrorActionPreference
+            $PSNativeCommandUseErrorActionPreference = $false
+          }
           $out = & pwsh -NoProfile -File $probe 2>&1
           $code = $LASTEXITCODE
+          if ($null -ne $prevNative) {
+            $PSNativeCommandUseErrorActionPreference = $prevNative
+          }
           Remove-Item -Force $probe -ErrorAction SilentlyContinue
           if ($code -ne 42) {
             throw "Expected exit code 42 from failing probe, got $code. Output: $out"

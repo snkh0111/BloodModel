@@ -9,6 +9,7 @@ jobs:
       - uses: actions/checkout@v6
       - name: Ensure Clang is available
         run: |
+          set -euo pipefail
           if ! command -v clang >/dev/null 2>&1; then
             sudo apt-get update
             sudo apt-get install -y clang lld
@@ -16,6 +17,7 @@ jobs:
           clang --version
       - name: Install Blood 0.0.23
         run: |
+          set -euo pipefail
           curl -fsSL --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-linux-x86_64.tar.gz -o "$RUNNER_TEMP/blood.tar.gz"
           cd "$RUNNER_TEMP"
           echo '22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a  blood.tar.gz' | sha256sum -c -
@@ -26,6 +28,7 @@ jobs:
           dirname "$compiler" >> "$GITHUB_PATH"
       - name: Check, lint, and test workspace
         run: |
+          set -euo pipefail
           blood --version
           blood check
           blood lint
@@ -33,15 +36,18 @@ jobs:
           blood test
       - name: Run examples and Decimal checks
         run: |
+          set -euo pipefail
           blood run equipment.main
           blood run equipment.main -- validation/case.csv +-
           python3 examples/supplier/verify.py --check-blood
           python3 examples/sustainability/verify.py --check-blood
       - name: Cross-language Python comparison
         run: |
+          set -euo pipefail
           python3 validation/compare.py
       - name: Verify benchmark checksum stability
         run: |
+          set -euo pipefail
           blood bench bench/mcdm_bench -k entropy_topsis_10x5 --samples 2 --save ci-check
           blood bench bench/mcdm_bench -k entropy_topsis_10x5 --samples 3 --compare ci-check
 
@@ -49,29 +55,90 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v6
+      - name: Verify PowerShell error propagation
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) {
+            $PSNativeCommandUseErrorActionPreference = $true
+          }
+          $probe = Join-Path $env:RUNNER_TEMP "ci-exit-probe.ps1"
+          @'
+          $ErrorActionPreference = 'Stop'
+          function Invoke-Checked([string]$Label, [scriptblock]$Command) {
+            $global:LASTEXITCODE = 0
+            & $Command
+            $code = $LASTEXITCODE
+            if ($code -ne 0) {
+              Write-Output "$Label failed with exit code $code"
+              exit $code
+            }
+          }
+          Invoke-Checked 'failing-step' { cmd /c "exit 42" }
+          Invoke-Checked 'trailing-step' { Write-Output 'SHOULD_NOT_RUN'; cmd /c "exit 0" }
+          '@ | Set-Content -Path $probe -Encoding UTF8
+          $out = & pwsh -NoProfile -File $probe 2>&1
+          $code = $LASTEXITCODE
+          Remove-Item -Force $probe -ErrorAction SilentlyContinue
+          if ($code -ne 42) {
+            throw "Expected exit code 42 from failing probe, got $code. Output: $out"
+          }
+          if ($out -match 'SHOULD_NOT_RUN') {
+            throw "Trailing command executed after failure! Output: $out"
+          }
+          Write-Output "Verified: Invoke-Checked stopped on exit 42 without running trailing command."
       - name: Ensure Clang is available
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          if (Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) {
+            $PSNativeCommandUseErrorActionPreference = $true
+          }
+          function Invoke-Checked([string]$Label, [scriptblock]$Command) {
+            $global:LASTEXITCODE = 0
+            & $Command
+            $code = $LASTEXITCODE
+            if ($code -ne 0) {
+              Write-Output "$Label failed with exit code $code"
+              exit $code
+            }
+          }
           $llvmBin = "C:\Program Files\LLVM\bin"
           if (-not (Get-Command clang -ErrorAction SilentlyContinue)) {
             if (Test-Path "$llvmBin\clang.exe") {
               $llvmBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
               $env:Path = "$llvmBin;$env:Path"
             } else {
-              choco install llvm -y --no-progress
+              Invoke-Checked 'choco install llvm' { choco install llvm -y --no-progress }
               $llvmBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
               $env:Path = "$llvmBin;$env:Path"
             }
           }
           $clangPath = (Get-Command clang).Source
+          if (-not $clangPath) { throw "clang not found after installation" }
           "BLOOD_CC=$clangPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          clang --version
+          Invoke-Checked 'clang --version' { clang --version }
       - name: Install Blood 0.0.23
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          if (Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) {
+            $PSNativeCommandUseErrorActionPreference = $true
+          }
+          function Invoke-Checked([string]$Label, [scriptblock]$Command) {
+            $global:LASTEXITCODE = 0
+            & $Command
+            $code = $LASTEXITCODE
+            if ($code -ne 0) {
+              Write-Output "$Label failed with exit code $code"
+              exit $code
+            }
+          }
           $zip = Join-Path $env:RUNNER_TEMP "blood.zip"
           $sdk = Join-Path $env:RUNNER_TEMP "blood-sdk"
-          curl.exe -fsSL --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-windows-x86_64.zip -o $zip
+          Invoke-Checked 'download Blood 0.0.23' {
+            curl.exe -fsSL --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-windows-x86_64.zip -o $zip
+          }
           $actual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
           $expected = "5db3eb5c56217271f373b0000e5e6f8943a2eb22bf043af9d9da8aa95a2869dc"
           if ($actual -ne $expected) { throw "SHA256 mismatch: $actual != $expected" }
@@ -80,27 +147,81 @@ jobs:
           $compiler = Get-ChildItem -Path $sdk -Filter blood.exe -Recurse | Select-Object -First 1
           if (-not $compiler) { throw "blood.exe not found in archive" }
           $compiler.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          $env:Path = "$($compiler.DirectoryName);$env:Path"
+          Invoke-Checked 'blood --version (install check)' { blood --version }
       - name: Check, lint, and test workspace
         shell: pwsh
         run: |
-          blood --version
-          blood check
-          blood lint
-          blood test --engine vm
-          blood test
+          $ErrorActionPreference = 'Stop'
+          if (Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) {
+            $PSNativeCommandUseErrorActionPreference = $true
+          }
+          function Invoke-Checked([string]$Label, [scriptblock]$Command) {
+            $global:LASTEXITCODE = 0
+            & $Command
+            $code = $LASTEXITCODE
+            if ($code -ne 0) {
+              Write-Output "$Label failed with exit code $code"
+              exit $code
+            }
+          }
+          Invoke-Checked 'blood --version' { blood --version }
+          Invoke-Checked 'blood check' { blood check }
+          Invoke-Checked 'blood lint' { blood lint }
+          Invoke-Checked 'blood test --engine vm' { blood test --engine vm }
+          Invoke-Checked 'blood test (native)' { blood test }
       - name: Run examples and Decimal checks
         shell: pwsh
         run: |
-          blood run equipment.main
-          blood run equipment.main -- validation/case.csv +-
-          python examples/supplier/verify.py --check-blood
-          python examples/sustainability/verify.py --check-blood
+          $ErrorActionPreference = 'Stop'
+          if (Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) {
+            $PSNativeCommandUseErrorActionPreference = $true
+          }
+          function Invoke-Checked([string]$Label, [scriptblock]$Command) {
+            $global:LASTEXITCODE = 0
+            & $Command
+            $code = $LASTEXITCODE
+            if ($code -ne 0) {
+              Write-Output "$Label failed with exit code $code"
+              exit $code
+            }
+          }
+          Invoke-Checked 'equipment.main (built-in)' { blood run equipment.main }
+          Invoke-Checked 'equipment.main (CSV)' { blood run equipment.main -- validation/case.csv +- }
+          Invoke-Checked 'supplier verify.py' { python examples/supplier/verify.py --check-blood }
+          Invoke-Checked 'sustainability verify.py' { python examples/sustainability/verify.py --check-blood }
       - name: Cross-language Python comparison
         shell: pwsh
         run: |
-          python validation/compare.py
+          $ErrorActionPreference = 'Stop'
+          if (Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) {
+            $PSNativeCommandUseErrorActionPreference = $true
+          }
+          function Invoke-Checked([string]$Label, [scriptblock]$Command) {
+            $global:LASTEXITCODE = 0
+            & $Command
+            $code = $LASTEXITCODE
+            if ($code -ne 0) {
+              Write-Output "$Label failed with exit code $code"
+              exit $code
+            }
+          }
+          Invoke-Checked 'validation/compare.py' { python validation/compare.py }
       - name: Verify benchmark checksum stability
         shell: pwsh
         run: |
-          blood bench bench/mcdm_bench -k entropy_topsis_10x5 --samples 2 --save ci-check
-          blood bench bench/mcdm_bench -k entropy_topsis_10x5 --samples 3 --compare ci-check
+          $ErrorActionPreference = 'Stop'
+          if (Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) {
+            $PSNativeCommandUseErrorActionPreference = $true
+          }
+          function Invoke-Checked([string]$Label, [scriptblock]$Command) {
+            $global:LASTEXITCODE = 0
+            & $Command
+            $code = $LASTEXITCODE
+            if ($code -ne 0) {
+              Write-Output "$Label failed with exit code $code"
+              exit $code
+            }
+          }
+          Invoke-Checked 'blood bench --save ci-check' { blood bench bench/mcdm_bench -k entropy_topsis_10x5 --samples 2 --save ci-check }
+          Invoke-Checked 'blood bench --compare ci-check' { blood bench bench/mcdm_bench -k entropy_topsis_10x5 --samples 3 --compare ci-check }

@@ -7,7 +7,7 @@
 
 使用 [Blood](https://github.com/anomalyco/blood) 原生编写的数学建模与多准则决策（MCDM）算法库。
 
-当前 `v0.1.0` 主线提供 `mcdm` 核心包，面向包含效益型与成本型指标的稠密、有限、行优先 `f64` 决策矩阵，实现极差标准化、香农熵权法、TOPSIS 及非链式并列竞赛排名，核心库零外部运行时依赖。
+当前 **BloodModel `v0.1.0`** 主线（基于 **Blood 编译器 `0.0.23`** 构建与验证）提供 `mcdm` 核心包，面向包含效益型与成本型指标的稠密、有限、行优先 `f64` 决策矩阵，实现极差标准化、香农熵权法、TOPSIS 及非链式并列竞赛排名，核心库零外部运行时依赖。
 
 ## 定位与适用场景
 
@@ -24,10 +24,12 @@
 - Clang `16+`（用于原生编译与测试）
 - Python `3.11+`（可选，仅用于跨语言 `Decimal` 验证脚本）
 
+版本说明：**BloodModel `v0.1.0`** 为本项目版本号，**Blood `0.0.23`** 为编译与验证所用的 Blood 编译器/工具链版本号。
+
 | 平台 | 工具链 | 状态 |
 |---|---|---|
 | Linux x86_64 | Blood `0.0.23`, Clang `16+` | 已在 `snkh`（Clang `21.1.8`）及 GitHub Actions（`ubuntu-24.04`）实测通过 |
-| Windows x64 | Blood `0.0.23`, LLVM/Clang `20.1.8`, MSVC + Windows SDK | 已在本地实测通过，并已加入 GitHub Actions（`windows-2022`） |
+| Windows x64 | Blood `0.0.23`, LLVM/Clang `20.1.8`, MSVC + Windows SDK | 已在本地及 GitHub Actions（`windows-2022`）实测通过 |
 
 ## 独立项目依赖接入
 
@@ -51,7 +53,7 @@ Package {
 }
 ```
 
-当仓库在后续正式发布阶段打上 `v0.1.0` 标签后，也可改为 `blood pkg add github:snkh0111/BloodModel@v0.1.0 --path packages/mcdm` 或将 `rev` 替换为 `tag: "v0.1.0"`。（M6 阶段尚未推送任何版本 Tag。）
+在 `v0.1.0` 正式标签发布后（计划于 M7B 阶段经最终人工评审后执行），也可改为 `blood pkg add github:snkh0111/BloodModel@v0.1.0 --path packages/mcdm` 或将 `rev` 替换为 `tag: "v0.1.0"`。当前 M7A 阶段尚未推送任何版本 Tag。
 
 锁定依赖并运行：
 

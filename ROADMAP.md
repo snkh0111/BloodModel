@@ -12,11 +12,14 @@ BloodModel follows a **Stage-Gate** development process. Only one explicitly app
 - **M3:** Entropy weighting & Entropy-TOPSIS
 - **M4:** Numerical stability & cross-language verification (301 cases, 80-digit Python `Decimal`)
 - **M5:** Performance benchmarks & cross-platform verification (Windows x64, Linux `snkh`, GitHub Actions)
+- **M6 (Conditionally Passed):** Open-source engineering, MIT License, bilingual documentation, mathematical algorithm docs, standalone consumer verification, synthetic supplier & sustainability examples, benchmark checksum fix, Windows + Linux CI
 
 ## v0.1.0 — Foundation
 
-- **M6 (Current — Pending Review):** Open-source engineering, MIT License, bilingual documentation, mathematical algorithm docs, standalone consumer verification, synthetic supplier & sustainability examples, benchmark checksum fix, Windows + Linux CI
-- **M7 (Planned):** Formal `v0.1.0` release (final audit, RC verification, Git tag, GitHub Release, release notes, install reproduction)
+Original M7 has been split into **M7A** and **M7B** following the M6 human technical review:
+
+- **M7A (Current — Pending Review):** Release Candidate Audit (Windows CI exit-code reliability fix & self-test, version/link/hygiene audit, `docs/releases/v0.1.0.md` draft, RC-commit standalone GitHub integration re-verification, full final verification)
+- **M7B (Planned — Not Authorized):** Official `v0.1.0` Release (Git tag `v0.1.0`, GitHub Release, published Release Notes, tag-based consumer install reproduction)
 - **M8 (Planned):** Ecosystem integration & community building
 
 ## Planned Future Tracks

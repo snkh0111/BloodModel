@@ -1,10 +1,15 @@
 # Changelog
 
-## v0.1.0 (Unreleased — M6 Release Preparation)
+## v0.1.0 (Unreleased — M7A Release Candidate Audit)
 
-First planned release of **BloodModel · MCDM**, a native Blood library for dense finite real-valued multi-criteria decision making. Release tag and GitHub Release have not been created yet (scheduled for M7 after human review).
+First planned release of **BloodModel · MCDM**, a native Blood library for dense finite real-valued multi-criteria decision making. Original M7 was split into **M7A** (Release Candidate Audit) and **M7B** (Official `v0.1.0` Release). Release tag and GitHub Release have not been created yet (scheduled for M7B after human review).
 
 ### Added
+
+- **M7A Release Candidate Audit**:
+  - Added GitHub Release Notes draft at `docs/releases/v0.1.0.md`.
+  - Added `Verify PowerShell error propagation` negative self-test step in the Windows CI job.
+  - Added `docs/reports/M7A.md` and split M7 into M7A / M7B in `ROADMAP.md`.
 
 - **M0 Toolchain & Smoke Tests**: Windows x64 environment (Blood `0.0.23`, LLVM/Clang `20.1.8`, MSVC + Windows SDK), `packages/mcdm`, `env.ps1`, `test.cmd`, and Linux CI workflow configuration (`.github/workflows/ci.yml`).
 - **M1 Matrix Validation & Normalization** (`packages/mcdm/matrix.blood`): `Direction`, `DecisionMatrix`, `NormalizedMatrix`, `MatrixError`, `validate`, `normalize` with row-major `f64` storage, zero-based error coordinates, constant-column masking, and range-overflow detection (10 tests).
@@ -36,6 +41,8 @@ First planned release of **BloodModel · MCDM**, a native Blood library for dens
 - **CI Linux binary discovery** (M5): updated `.github/workflows/ci.yml` to locate the root-level `blood` binary inside the Linux release tarball and ensure Clang is installed.
 - **Benchmark checksum stability** (M6): replaced loop-accumulated checksums in `bench/mcdm_bench/bench.blood` with a deterministic FNV-1a digest computed over a single iteration's full output after `while b.step()` (with `.black_box()` inside the loop), decoupling checksums from auto-tuned `ips` and sample counts.
 - **CI Node.js 20 deprecation** (M6): upgraded `actions/checkout@v4` to `actions/checkout@v6`.
+- **Windows CI exit-code propagation** (M7A): wrapped all native commands in `.github/workflows/ci.yml` Windows `pwsh` steps with `Invoke-Checked` (explicit `$LASTEXITCODE` check + `$ErrorActionPreference = 'Stop'` + `$PSNativeCommandUseErrorActionPreference = $true` when available), added `set -euo pipefail` to Linux steps, and verified intermediate failure stops execution without false-pass.
+- **Version clarity & docs consistency** (M7A): clarified BloodModel `v0.1.0` vs. Blood compiler `0.0.23` and updated `windows-2022` CI verification status and M7B tag status across `README.md` and `README.zh-CN.md`.
 
 ### Known Notes
 

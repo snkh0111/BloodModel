@@ -84,6 +84,7 @@ jobs:
           }
           $out = & pwsh -NoProfile -File $probe 2>&1
           $code = $LASTEXITCODE
+          $global:LASTEXITCODE = 0
           if ($null -ne $prevNative) {
             $PSNativeCommandUseErrorActionPreference = $prevNative
           }

@@ -4,7 +4,7 @@
 
 项目位于 D:\BloodModel，目标为 Blood 原生数学建模库，首版只做 MCDM。请先读 AGENTS.md 和 packages/mcdm/AGENTS.md，再检查 git status。当前没有远端和首个提交，文件显示为未跟踪，不能依赖 git diff 还原全部工作。
 
-## 当前状态 · 2026-12-25 · M5 完成 + Linux (`snkh`) VM 实测通过（原生待 Clang 16+，GitHub 仓库待创建）
+## 当前状态 · 2026-12-25 · M5 完成，Windows x64 与 Linux x86_64 (`snkh`) 双平台全量实测通过
 
 - **M0**：完成 Windows x64 本地环境。Blood 0.0.23、LLVM 20.1.8 在 `.tools`，MSVC 和 Windows SDK 由系统提供。
 - **M1**：`packages/mcdm/matrix.blood` 实现 `Direction`、`DecisionMatrix`、`NormalizedMatrix`、`MatrixError`、`validate`、`normalize`（`matrix_tests.blood` 10 项，`lib.blood` 4 项冒烟测试）。
@@ -67,25 +67,30 @@ blood bench bench/mcdm_bench
 
 ### Linux (`snkh`) 实测结果（2026-12-25）
 
-- 环境：`snkh`（Ubuntu x86_64，Linux `7.0.0-48-generic`，Python `3.14.4`）。因 `snkh` 直连 `release-assets.githubusercontent.com` 失败，已从 Windows 下载并校验 SHA256（`22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a`）后上传至 `~/blood-sdk/`，工作区快照解压至 `~/BloodModel/`。
+- 环境：`snkh`（Ubuntu x86_64，Linux `7.0.0-48-generic`，Ubuntu Clang `21.1.8`，Python `3.14.4`）。因 `snkh` 直连 `release-assets.githubusercontent.com` 失败，已从 Windows 下载并校验 SHA256（`22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a`）后上传至 `~/blood-sdk/`，工作区快照解压至 `~/BloodModel/`。
 - **发现并修复 CI 真实缺陷**：`blood-0.0.23-linux-x86_64.tar.gz` 解压后 `blood` 二进制位于根目录（`blood-sdk/blood`），而非 `*/bin/blood`。已修复 `.github/workflows/ci.yml` 的查找表达式（`find ... -type f -name blood -executable -print -quit`）并补充 `clang` / `lld` 安装守卫。
-- **已通过**（`BLOOD_NO_VERDICT_CACHE=1`）：
+- **全部通过**（`BLOOD_NO_VERDICT_CACHE=1`）：
   - `blood --version`：`blood 0.0.23 (#304e45c1, store vintage #ce5d0f30)`
   - `blood check`：通过
   - `blood lint`：`0 lint findings`
   - `blood test --engine vm`：**52/52 通过**（0 失败 / 0 拒绝）
-  - `python3 validation/compare.py --vm-only`：**通过**（固定案例 22 项 + M4 代表用例 53 项）
-- **未通过 / 受阻**：原生测试（`blood test`、`blood run`、全量 `compare.py`）因 `snkh` 未安装 `clang`（仅 `/usr/bin/gcc`，`BLOOD_CC=/usr/bin/gcc` 会因 `-faddrsig` / `--target=...` / `line-tables-only` 不兼容而失败）且 `sudo` 需要交互密码，暂无法在 `snkh` 执行原生编译；需在 `snkh` 上运行 `sudo apt install -y clang lld` 后复测。
+  - `blood test`（native）：**52/52 通过**（0 失败 / 0 拒绝）
+  - `blood run equipment.main` 与 `blood run equipment.main -- validation/case.csv +-`：输出与 Windows 完全一致
+  - `python3 validation/compare.py`：退出码 **0**；固定案例 VM 与原生各通过 22 项；M4 53 项代表用例 VM 与原生全部通过；原生 301 用例全量对照（147,964 项检查）**0 失败**，名次 **276/276** 一致，47 组性质对照全部通过（最大漂移 `7.094e-12`）：
+    - `normalized`：`2.485e-16` / rel `2.746e-16` (2 ULP)
+    - `entropy`：`2.008e-16` / rel `3.460e-16` (3 ULP)
+    - `weights`：`1.708e-16` / rel `6.333e-16` (4 ULP)
+    - `d_plus`：`1.960e-16` / rel `7.017e-13` (3491 ULP，源于 `f64` 中 `1 - z` 条件数放大)
+    - `d_minus`：`1.500e-16` / rel `5.823e-16` (4 ULP)
+    - `scores`：`2.305e-16` / rel `4.869e-16` (4 ULP)
+    - 极端压力分类（54,810 项）：最大绝对误差 `1.960e-16`，最大相对误差 `4.573e-16`（≤3 ULP）
 
 ## 未验证项
 
-- **`snkh` Linux 原生测试**（`blood test`、`blood run equipment.main`、全量 `python3 validation/compare.py`）待在 `snkh` 安装 `clang lld` 后实测。
-- **GitHub Actions CI（`.github/workflows/ci.yml`）**待推送到 GitHub 后实测。
-- **GitHub 远端仓库** `https://github.com/snkh0111/BloodModel.git` 尚未创建（`git ls-remote` 返回 `Repository not found`）；本机已完成初始提交，待创建仓库后推送。
+- **GitHub Actions CI（`.github/workflows/ci.yml`）**：待推送到 `https://github.com/snkh0111/BloodModel` 后查看首次运行结果。
 - `blood bench --compare` 尚未改写为与迭代次数无关的稳定校验和。
 
 ## 下一步
 
-1. 在 `snkh` 执行 `sudo apt install -y clang lld` 后补跑原生测试、`equipment.main` 与全量 `compare.py`。
-2. 在 GitHub 创建 `snkh0111/BloodModel` 仓库（或提供目标远端 URL），添加 `origin` 并推送 `main` 与 `v0.1.0` tag，确认 GitHub Actions Linux CI 全绿。
-3. 如后续继续迭代 `v0.2.0`，按开发计划评估 CRITIC 或 AHP 赋权模块。
+1. 推送 `main` 分支到 `https://github.com/snkh0111/BloodModel` 并观察 GitHub Actions Linux CI 通过情况；确认全绿后按需打 `v0.1.0` tag / Release。
+2. 如后续继续迭代 `v0.2.0`，按开发计划评估 CRITIC 或 AHP 赋权模块。

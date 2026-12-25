@@ -88,6 +88,7 @@ blood bench bench/mcdm_bench
 ### GitHub 仓库与 CI 实测结果（2026-12-25）
 
 - 已创建公开仓库：`https://github.com/snkh0111/BloodModel`（`origin` → `https://github.com/snkh0111/BloodModel.git`），已推送 `main`（初始提交 `f55263a`，Linux 实测文档提交 `fc88232`）。
+- 已按用户要求将 `README.md` 重写为纯英文、克制直观的工程化风格（含 CI badge、Requirements、Quickstart、Usage、API、Numerical Contract、Example CLI、Verification and Benchmarks、Layout），已同步推送至 GitHub。
 - GitHub Actions `Blood MCDM`（`ubuntu-24.04`，run `51786422804`）：**全部通过（44s）** — `Ensure Clang is available`、`Install Blood 0.0.23`、`Check, lint, and test workspace`、`Run equipment example`、`Cross-language Python comparison` 均为绿色。
   - 注：仅有 `actions/checkout@v4` 的 Node.js 20 弃用提示（非失败）。
 

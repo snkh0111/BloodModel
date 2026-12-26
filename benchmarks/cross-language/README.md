@@ -48,7 +48,9 @@ benchmarks/cross-language/
 │   ├── pilot_runner.py         # Auto-calibrated PILOT runner + DCE 2x + RSS checks
 │   ├── formal_runner.py        # Checkpointed FORMAL timing, overhead & memory driver
 │   ├── win_affinity.py         # Read-only CPU topology probe & pre-start Windows pinning
-│   └── replication_runner.py   # Controlled replication driver (10M, affinity, build flags)
+│   ├── linux_platform.py       # Linux topology/affinity, wait4 RSS & consistency helpers
+│   ├── replication_runner.py   # Controlled replication driver (10M, affinity, build flags)
+│   └── linux_replication_runner.py # Bare-metal Linux replication driver (10M, affinity, mem)
 ├── analysis/
 │   ├── stats.py                # Pure-stdlib descriptive & paired round-level statistics
 │   ├── replication_stats.py    # Paired geometric-mean ratio, t-CI, bootstrap & LORO stats
@@ -58,7 +60,8 @@ benchmarks/cross-language/
     ├── test_infrastructure.py  # 32 unit, gate, property & timing smoke tests
     ├── test_analysis.py        # 9 synthetic stats, audit, CRLF/LF & redaction tests
     ├── test_audit_hardening.py # 26 negative matrix, checkpoint & missing-evidence tests
-    └── test_replication.py     # 9 synthetic affinity, condition-audit & paired-stats tests
+    ├── test_replication.py     # 9 synthetic affinity, condition-audit & paired-stats tests
+    └── test_linux_platform.py  # 10 synthetic Linux topology, wait4 RSS & consistency tests
 ```
 
 Generated large matrices (`datasets/generated/`), raw benchmark run logs (`results/raw/`), and local environment snapshots (`environment/*.local.json`) are excluded by `.gitignore` and must never be committed.

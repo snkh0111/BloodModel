@@ -6,11 +6,51 @@
 [![Latest Release](https://img.shields.io/github/v/release/snkh0111/BloodModel)](https://github.com/snkh0111/BloodModel/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Native mathematical modeling and multi-criteria decision making (MCDM) library written in [Blood](https://github.com/anomalyco/blood).
+Native mathematical modeling and multi-criteria decision making (MCDM) library written in [Blood](https://github.com/anomalyco/blood), with zero runtime external dependencies and independent Python `Decimal` verification.
 
-The current **BloodModel `v0.1.0`** release (built with **Blood compiler `0.0.23`**) delivers the `mcdm` package for dense, finite, row-major `f64` decision matrices with benefit and cost criteria. It implements min-max normalization, Shannon entropy weighting, and TOPSIS scoring with non-chaining competition ranks, with zero runtime external dependencies.
+![BloodModel v0.1.0 overview showing the Entropy-TOPSIS pipeline and real computed results on validation/case.csv](docs/assets/overview.svg)
+
+## Install in 10 Seconds
+
+Requires [Blood](https://github.com/anomalyco/blood) `0.0.23` and Clang `16+`. (**BloodModel `v0.1.0`** is the library version; **Blood `0.0.23`** is the compiler version.)
+
+```sh
+blood pkg add github:snkh0111/BloodModel@v0.1.0 --path packages/mcdm
+blood pkg lock
+```
+
+## Example Output (`validation/case.csv`)
+
+Three devices evaluated on performance (`+`, higher is better) and cost (`-`, lower is better):
+
+```blood
+let m = mcdm.DecisionMatrix {
+    rows: 3,
+    cols: 2,
+    directions: [.Benefit, .Cost],
+    values: [60.0, 100.0, 75.0, 130.0, 90.0, 140.0],
+}
+let auto = mcdm.entropy_topsis(m)?
+let equal = mcdm.topsis(auto.normalized, [1.0, 1.0])?
+assert equal.ranks == [1, 3, 1]
+assert auto.evaluation.ranks == [1, 3, 2]
+```
+
+```text
+Equal weights   [0.500000, 0.500000]  ->  A 0.500000 (#1), B 0.382782 (#3), C 0.500000 (#1)
+Entropy weights [0.435815, 0.564185]  ->  A 0.564185 (#1), B 0.352908 (#3), C 0.435815 (#2)
+```
+
+## Why BloodModel
+
+- **Native Blood, zero runtime deps:** Pure Blood `mcdm` package operating on dense, finite, row-major `f64` matrices.
+- **Numerically verified:** **147,964 numerical checks** across **301 validation cases** against an independent 80-digit Python `Decimal` reference (0 failures, 276/276 exact rank matches, 47 property pairs), plus **58 automated Blood tests** passing on both VM and native engines.
+- **Cross-platform CI:** Verified on `ubuntu-24.04` and `windows-2022` GitHub Actions runners, including real remote `v0.1.0` tag installation outside the repository.
+- **Documented math:** Five specifications under `docs/algorithms/` with formulas, complexity, boundary rules, and verified peer-reviewed citations.
 
 BloodModel is in early development. Public APIs may change before `v1.0.0`.
+
+**Quick links:** [Algorithms](docs/algorithms/entropy-topsis.md) · [Examples](#examples) · [Numerical Contract](#numerical-contract) · [Benchmarks](#benchmarks) · [Ecosystem Notes](docs/research/blood-ecosystem.md) · [Benchmark Plan](docs/research/benchmark-methodology.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
 
 ## Scope and Use Cases
 
@@ -27,8 +67,6 @@ Not included in `v0.1.0`: missing-value imputation, interval/fuzzy criteria, sub
 - Clang `16+` (for native builds and tests)
 - Python `3.11+` (optional; used only for cross-language `Decimal` validation scripts)
 
-Note on versions: **BloodModel `v0.1.0`** is the version of this library; **Blood `0.0.23`** is the compiler/toolchain version used to build and verify it.
-
 | Platform | Toolchain | Status |
 |---|---|---|
 | Linux x86_64 | Blood `0.0.23`, Clang `16+` | Verified locally (`snkh`, Clang `21.1.8`) and on GitHub Actions (`ubuntu-24.04`) |
@@ -36,14 +74,7 @@ Note on versions: **BloodModel `v0.1.0`** is the version of this library; **Bloo
 
 ## Using `mcdm` in a Standalone Project
 
-Blood has no central package registry yet. Add `packages/mcdm` from GitHub in your project:
-
-```sh
-blood pkg add github:snkh0111/BloodModel@v0.1.0 --path packages/mcdm
-blood pkg lock
-```
-
-Or declare the dependency in `package.blood`:
+Blood has no central package registry yet. Install via CLI as shown above, or declare the dependency explicitly in `package.blood`:
 
 ```blood
 Package {
@@ -108,7 +139,7 @@ pub fn main() fails { std.sys.IoError, mcdm.MatrixError, mcdm.TopsisError } {
 
 **Blood `0.0.23` limitation:** `.Path { path: "..." }` is only accepted for packages inside the same `workspace.blood`. Pointing `.Path` at an external checkout fails with `does not resolve to a workspace member`. Use `.Git` (including `file://` URLs for local offline testing) for standalone projects.
 
-## Quick Start (Repository)
+## Running the Repository
 
 ```sh
 git clone https://github.com/snkh0111/BloodModel.git
@@ -144,20 +175,9 @@ On Windows PowerShell with a local `.tools` toolchain configured:
 
 `mcdm.topsis(z, weights)` accepts an already normalized matrix and non-negative finite user weights without re-normalizing. Constant columns are ignored during weight normalization. Scores are `d_minus / (d_plus + d_minus)` against observed column extrema, ranked in original row order with non-chaining competition ranks (`1e-12` tolerance). See [docs/algorithms/topsis.md](docs/algorithms/topsis.md).
 
-```blood
-let z = mcdm.normalize(m)?
-let equal = mcdm.topsis(z, [1.0, 1.0])?
-assert equal.ranks == [1, 3, 1]
-```
-
 ### Entropy-TOPSIS
 
 `mcdm.entropy_topsis(m)` runs normalization, bounds checking (once), entropy weighting, and TOPSIS in one pipeline, returning `normalized`, `entropy`, and `evaluation`. See [docs/algorithms/entropy-topsis.md](docs/algorithms/entropy-topsis.md).
-
-```blood
-let r = mcdm.entropy_topsis(m)?
-assert r.evaluation.ranks == [1, 3, 2]
-```
 
 ### Function Summary
 
@@ -202,17 +222,20 @@ python3 examples/supplier/verify.py --check-blood
 python3 examples/sustainability/verify.py --check-blood
 ```
 
-## Testing
+## Testing and Validation
 
 ```sh
-blood test --engine vm                       # workspace unit, property, and example tests (VM)
-blood test                                   # same suite compiled natively
-python3 validation/compare.py                # fixture + 301-case 80-digit Decimal suite (VM + native)
+blood test --engine vm                       # 58 automated tests (VM)
+blood test                                   # 58 automated tests (native)
+python3 validation/compare.py                # fixture + 301 validation cases (147,964 numerical checks)
 python3 validation/compare.py --fixture-only # fixed case.csv fixture only
 python3 validation/compare.py --vm-only      # VM representative checks only
 ```
 
-Workspace test count is **58** (47 in `packages/mcdm`, 5 in `examples/equipment`, 3 in `examples/supplier`, 3 in `examples/sustainability`). The Python validation suite runs 22 fixture checks per engine, 53 VM/native representative cases, and 301 native cases (147,964 checks, 276/276 exact rank matches, 47 property invariants) against an independent 80-digit `Decimal` reference.
+Counts kept distinct:
+- **58 automated Blood tests:** `47` in `packages/mcdm`, `5` in `examples/equipment`, `3` in `examples/supplier`, `3` in `examples/sustainability`.
+- **301 validation cases:** fixed-seed randomized matrices, extreme scales, error contracts, and property tests in `validation/m4_suite.py` (53 representative cases also run on VM).
+- **147,964 numerical checks:** individual field comparisons against an independent 80-digit Python `Decimal` reference (`0` failures, `276/276` exact rank matches, `47` property pairs with max drift `7.094e-12`).
 
 ## Benchmarks
 
@@ -229,7 +252,7 @@ blood bench bench/mcdm_bench --samples 3 --save baseline
 blood bench bench/mcdm_bench --samples 5 --compare baseline
 ```
 
-Measured on Windows x64 (Blood `0.0.23`, Clang `20.1.8`, `-O3`, 5 samples after M6 digest update):
+Measured on Windows x64 (Blood `0.0.23`, Clang `20.1.8`, `-O3`, 5 samples):
 
 | Benchmark | Median | Peak RSS |
 |---|---|---|
@@ -242,7 +265,7 @@ Measured on Windows x64 (Blood `0.0.23`, Clang `20.1.8`, `-O3`, 5 samples after 
 | `entropy_weights_1000x20` | `~334 µs` | `4.1 MiB` |
 | `topsis_1000x20` | `~109 µs` | `4.1 MiB` |
 
-Timings vary by hardware, CPU frequency scaling, and sample count; treat these as reference magnitudes rather than guarantees.
+Timings vary by hardware, CPU frequency scaling, and sample count; treat these as reference magnitudes rather than cross-language claims. Planned cross-language methodology (Blood vs. pure Python, NumPy, Rust, and optional C++) is documented in [docs/research/benchmark-methodology.md](docs/research/benchmark-methodology.md).
 
 ## Limitations
 
@@ -263,11 +286,14 @@ examples/sustainability/ synthetic urban sustainability example + Decimal checke
 bench/mcdm_bench/      blood bench suite with iteration-independent FNV-1a digests
 validation/            fixed Python Decimal fixture and 301-case cross-language suite
 docs/algorithms/       mathematical specifications, complexity, and references
+docs/assets/           overview SVG and reproducible generator script
+docs/research/         ecosystem snapshot and cross-language benchmark design
+docs/releases/         release notes
 docs/reports/          per-stage review reports
 ```
 
 ## Contributing and License
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [CHANGELOG.md](CHANGELOG.md), and [ROADMAP.md](ROADMAP.md).
+The project prioritizes asynchronous, repository-first community engagement. See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [CHANGELOG.md](CHANGELOG.md), and [ROADMAP.md](ROADMAP.md).
 
 Released under the [MIT License](LICENSE).

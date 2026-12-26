@@ -308,20 +308,231 @@ priv fn run_workload(
     fail .FormatError
 }
 
+priv fn hash_norm(z: mcdm.NormalizedMatrix, rows: u64, cols: u64) -> u64 {
+    let h = 14695981039346656037u64
+    h = fnv_u64(h, 3u64); h = fnv_u64(h, rows); h = fnv_u64(h, cols)
+    for v in z.values { h = fnv_f64(h, v) }
+    for c in z.constant { h = fnv_u64(h, if c { 1u64 } else { 0u64 }) }
+    h
+}
+
+priv fn hash_ew(ew: mcdm.EntropyWeights, rows: u64, cols: u64) -> u64 {
+    let h = 14695981039346656037u64
+    h = fnv_u64(h, 12u64); h = fnv_u64(h, rows); h = fnv_u64(h, cols)
+    for v in ew.entropy { h = fnv_f64(h, v) }
+    for v in ew.weights { h = fnv_f64(h, v) }
+    h
+}
+
+priv fn hash_topsis(t: mcdm.TopsisResult, rows: u64, cols: u64) -> u64 {
+    let h = 14695981039346656037u64
+    h = fnv_u64(h, 248u64); h = fnv_u64(h, rows); h = fnv_u64(h, cols)
+    for v in t.weights { h = fnv_f64(h, v) }
+    for v in t.d_plus { h = fnv_f64(h, v) }
+    for v in t.d_minus { h = fnv_f64(h, v) }
+    for v in t.scores { h = fnv_f64(h, v) }
+    for r in t.ranks { h = fnv_u64(h, r) }
+    h
+}
+
+priv fn hash_et(et: mcdm.EntropyTopsisResult, rows: u64, cols: u64) -> u64 {
+    let h = 14695981039346656037u64
+    h = fnv_u64(h, 255u64); h = fnv_u64(h, rows); h = fnv_u64(h, cols)
+    for v in et.normalized.values { h = fnv_f64(h, v) }
+    for v in et.entropy { h = fnv_f64(h, v) }
+    for v in et.evaluation.weights { h = fnv_f64(h, v) }
+    for v in et.evaluation.d_plus { h = fnv_f64(h, v) }
+    for v in et.evaluation.d_minus { h = fnv_f64(h, v) }
+    for v in et.evaluation.scores { h = fnv_f64(h, v) }
+    for r in et.evaluation.ranks { h = fnv_u64(h, r) }
+    for c in et.normalized.constant { h = fnv_u64(h, if c { 1u64 } else { 0u64 }) }
+    h
+}
+
+priv fn run_one_bench_iter(
+    m: mcdm.DecisionMatrix, z_opt: Option<mcdm.NormalizedMatrix>, w_manual: Vec<f64>, workload: str
+) -> u64 {
+    let sink = 0u64
+    if workload == "normalize" {
+        let r = try mcdm.normalize(m)
+        if r is .Ok(z) { sink = std.f64.to_bits(z.values[0].black_box()) }
+    } else if workload == "entropy_weights" {
+        if z_opt is .Some(z) {
+            let r = try mcdm.entropy_weights(z)
+            if r is .Ok(ew) { sink = std.f64.to_bits(ew.weights[0].black_box()) }
+        }
+    } else if workload == "topsis" {
+        if z_opt is .Some(z) {
+            let r = try mcdm.topsis(z, w_manual)
+            if r is .Ok(t) { sink = std.f64.to_bits(t.scores[0].black_box()) ^ t.ranks[0].black_box() }
+        }
+    } else if workload == "entropy_topsis" {
+        let r: Option<mcdm.EntropyTopsisResult> = try mcdm.entropy_topsis(m)
+        if r is .Some(et) { sink = std.f64.to_bits(et.evaluation.scores[0].black_box()) ^ et.evaluation.ranks[0].black_box() }
+    }
+    sink.black_box()
+}
+
+priv fn run_bench_mode(
+    inp: BmdsInput, workload: str, warmup: u64, batch_in: u64, samples: u64, target_ms: u64, max_batch: u64
+) -> str {
+    let rows = inp.rows
+    let cols = inp.cols
+    let bread = inp.bytes_read
+    let ih = hex16(inp.input_fnv)
+    let scope = if workload == "entropy_topsis" { "end_to_end" } else { "validated_api_call" }
+    let m = mcdm.DecisionMatrix {
+        rows: rows, cols: cols,
+        values: inp.values.clone(), directions: inp.directions.clone()
+    }
+    let z_opt: Option<mcdm.NormalizedMatrix> = if workload == "entropy_weights" || workload == "topsis" {
+        let zr = try mcdm.normalize(m)
+        match zr {
+            .Ok(z) => .Some(move z),
+            .Err(_) => .None,
+        }
+    } else {
+        .None
+    }
+    if (workload == "entropy_weights" || workload == "topsis") && z_opt is .None {
+        return "{\"mode\":\"bench\",\"implementation\":\"bloodmodel\",\"track\":\"track_b_numerically_matched\",\"workload\":\"$workload\",\"status\":\"error\",\"error_category\":\"NoVariation\",\"error_message\":\"prerequisite normalize failed\"}\n"
+    }
+
+    // Post-computation verification hash computed ONCE outside timed loops
+    let checksum = 0u64
+    if workload == "normalize" {
+        let r = try mcdm.normalize(m)
+        if r is .Ok(z) { checksum = hash_norm(z, rows, cols) }
+    } else if workload == "entropy_weights" {
+        if z_opt is .Some(z) {
+            let r = try mcdm.entropy_weights(z)
+            if r is .Ok(ew) { checksum = hash_ew(ew, rows, cols) }
+        }
+    } else if workload == "topsis" {
+        if z_opt is .Some(z) {
+            let r = try mcdm.topsis(z, inp.weights)
+            if r is .Ok(t) { checksum = hash_topsis(t, rows, cols) }
+        }
+    } else if workload == "entropy_topsis" {
+        let r: Option<mcdm.EntropyTopsisResult> = try mcdm.entropy_topsis(m)
+        if r is .Some(et) { checksum = hash_et(et, rows, cols) }
+    }
+    if checksum == 0u64 {
+        return "{\"mode\":\"bench\",\"implementation\":\"bloodmodel\",\"track\":\"track_b_numerically_matched\",\"workload\":\"$workload\",\"status\":\"error\",\"error_category\":\"NumericFailure\",\"error_message\":\"benchmark computation failed\"}\n"
+    }
+
+    // Warmup
+    let sink_acc = 0u64
+    for _ in 0..warmup {
+        sink_acc = sink_acc ^ run_one_bench_iter(m, z_opt, inp.weights, workload)
+    }
+
+    // Empty loop baseline (10000 iterations)
+    let e_t0 = std.perf.now_ns()
+    let e_sink = 0u64
+    for k in 0..10000u64 {
+        e_sink = e_sink ^ k.black_box()
+    }
+    let e_dt = std.perf.now_ns() - e_t0
+    let _ = e_sink.black_box()
+    let empty_ns_per_iter = e_dt.to_f64() / 10000.0
+
+    // Auto-calibration (if batch_in == 0) targeting target_ms per batch
+    let batch = batch_in
+    let calib_iters = 0u64
+    if batch == 0u64 {
+        let target_ns = target_ms * 1000000u64
+        let probe = 1u64
+        let done = false
+        while !done {
+            let t0 = std.perf.now_ns()
+            for _ in 0..probe {
+                sink_acc = sink_acc ^ run_one_bench_iter(m, z_opt, inp.weights, workload)
+            }
+            let dt = std.perf.now_ns() - t0
+            calib_iters = calib_iters + probe
+            if dt >= target_ns || probe >= max_batch {
+                batch = probe
+                done = true
+            } else if dt < 1000000u64 {
+                probe = probe * 10u64
+            } else {
+                let est = (target_ns.to_f64() / dt.to_f64() * probe.to_f64()).to_u64()
+                batch = if est <= probe { probe * 2u64 } else { est }
+                done = true
+            }
+            if batch > max_batch { batch = max_batch }
+        }
+    }
+    if batch == 0u64 { batch = 1u64 }
+
+    // Timed samples
+    let batch_json = "["
+    let iter_json = "["
+    for s in 0..samples {
+        let t0 = std.perf.now_ns()
+        for _ in 0..batch {
+            sink_acc = sink_acc ^ run_one_bench_iter(m, z_opt, inp.weights, workload)
+        }
+        let dt = std.perf.now_ns() - t0
+        let per_iter = dt.to_f64() / batch.to_f64()
+        if s > 0 { batch_json.push(","); iter_json.push(",") }
+        batch_json.push("$dt")
+        iter_json.push("$per_iter")
+    }
+    batch_json.push("]")
+    iter_json.push("]")
+    let ch_hex = hex16(checksum)
+    let sink_hex = hex16(sink_acc.black_box())
+    "{\"mode\":\"bench\",\"implementation\":\"bloodmodel\",\"track\":\"track_b_numerically_matched\",\"implementation_version\":\"mcdm-0.1.0\",\"workload\":\"$workload\",\"measurement_scope\":\"$scope\",\"rows\":$rows,\"cols\":$cols,\"input_bytes_read\":$bread,\"input_values_fnv1a64\":\"$ih\",\"timer_source\":\"std.perf.now_ns\",\"warmup_iterations\":$warmup,\"calibration_iterations\":$calib_iters,\"batch_iterations_per_sample\":$batch,\"sample_count\":$samples,\"empty_loop_ns_per_iter\":$empty_ns_per_iter,\"batch_elapsed_ns\":$batch_json,\"time_per_iteration_ns\":$iter_json,\"checksum_u64\":\"$ch_hex\",\"sink_guard\":\"$sink_hex\",\"status\":\"ok\",\"error_category\":null,\"error_message\":null}\n"
+}
+
 pub fn main() fails { std.sys.IoError } {
     provide { std.sys.Host } {
         let args = std.os.args()
+        let mode = "verify"
         let in_path = ""
         let out_path = ""
         let workload = ""
         let dataset_id = ""
+        let warmup = 3u64
+        let batch = 0u64
+        let samples = 7u64
+        let target_ms = 150u64
+        let max_batch = 1000000u64
         let i = 0u64
         while i < args.len() {
             let a = args[i].clone()
-            if a == "--input" && i + 1 < args.len() { in_path = args[i + 1].clone(); i = i + 2 }
+            if a == "--mode" && i + 1 < args.len() { mode = args[i + 1].clone(); i = i + 2 }
+            else if a == "--input" && i + 1 < args.len() { in_path = args[i + 1].clone(); i = i + 2 }
             else if a == "--output" && i + 1 < args.len() { out_path = args[i + 1].clone(); i = i + 2 }
             else if a == "--workload" && i + 1 < args.len() { workload = args[i + 1].clone(); i = i + 2 }
             else if a == "--dataset-id" && i + 1 < args.len() { dataset_id = args[i + 1].clone(); i = i + 2 }
+            else if a == "--warmup" && i + 1 < args.len() {
+                let p: Option<u64> = try std.num.parse_u64(args[i + 1].clone())
+                if p is .Some(v) { warmup = v }
+                i = i + 2
+            }
+            else if a == "--batch" && i + 1 < args.len() {
+                let p: Option<u64> = try std.num.parse_u64(args[i + 1].clone())
+                if p is .Some(v) { batch = v }
+                i = i + 2
+            }
+            else if a == "--samples" && i + 1 < args.len() {
+                let p: Option<u64> = try std.num.parse_u64(args[i + 1].clone())
+                if p is .Some(v) { samples = v }
+                i = i + 2
+            }
+            else if a == "--target-ms" && i + 1 < args.len() {
+                let p: Option<u64> = try std.num.parse_u64(args[i + 1].clone())
+                if p is .Some(v) { target_ms = v }
+                i = i + 2
+            }
+            else if a == "--max-batch" && i + 1 < args.len() {
+                let p: Option<u64> = try std.num.parse_u64(args[i + 1].clone())
+                if p is .Some(v) { max_batch = v }
+                i = i + 2
+            }
             else if a == "--track" && i + 1 < args.len() { i = i + 2 }
             else { i = i + 1 }
         }
@@ -334,21 +545,26 @@ pub fn main() fails { std.sys.IoError } {
                 std.sys.Stdio.write_out(std.bytes.of_str(line))?
             }
             .Ok(inp) => {
-                let rows = inp.rows
-                let cols = inp.cols
-                let bread = inp.bytes_read
-                let ih = hex16(inp.input_fnv)
-                let wr_res = try run_workload(inp, workload, out_path)
-                match wr_res {
-                    .Err(e) => {
-                        let cat = err_category(e)
-                        let line = "{\"format\":\"BMOUT001\",\"implementation\":\"bloodmodel\",\"track\":\"track_b_numerically_matched\",\"implementation_version\":\"mcdm-0.1.0\",\"workload\":\"${json_escape(workload)}\",\"dataset_id\":\"${json_escape(dataset_id)}\",\"rows\":$rows,\"cols\":$cols,\"input_bytes_read\":$bread,\"input_values_fnv1a64\":\"$ih\",\"status\":\"error\",\"error_category\":\"$cat\",\"error_message\":\"$cat\",\"checksum_u64\":null,\"output_file\":null}\n"
-                        std.sys.Stdio.write_out(std.bytes.of_str(line))?
-                    }
-                    .Ok(ch) => {
-                        let ch_hex = hex16(ch)
-                        let line = "{\"format\":\"BMOUT001\",\"implementation\":\"bloodmodel\",\"track\":\"track_b_numerically_matched\",\"implementation_version\":\"mcdm-0.1.0\",\"workload\":\"${json_escape(workload)}\",\"dataset_id\":\"${json_escape(dataset_id)}\",\"rows\":$rows,\"cols\":$cols,\"input_bytes_read\":$bread,\"input_values_fnv1a64\":\"$ih\",\"status\":\"ok\",\"error_category\":null,\"error_message\":null,\"checksum_u64\":\"$ch_hex\",\"output_file\":\"${json_escape(out_path)}\"}\n"
-                        std.sys.Stdio.write_out(std.bytes.of_str(line))?
+                if mode == "bench" {
+                    let line = run_bench_mode(inp, workload, warmup, batch, samples, target_ms, max_batch)
+                    std.sys.Stdio.write_out(std.bytes.of_str(line))?
+                } else {
+                    let rows = inp.rows
+                    let cols = inp.cols
+                    let bread = inp.bytes_read
+                    let ih = hex16(inp.input_fnv)
+                    let wr_res = try run_workload(inp, workload, out_path)
+                    match wr_res {
+                        .Err(e) => {
+                            let cat = err_category(e)
+                            let line = "{\"format\":\"BMOUT001\",\"implementation\":\"bloodmodel\",\"track\":\"track_b_numerically_matched\",\"implementation_version\":\"mcdm-0.1.0\",\"workload\":\"${json_escape(workload)}\",\"dataset_id\":\"${json_escape(dataset_id)}\",\"rows\":$rows,\"cols\":$cols,\"input_bytes_read\":$bread,\"input_values_fnv1a64\":\"$ih\",\"status\":\"error\",\"error_category\":\"$cat\",\"error_message\":\"$cat\",\"checksum_u64\":null,\"output_file\":null}\n"
+                            std.sys.Stdio.write_out(std.bytes.of_str(line))?
+                        }
+                        .Ok(ch) => {
+                            let ch_hex = hex16(ch)
+                            let line = "{\"format\":\"BMOUT001\",\"implementation\":\"bloodmodel\",\"track\":\"track_b_numerically_matched\",\"implementation_version\":\"mcdm-0.1.0\",\"workload\":\"${json_escape(workload)}\",\"dataset_id\":\"${json_escape(dataset_id)}\",\"rows\":$rows,\"cols\":$cols,\"input_bytes_read\":$bread,\"input_values_fnv1a64\":\"$ih\",\"status\":\"ok\",\"error_category\":null,\"error_message\":null,\"checksum_u64\":\"$ch_hex\",\"output_file\":\"${json_escape(out_path)}\"}\n"
+                            std.sys.Stdio.write_out(std.bytes.of_str(line))?
+                        }
                     }
                 }
             }

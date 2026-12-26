@@ -7,13 +7,16 @@ These eight phases must **never** be merged into a single unexplained number:
 | Scope ID | What Is Included | `accuracy_metrics` Required? | `result_checksum` Required on `PASS`? |
 |---|---|---|---|
 | `compile` | Toolchain compilation / build time | No (`null`, `validation_status: "NOT_APPLICABLE"`) | No (`null`) |
-| `startup` | Process launch (`exec` to `main`) | No (`null`, `validation_status: "NOT_APPLICABLE"`) | No (`null`) |
+| `process_startup` | Process launch (`exec` to `main`) | No (`null`, `validation_status: "NOT_APPLICABLE"`) | No (`null`) |
 | `runtime_init` | Interpreter / VM / library import initialization (e.g. `import numpy`) | No (`null`, `validation_status: "NOT_APPLICABLE"`) | No (`null`) |
 | `dataset_load` | Reading `.bmb` file from disk & SHA-256 verification | Optional (`null` allowed) | Optional (`null` allowed) |
-| `validation` | Input bounds/shape/finiteness checking alone | Optional (`null` allowed) | Optional (`null` allowed) |
-| `core_kernel` | Pure computation on already-loaded, in-memory data | **Yes** (`validation_status: "PASS"`) | **Yes** |
-| `end_to_end` | Validation + normalization + entropy + TOPSIS + ranking (no disk I/O) | **Yes** (`validation_status: "PASS"`) | **Yes** |
+| `validation` | Untimed parity/correctness check (never ranking-eligible) | **Yes** (`validation_status: "PASS"`) | **Yes** |
+| `pure_compute_kernel` | Unvalidated internal kernel only (Blood `v0.1.0` marks `UNSUPPORTED`) | **Yes** (`validation_status: "PASS"`) | **Yes** |
+| `validated_api_call` | Single API call (`normalize`, `entropy_weights`, `topsis`) on pre-loaded / pre-normalized memory | **Yes** (`validation_status: "PASS"`) | **Yes** |
+| `end_to_end` | Full `entropy_topsis` (validation + normalization + entropy + TOPSIS + ranking, no disk I/O) | **Yes** (`validation_status: "PASS"`) | **Yes** |
 | `serialization` | Formatting / writing results to JSON/CSV/stdout | No (`null`, `validation_status: "NOT_APPLICABLE"`) | Optional (`null` allowed) |
+
+*(Schema `v2.2.0` replaces legacy `startup` → `process_startup` and `core_kernel` → `pure_compute_kernel` / `validated_api_call`, and adds `run_phase`: `PILOT` / `FORMAL` / `VALIDATION` / `SYNTHETIC`. Only `FORMAL` records can enter rankings.)*
 
 ## 2. Sampling, Warmup, Units & Sample Semantics
 

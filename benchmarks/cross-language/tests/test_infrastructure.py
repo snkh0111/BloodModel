@@ -37,6 +37,7 @@ def _make_valid_real_record(**overrides) -> dict:
     rec.update(
         {
             "is_synthetic_fixture": False,
+            "run_phase": "FORMAL",
             "experiment_id": "test-valid-real-001",
             "git_commit_sha": "a" * 40,
             "track": "track_a_math_equiv",
@@ -450,6 +451,7 @@ class BenchmarkInfrastructureTests(unittest.TestCase):
             common.validate_result_record(ew_bad_rank)
 
         compile_ok = _make_valid_real_record(
+            run_phase="FORMAL",
             measurement_scope="compile",
             workload=None,
             dataset_id=None,
@@ -638,6 +640,127 @@ class BenchmarkInfrastructureTests(unittest.TestCase):
             self.assertTrue(row["numerically_eligible"], row)
             self.assertFalse(row["untimed_ranking_eligible"], row)
             self.assertEqual(row["float_count"], row["expected_float_count"], row)
+
+    # ---- M8C.3A regression tests (_check_properties, PILOT isolation, scope alignment) ----
+
+    def test_m8c3a_check_properties_rejects_audit_counterexample_and_more(self) -> None:
+        sys.path.insert(0, str(BENCH_ROOT / "verification"))
+        import verify_large as vl
+
+        # Exact audit counterexample: d_plus has NaN + reversed ranks
+        audit_bad = {
+            "normalized_values": [0.0, 1.0],
+            "constant_mask": [False],
+            "entropy": [0.0],
+            "weights": [1.0],
+            "d_plus": [math.nan, 0.0],
+            "d_minus": [0.0, 1.0],
+            "scores": [0.0, 1.0],
+            "ranks": [1, 2],
+        }
+        ok, issues = vl._check_properties(audit_bad, 2, 1)
+        self.assertFalse(ok)
+        self.assertTrue(len(issues) >= 1)
+
+        # Valid 2x1 baseline
+        good = {
+            "normalized_values": [0.0, 1.0],
+            "constant_mask": [False],
+            "entropy": [0.0],
+            "weights": [1.0],
+            "d_plus": [1.0, 0.0],
+            "d_minus": [0.0, 1.0],
+            "scores": [0.0, 1.0],
+            "ranks": [2, 1],
+        }
+        ok_g, issues_g = vl._check_properties(good, 2, 1)
+        self.assertTrue(ok_g, issues_g)
+
+        for name, mut in (
+            ("empty", lambda _: {}),
+            ("missing_ranks", lambda d: (d.pop("ranks"), d)[1]),
+            ("wrong_len", lambda d: (d.__setitem__("scores", [0.0]), d)[1]),
+            ("neg_dist", lambda d: (d.__setitem__("d_plus", [-1.0, 0.0]), d)[1]),
+            ("bad_score_formula", lambda d: (d.__setitem__("scores", [0.5, 1.0]), d)[1]),
+            ("bad_weight_sum", lambda d: (d.__setitem__("weights", [0.5]), d)[1]),
+            ("reversed_ranks", lambda d: (d.__setitem__("ranks", [1, 2]), d)[1]),
+        ):
+            cand = mut(copy.deepcopy(good))
+            ok_c, _ = vl._check_properties(cand, 2, 1)
+            self.assertFalse(ok_c, f"Expected _check_properties failure for {name}")
+
+        # Constant column rules
+        const_bad = {
+            "normalized_values": [0.0, 0.0, 0.0, 1.0],
+            "constant_mask": [True, False],
+            "entropy": [0.9, 0.0],
+            "weights": [0.1, 0.9],
+            "d_plus": [0.9, 0.0],
+            "d_minus": [0.0, 0.9],
+            "scores": [0.0, 1.0],
+            "ranks": [2, 1],
+        }
+        ok_cb, _ = vl._check_properties(const_bad, 2, 2)
+        self.assertFalse(ok_cb)
+
+        # Non-chaining tie grouping: scores [1.0, 1.0-8e-13, 1.0-1.6e-12] -> ranks [1, 1, 3]
+        tie_ok = {
+            "d_plus": [0.0, 8e-13, 1.6e-12],
+            "d_minus": [1.0, 1.0 - 8e-13, 1.0 - 1.6e-12],
+            "scores": [1.0, 1.0 - 8e-13, 1.0 - 1.6e-12],
+            "ranks": [1, 1, 3],
+            "weights": [1.0],
+        }
+        self.assertTrue(vl._check_properties(tie_ok, 3, 1, workload="topsis")[0])
+        tie_bad = copy.deepcopy(tie_ok)
+        tie_bad["ranks"] = [1, 1, 1]  # illegally chained tie!
+        self.assertFalse(vl._check_properties(tie_bad, 3, 1, workload="topsis")[0])
+
+    def test_m8c3a_pilot_phase_isolated_from_formal_ranking(self) -> None:
+        pilot_rec = _make_valid_real_record(run_phase="PILOT")
+        common.validate_result_record(pilot_rec)
+        self.assertTrue(common.is_numerically_eligible(pilot_rec))
+        self.assertFalse(common.is_eligible_for_ranking(pilot_rec))
+
+        formal_rec = _make_valid_real_record(run_phase="FORMAL")
+        common.validate_result_record(formal_rec)
+        self.assertTrue(common.is_eligible_for_ranking(formal_rec))
+
+        # Old scope names must be rejected in v2.2.0
+        old_scope = _make_valid_real_record(measurement_scope="core_kernel")
+        with self.assertRaises(Exception):
+            common.validate_result_record(old_scope)
+
+    def test_m8c3a_timing_harness_python_smoke(self) -> None:
+        inp = common.FIXTURES_DIR / "xs_10x5_uniform.bmb"
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(BENCH_ROOT / "timing" / "bench_python.py"),
+                "--input",
+                str(inp),
+                "--workload",
+                "entropy_topsis",
+                "--track",
+                "b",
+                "--warmup",
+                "1",
+                "--batch",
+                "5",
+                "--samples",
+                "2",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        data = json.loads(proc.stdout.strip().splitlines()[-1])
+        self.assertEqual(data["status"], "ok")
+        self.assertEqual(data["measurement_scope"], "end_to_end")
+        self.assertEqual(data["batch_iterations_per_sample"], 5)
+        self.assertEqual(len(data["batch_elapsed_ns"]), 2)
+        for b_ns, i_ns in zip(data["batch_elapsed_ns"], data["time_per_iteration_ns"]):
+            self.assertAlmostEqual(i_ns, b_ns / 5.0, delta=0.01)
 
 
 if __name__ == "__main__":

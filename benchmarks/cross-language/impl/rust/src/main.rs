@@ -695,44 +695,258 @@ fn json_escape(s: &str) -> String {
     out
 }
 
+fn compute_checksum(
+    flags: u32,
+    rows: usize,
+    cols: usize,
+    z: Option<&Normalized>,
+    entropy: Option<&[f64]>,
+    topsis_out: Option<&TopsisOut>,
+    ew_weights: Option<&[f64]>,
+) -> u64 {
+    let mut h = FNV1A_OFFSET;
+    h = fnv_u64(h, flags as u64);
+    h = fnv_u64(h, rows as u64);
+    h = fnv_u64(h, cols as u64);
+    if flags & FLAG_NORMALIZED != 0 {
+        for &v in &z.unwrap().values {
+            h = fnv_f64(h, v);
+        }
+    }
+    if flags & FLAG_ENTROPY != 0 {
+        for &v in entropy.unwrap() {
+            h = fnv_f64(h, v);
+        }
+    }
+    if flags & FLAG_WEIGHTS != 0 {
+        let ws = topsis_out.map(|t| t.weights.as_slice()).unwrap_or_else(|| ew_weights.unwrap());
+        for &v in ws {
+            h = fnv_f64(h, v);
+        }
+    }
+    if flags & FLAG_D_PLUS != 0 {
+        for &v in &topsis_out.unwrap().d_plus {
+            h = fnv_f64(h, v);
+        }
+    }
+    if flags & FLAG_D_MINUS != 0 {
+        for &v in &topsis_out.unwrap().d_minus {
+            h = fnv_f64(h, v);
+        }
+    }
+    if flags & FLAG_SCORES != 0 {
+        for &v in &topsis_out.unwrap().scores {
+            h = fnv_f64(h, v);
+        }
+    }
+    if flags & FLAG_RANKS != 0 {
+        for &r in &topsis_out.unwrap().ranks {
+            h = fnv_u64(h, r);
+        }
+    }
+    if flags & FLAG_CONSTANT_MASK != 0 {
+        for &c in &z.unwrap().constant {
+            h = fnv_u64(h, c as u64);
+        }
+    }
+    h
+}
+
+fn run_bench_mode(
+    data: &BmdsData,
+    workload: &str,
+    track_b: bool,
+    warmup: usize,
+    batch_in: usize,
+    samples: usize,
+    target_ms: u64,
+    max_batch: usize,
+) -> Result<String, RunErr> {
+    use std::hint::black_box;
+    use std::time::Instant;
+
+    let track_name = if track_b { "track_b_numerically_matched" } else { "track_a_math_equiv" };
+    let scope = if workload == "entropy_topsis" { "end_to_end" } else { "validated_api_call" };
+    let z_pre = if workload == "entropy_weights" || workload == "topsis" {
+        Some(normalize(data.rows, data.cols, &data.values, &data.dirs)?)
+    } else {
+        None
+    };
+
+    let run_iter = || -> Result<u64, RunErr> {
+        let vals = black_box(data.values.as_slice());
+        match workload {
+            "normalize" => {
+                let z = normalize(data.rows, data.cols, vals, &data.dirs)?;
+                let sink = black_box(z.values[0].to_bits());
+                black_box(z);
+                Ok(sink)
+            }
+            "entropy_weights" => {
+                let zp = black_box(z_pre.as_ref().unwrap());
+                let (e, w) = if track_b {
+                    entropy_weights_track_b(data.rows, data.cols, zp)?
+                } else {
+                    entropy_weights_track_a(data.rows, data.cols, zp)?
+                };
+                let sink = black_box(w[0].to_bits() ^ e[0].to_bits());
+                black_box((e, w));
+                Ok(sink)
+            }
+            "topsis" => {
+                let zp = black_box(z_pre.as_ref().unwrap());
+                let t = topsis(data.rows, data.cols, zp, black_box(&data.weights), track_b)?;
+                let sink = black_box(t.scores[0].to_bits() ^ t.ranks[0]);
+                black_box(t);
+                Ok(sink)
+            }
+            "entropy_topsis" => {
+                let z = normalize(data.rows, data.cols, vals, &data.dirs)?;
+                let (e, ew) = if track_b {
+                    entropy_weights_track_b(data.rows, data.cols, &z)?
+                } else {
+                    entropy_weights_track_a(data.rows, data.cols, &z)?
+                };
+                let t = topsis(data.rows, data.cols, &z, &ew, track_b)?;
+                let sink = black_box(t.scores[0].to_bits() ^ t.ranks[0]);
+                black_box((z, e, t));
+                Ok(sink)
+            }
+            _ => Err(RunErr::new("FormatError", format!("unknown workload: {workload}"))),
+        }
+    };
+
+    // Post-computation verification hash ONCE outside timed loops
+    let checksum = match workload {
+        "normalize" => {
+            let z = normalize(data.rows, data.cols, &data.values, &data.dirs)?;
+            compute_checksum(FLAG_NORMALIZED | FLAG_CONSTANT_MASK, data.rows, data.cols, Some(&z), None, None, None)
+        }
+        "entropy_weights" => {
+            let zp = z_pre.as_ref().unwrap();
+            let (e, ew) = if track_b { entropy_weights_track_b(data.rows, data.cols, zp)? } else { entropy_weights_track_a(data.rows, data.cols, zp)? };
+            compute_checksum(FLAG_ENTROPY | FLAG_WEIGHTS, data.rows, data.cols, None, Some(&e), None, Some(&ew))
+        }
+        "topsis" => {
+            let zp = z_pre.as_ref().unwrap();
+            let t = topsis(data.rows, data.cols, zp, &data.weights, track_b)?;
+            compute_checksum(FLAG_WEIGHTS | FLAG_D_PLUS | FLAG_D_MINUS | FLAG_SCORES | FLAG_RANKS, data.rows, data.cols, None, None, Some(&t), None)
+        }
+        "entropy_topsis" => {
+            let z = normalize(data.rows, data.cols, &data.values, &data.dirs)?;
+            let (e, ew) = if track_b { entropy_weights_track_b(data.rows, data.cols, &z)? } else { entropy_weights_track_a(data.rows, data.cols, &z)? };
+            let t = topsis(data.rows, data.cols, &z, &ew, track_b)?;
+            compute_checksum(0xFF, data.rows, data.cols, Some(&z), Some(&e), Some(&t), None)
+        }
+        _ => return Err(RunErr::new("FormatError", format!("unknown workload: {workload}"))),
+    };
+
+    let mut sink_acc = 0u64;
+    for _ in 0..warmup {
+        sink_acc ^= run_iter()?;
+    }
+
+    let e_t0 = Instant::now();
+    let mut e_sink = 0u64;
+    for k in 0..10_000u64 {
+        e_sink ^= black_box(k);
+    }
+    let e_ns = e_t0.elapsed().as_nanos() as f64 / 10_000.0;
+    black_box(e_sink);
+
+    let mut batch = batch_in;
+    let mut calib_iters = 0usize;
+    if batch == 0 {
+        let target_ns = target_ms.saturating_mul(1_000_000);
+        let mut probe = 1usize;
+        loop {
+            let t0 = Instant::now();
+            for _ in 0..probe {
+                sink_acc ^= run_iter()?;
+            }
+            let dt = t0.elapsed().as_nanos() as u64;
+            calib_iters += probe;
+            if dt >= target_ns || probe >= max_batch {
+                batch = probe;
+                break;
+            } else if dt < 1_000_000 {
+                probe = probe.saturating_mul(10).min(max_batch);
+            } else {
+                let est = ((target_ns as f64 / dt as f64) * probe as f64).ceil() as usize;
+                batch = est.max(probe + 1).min(max_batch);
+                break;
+            }
+        }
+    }
+    if batch == 0 {
+        batch = 1;
+    }
+
+    let mut batch_ns = Vec::with_capacity(samples);
+    let mut iter_ns = Vec::with_capacity(samples);
+    for _ in 0..samples {
+        let t0 = Instant::now();
+        for _ in 0..batch {
+            sink_acc ^= run_iter()?;
+        }
+        let dt = t0.elapsed().as_nanos() as u64;
+        batch_ns.push(dt);
+        iter_ns.push(dt as f64 / batch as f64);
+    }
+    black_box(sink_acc);
+
+    let b_str = batch_ns.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(",");
+    let i_str = iter_ns.iter().map(|v| format!("{v:.3}")).collect::<Vec<_>>().join(",");
+    Ok(format!(
+        "{{\"mode\":\"bench\",\"implementation\":\"rust\",\"track\":\"{track_name}\",\"implementation_version\":\"bm_rust-0.1.0\",\"workload\":\"{workload}\",\"measurement_scope\":\"{scope}\",\"rows\":{},\"cols\":{},\"input_bytes_read\":{},\"input_values_fnv1a64\":\"{:016x}\",\"timer_source\":\"std::time::Instant\",\"warmup_iterations\":{warmup},\"calibration_iterations\":{calib_iters},\"batch_iterations_per_sample\":{batch},\"sample_count\":{samples},\"empty_loop_ns_per_iter\":{e_ns:.3},\"batch_elapsed_ns\":[{b_str}],\"time_per_iteration_ns\":[{i_str}],\"checksum_u64\":\"{checksum:016x}\",\"sink_guard\":\"{sink_acc:016x}\",\"status\":\"ok\",\"error_category\":null,\"error_message\":null}}",
+        data.rows, data.cols, data.bytes_read, data.input_fnv
+    ))
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    let mut mode = String::from("verify");
     let mut input: Option<PathBuf> = None;
     let mut output: Option<PathBuf> = None;
     let mut workload = String::new();
     let mut track = String::from("a");
     let mut dataset_id: Option<String> = None;
+    let mut warmup: usize = 3;
+    let mut batch: usize = 0;
+    let mut samples: usize = 7;
+    let mut target_ms: u64 = 150;
+    let mut max_batch: usize = 1_000_000;
 
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
-            "--input" if i + 1 < args.len() => {
-                input = Some(PathBuf::from(&args[i + 1]));
-                i += 2;
-            }
-            "--output" if i + 1 < args.len() => {
-                output = Some(PathBuf::from(&args[i + 1]));
-                i += 2;
-            }
-            "--workload" if i + 1 < args.len() => {
-                workload = args[i + 1].clone();
-                i += 2;
-            }
-            "--track" if i + 1 < args.len() => {
-                track = args[i + 1].clone();
-                i += 2;
-            }
-            "--dataset-id" if i + 1 < args.len() => {
-                dataset_id = Some(args[i + 1].clone());
-                i += 2;
-            }
-            _ => {
-                i += 1;
-            }
+            "--mode" if i + 1 < args.len() => { mode = args[i + 1].clone(); i += 2; }
+            "--input" if i + 1 < args.len() => { input = Some(PathBuf::from(&args[i + 1])); i += 2; }
+            "--output" if i + 1 < args.len() => { output = Some(PathBuf::from(&args[i + 1])); i += 2; }
+            "--workload" if i + 1 < args.len() => { workload = args[i + 1].clone(); i += 2; }
+            "--track" if i + 1 < args.len() => { track = args[i + 1].clone(); i += 2; }
+            "--dataset-id" if i + 1 < args.len() => { dataset_id = Some(args[i + 1].clone()); i += 2; }
+            "--warmup" if i + 1 < args.len() => { warmup = args[i + 1].parse().unwrap_or(3); i += 2; }
+            "--batch" if i + 1 < args.len() => { batch = args[i + 1].parse().unwrap_or(0); i += 2; }
+            "--samples" if i + 1 < args.len() => { samples = args[i + 1].parse().unwrap_or(7); i += 2; }
+            "--target-ms" if i + 1 < args.len() => { target_ms = args[i + 1].parse().unwrap_or(150); i += 2; }
+            "--max-batch" if i + 1 < args.len() => { max_batch = args[i + 1].parse().unwrap_or(1_000_000); i += 2; }
+            _ => { i += 1; }
         }
     }
 
     let input_path = input.expect("--input required");
+    let track_b = track == "b";
+    if mode == "bench" {
+        match read_bmds(&input_path).and_then(|d| run_bench_mode(&d, &workload, track_b, warmup, batch, samples, target_ms, max_batch)) {
+            Ok(line) => { println!("{line}"); return; }
+            Err(err) => {
+                println!("{{\"mode\":\"bench\",\"implementation\":\"rust\",\"status\":\"error\",\"error_category\":\"{}\",\"error_message\":\"{}\"}}", err.category, json_escape(&err.message));
+                std::process::exit(1);
+            }
+        }
+    }
+
     let output_path = output.expect("--output required");
     let ds_id = dataset_id.unwrap_or_else(|| {
         input_path

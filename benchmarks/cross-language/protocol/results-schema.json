@@ -1,13 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/snkh0111/BloodModel/benchmarks/cross-language/protocol/results-schema.json",
-  "title": "BloodModel Cross-Language Benchmark Result Record (v2.1.0)",
-  "description": "Strict Draft 2020-12 schema for a cross-language benchmark measurement record. Protocol version 2.1.0 is independent of BloodModel library version v0.1.0. Timing values are strictly in nanoseconds (ns); memory values are strictly in bytes.",
+  "title": "BloodModel Cross-Language Benchmark Result Record (v2.2.0)",
+  "description": "Strict Draft 2020-12 schema for a cross-language benchmark measurement record. Protocol version 2.2.0 is independent of BloodModel library version v0.1.0. Timing values are strictly in nanoseconds (ns); memory values are strictly in bytes.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "schema_version",
     "is_synthetic_fixture",
+    "run_phase",
     "experiment_id",
     "timestamp_utc",
     "git_commit_sha",
@@ -47,7 +48,12 @@
     "failure_reason"
   ],
   "properties": {
-    "schema_version": { "const": "2.1.0" },
+    "schema_version": { "const": "2.2.0" },
+    "run_phase": {
+      "type": "string",
+      "enum": ["PILOT", "FORMAL", "VALIDATION", "SYNTHETIC"],
+      "description": "PILOT results are strictly excluded from formal rankings and statistical conclusions."
+    },
     "is_synthetic_fixture": {
       "type": "boolean",
       "description": "Must be true for synthetic schema fixtures and false for real runs."
@@ -134,11 +140,12 @@
       "type": "string",
       "enum": [
         "compile",
-        "startup",
+        "process_startup",
         "runtime_init",
         "dataset_load",
         "validation",
-        "core_kernel",
+        "pure_compute_kernel",
+        "validated_api_call",
         "end_to_end",
         "serialization"
       ]
@@ -301,6 +308,7 @@
       "if": { "properties": { "is_synthetic_fixture": { "const": true } }, "required": ["is_synthetic_fixture"] },
       "then": {
         "properties": {
+          "run_phase": { "const": "SYNTHETIC" },
           "execution_status": { "const": "SYNTHETIC" },
           "validation_status": { "const": "SYNTHETIC" },
           "track": { "const": "synthetic_only" },
@@ -310,6 +318,7 @@
       },
       "else": {
         "properties": {
+          "run_phase": { "not": { "const": "SYNTHETIC" } },
           "execution_status": { "not": { "const": "SYNTHETIC" } },
           "validation_status": { "not": { "const": "SYNTHETIC" } },
           "track": { "not": { "const": "synthetic_only" } },
@@ -373,7 +382,7 @@
       "if": {
         "properties": {
           "execution_status": { "const": "PASS" },
-          "measurement_scope": { "enum": ["core_kernel", "end_to_end"] }
+          "measurement_scope": { "enum": ["pure_compute_kernel", "validated_api_call", "end_to_end"] }
         },
         "required": ["execution_status", "measurement_scope"]
       },

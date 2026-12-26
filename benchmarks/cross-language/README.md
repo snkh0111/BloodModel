@@ -1,6 +1,6 @@
 # BloodModel Cross-Language Scientific Benchmark Infrastructure
 
-> **Stage:** M8C.2R (Numerical Parity Gate Integration & Large-Scale Eligibility Verification). Benchmark result schema version is **`2.1.0`** (independent of BloodModel library version `v0.1.0`). No formal performance measurements (M8C.3) or language speed rankings (M8C.4) are reported here.
+> **Stage:** M8C.3A (Timing Infrastructure & Pilot Study Only). Benchmark result schema version is **`2.2.0`** (independent of BloodModel library version `v0.1.0`). No formal performance rankings (M8C.3B / M8C.4) are published here; `PILOT` data stays gitignored under `results/raw/`.
 
 ## Research Question
 
@@ -41,8 +41,13 @@ benchmarks/cross-language/
 ├── harness/
 │   ├── common.py               # Shared constants, BMDS0001 reader, SHA-256, schema check
 │   └── validate_dataset.py     # Standalone dataset & fixture validator
+├── timing/
+│   ├── bench_python.py         # Pure Python in-memory timing harness (reuses impl/python)
+│   ├── bench_numpy.py          # NumPy in-memory timing harness (reuses impl/numpy)
+│   ├── mem_probe.py            # Separate Peak RSS / PeakWorkingSetSize probe
+│   └── pilot_runner.py         # Auto-calibrated PILOT runner + DCE 2x + RSS checks
 └── tests/
-    └── test_infrastructure.py  # Automated unit & integrity tests (stdlib unittest)
+    └── test_infrastructure.py  # 28 automated unit, gate, property & timing smoke tests
 ```
 
 Generated large matrices (`datasets/generated/`), raw benchmark run logs (`results/raw/`), and local environment snapshots (`environment/*.local.json`) are excluded by `.gitignore` and must never be committed.

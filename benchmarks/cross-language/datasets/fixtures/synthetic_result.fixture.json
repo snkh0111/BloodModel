@@ -1,5 +1,6 @@
 {
-  "schema_version": "2.1.0",
+  "schema_version": "2.2.0",
+  "run_phase": "SYNTHETIC",
   "is_synthetic_fixture": true,
   "experiment_id": "synthetic-schema-check-001",
   "timestamp_utc": "2026-12-26T00:00:00Z",
@@ -16,7 +17,7 @@
     "logical_threads": null,
     "memory_total_bytes": null,
     "affinity_pinned": false,
-    "notes": "Synthetic fixture strictly for results-schema.json v2.1.0 validation."
+    "notes": "Synthetic fixture strictly for results-schema.json v2.2.0 validation."
   },
   "operating_system": {
     "family": "other",
@@ -30,7 +31,7 @@
   "cols": 5,
   "distribution": "uniform",
   "workload": "entropy_topsis",
-  "measurement_scope": "core_kernel",
+  "measurement_scope": "validated_api_call",
   "start_mode": "warm",
   "warmup_iterations": 0,
   "repetitions": 1,

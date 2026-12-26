@@ -398,6 +398,7 @@ def build_validation_record(
     return {
         "schema_version": common.RESULTS_SCHEMA_VERSION,
         "is_synthetic_fixture": False,
+        "run_phase": "VALIDATION",
         "experiment_id": f"m8c2r-parity-{impl}-{track}-{workload}-{dataset_id}",
         "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "git_commit_sha": git_commit_sha,

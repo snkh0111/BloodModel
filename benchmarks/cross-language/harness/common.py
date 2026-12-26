@@ -15,7 +15,7 @@ FIXTURES_DIR = DATASETS_DIR / "fixtures"
 GENERATED_DIR = DATASETS_DIR / "generated"
 MANIFEST_PATH = DATASETS_DIR / "manifest.json"
 RESULTS_SCHEMA_PATH = PROTOCOL_DIR / "results-schema.json"
-RESULTS_SCHEMA_VERSION = "2.1.0"
+RESULTS_SCHEMA_VERSION = "2.2.0"
 
 MAGIC = b"BMDS0001"
 FORMAT_VERSION = 1
@@ -64,8 +64,8 @@ VALID_DISTRIBUTIONS = (
     "correlated_criteria",
 )
 
-MATH_SCOPES = frozenset({"core_kernel", "end_to_end"})
-NON_ALGORITHMIC_SCOPES = frozenset({"compile", "startup", "runtime_init", "dataset_load", "serialization"})
+MATH_SCOPES = frozenset({"pure_compute_kernel", "validated_api_call", "end_to_end"})
+NON_ALGORITHMIC_SCOPES = frozenset({"compile", "process_startup", "runtime_init", "dataset_load", "serialization"})
 
 SHAPE_SPECS: dict[str, tuple[int, int, str]] = {
     "XS": (10, 5, "overhead_dispatch"),
@@ -727,11 +727,12 @@ def is_numerically_eligible(record: dict[str, Any]) -> bool:
 
 
 def is_eligible_for_ranking(record: dict[str, Any]) -> bool:
-    """Return True iff record passes numerical eligibility AND has valid timed execution."""
+    """Return True iff record passes numerical eligibility AND is a FORMAL timed run."""
     if not is_numerically_eligible(record):
         return False
     return (
-        record["execution_status"] == "PASS"
+        record["run_phase"] == "FORMAL"
+        and record["execution_status"] == "PASS"
         and record["measurement_scope"] in MATH_SCOPES
         and record["raw_timing_ns"] is not None
         and len(record["raw_timing_ns"]) == record["repetitions"]

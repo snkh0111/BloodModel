@@ -1,0 +1,77 @@
+// Minimal standalone reproduction of index-based descending sort_by over f64 scores.
+// Zero BloodModel dependencies; deterministic SplitMix64 input; fixed seed.
+
+namespace min_sort_repro
+
+priv fn splitmix64(mut state: u64) -> (u64, u64) {
+    state = state.wrapping_add(11400714819323198485u64) // 0x9e3779b97f4a7c15
+    let z = state
+    z = (z ^ (z >> 30)).wrapping_mul(13787848793156543929u64) // 0xbf58476d1ce4e5b9
+    z = (z ^ (z >> 27)).wrapping_mul(10723151780598845931u64) // 0x94d049bb133111eb
+    z = z ^ (z >> 31)
+    (state, z)
+}
+
+priv fn make_scores(n: u64, seed: u64) -> Vec<f64> {
+    let scores = Vec.with_capacity<f64>(n)
+    let st = seed
+    let inv = 1.0 / 9007199254740992.0 // 2^-53
+    for _ in 0..n {
+        let (ns, z) = splitmix64(mut st)
+        st = ns
+        scores.push((z >> 11).to_f64() * inv)
+    }
+    move scores
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let n = 1000000u64
+        let seed = 2026122606u64
+        let warmup = 1u64
+        let i = 0u64
+        while i < args.len() {
+            let a = args[i].clone()
+            if a == "--n" && i + 1 < args.len() {
+                let p: Option<u64> = try std.num.parse_u64(args[i + 1].clone())
+                if p is .Some(v) { n = v }
+                i = i + 2
+            } else if a == "--warmup" && i + 1 < args.len() {
+                let p: Option<u64> = try std.num.parse_u64(args[i + 1].clone())
+                if p is .Some(v) { warmup = v }
+                i = i + 2
+            } else { i = i + 1 }
+        }
+        let scores = make_scores(n, seed)
+        let sink = 0u64
+        for _ in 0..warmup {
+            let ord = Vec.with_capacity<u64>(n)
+            for k in 0..n { ord.push(k) }
+            ord.sort_by { (a: u64, b: u64) -> Ordering =>
+                if scores[a] > scores[b] { .Less }
+                else if scores[a] < scores[b] { .Greater }
+                else { .Equal }
+            }
+            sink = sink ^ ord[0].black_box()
+        }
+        let order = Vec.with_capacity<u64>(n)
+        for k in 0..n { order.push(k) }
+        let t0 = std.perf.now_ns()
+        order.sort_by { (a: u64, b: u64) -> Ordering =>
+            if scores[a] > scores[b] { .Less }
+            else if scores[a] < scores[b] { .Greater }
+            else { .Equal }
+        }
+        let dt = std.perf.now_ns() - t0
+        let ok = true
+        for k in 1..n {
+            if scores[order[k - 1]] < scores[order[k]] { ok = false }
+        }
+        let ok_s = if ok { "true" } else { "false" }
+        let first_idx = order[0]
+        let last_idx = order[n - 1]
+        let _ = sink.black_box()
+        std.sys.Stdio.write_out(std.bytes.of_str("{\"lang\":\"blood\",\"n\":$n,\"sort_ns\":$dt,\"ok\":$ok_s,\"first_idx\":$first_idx,\"last_idx\":$last_idx}\n"))?
+    }
+}

@@ -1,0 +1,5 @@
+Package {
+    name: "bm_profile_blood"
+    version: "0.1.0"
+    entry: "bm_profile_blood.main"
+}

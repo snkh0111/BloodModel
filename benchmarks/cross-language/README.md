@@ -56,12 +56,19 @@ benchmarks/cross-language/
 │   ├── replication_stats.py    # Paired geometric-mean ratio, t-CI, bootstrap & LORO stats
 │   ├── audit.py                # Strict fail-closed matrix, checkpoint & config-hash auditor
 │   └── run_analysis.py         # Deterministic CLI emitting audit & statistical JSON reports
+├── profiling/
+│   ├── blood/                  # Standalone phased TOPSIS & sorting profiler (Blood)
+│   ├── rust/                   # Semantic Rust mirror for phased TOPSIS & sorting profiling
+│   ├── min_repro/              # Minimal zero-dep index sort_by reproduction (Blood & Rust)
+│   ├── gen_scores.py           # Deterministic BMSCR001 f64 input generator & extractor
+│   └── run_profiling.py        # Interleaved P1/P2/P3/P5 profiling orchestrator
 └── tests/
     ├── test_infrastructure.py  # 32 unit, gate, property & timing smoke tests
     ├── test_analysis.py        # 9 synthetic stats, audit, CRLF/LF & redaction tests
     ├── test_audit_hardening.py # 26 negative matrix, checkpoint & missing-evidence tests
     ├── test_replication.py     # 9 synthetic affinity, condition-audit & paired-stats tests
-    └── test_linux_platform.py  # 10 synthetic Linux topology, wait4 RSS & consistency tests
+    ├── test_linux_platform.py  # 10 synthetic Linux topology, wait4 RSS & consistency tests
+    └── test_profiling.py       # 4 synthetic score-generator & non-chaining tie tests
 ```
 
 Generated large matrices (`datasets/generated/`), raw benchmark run logs (`results/raw/`), and local environment snapshots (`environment/*.local.json`) are excluded by `.gitignore` and must never be committed.

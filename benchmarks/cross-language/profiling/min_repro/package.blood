@@ -1,0 +1,5 @@
+Package {
+    name: "min_sort_repro"
+    version: "0.1.0"
+    entry: "min_sort_repro.main"
+}

@@ -1,6 +1,6 @@
 # BloodModel Cross-Language Scientific Benchmark Infrastructure
 
-> **Stage:** M8C.2 (Implementations & Numerical Parity Only). Benchmark result schema version is **`2.1.0`** (independent of BloodModel library version `v0.1.0`). No formal performance measurements (M8C.3) or language speed rankings (M8C.4) are reported here.
+> **Stage:** M8C.2R (Numerical Parity Gate Integration & Large-Scale Eligibility Verification). Benchmark result schema version is **`2.1.0`** (independent of BloodModel library version `v0.1.0`). No formal performance measurements (M8C.3) or language speed rankings (M8C.4) are reported here.
 
 ## Research Question
 
@@ -28,7 +28,9 @@ benchmarks/cross-language/
 │   └── rust/                   # Zero-dep, zero-unsafe Cargo runner (Track A & Track B)
 ├── verification/
 │   ├── reference_decimal.py    # Independent 80-digit Decimal reference + spot checks
-│   └── verify_parity.py        # 4-layer parity verifier (no timing rankings)
+│   ├── verify_parity.py        # Layers 1-2 + 6x4=24 real pipeline gate integration
+│   ├── verify_large.py         # Streaming 10M-element verifier (XL/XXL/ISO3/W3)
+│   └── eligibility_manifest_10m.json  # Compact per-combination admission records
 ├── datasets/
 │   ├── generate.py             # Deterministic single-source generator (pure Python stdlib)
 │   ├── manifest.json           # Registered dataset specs, memory budgets, fixture hashes

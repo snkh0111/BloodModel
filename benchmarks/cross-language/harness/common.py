@@ -665,12 +665,8 @@ def load_and_validate_result_file(path: Path, schema_path: Path = RESULTS_SCHEMA
     return record
 
 
-def is_eligible_for_ranking(record: dict[str, Any]) -> bool:
-    """Return True iff record passes schema validation AND real numerical gates.
-
-    Never trusts a self-declared ``execution_status == "PASS"`` or
-    ``validation_status == "PASS"`` alone.
-    """
+def is_numerically_eligible(record: dict[str, Any]) -> bool:
+    """Return True iff record satisfies schema AND numerical parity gates (timing-independent)."""
     try:
         validate_result_record(record)
     except Exception:
@@ -678,9 +674,7 @@ def is_eligible_for_ranking(record: dict[str, Any]) -> bool:
 
     if (
         record["is_synthetic_fixture"] is not False
-        or record["execution_status"] != "PASS"
         or record["validation_status"] != "PASS"
-        or record["measurement_scope"] not in MATH_SCOPES
     ):
         return False
 
@@ -688,21 +682,18 @@ def is_eligible_for_ranking(record: dict[str, Any]) -> bool:
     if acc is None or acc["verification_scope"] == "synthetic_only":
         return False
 
-    # 1. Non-finite output count must be strictly integer 0.
     if not _is_strict_int(acc["non_finite_count"]) or acc["non_finite_count"] != 0:
         return False
 
-    # 2. Element-wise mixed tolerance gate (never trust summary max_abs_error alone).
     tvc = acc["tolerance_violation_count"]
     mtr = acc["max_tolerance_ratio"]
     if not _is_strict_int(tvc) or tvc != 0:
         return False
     if mtr is None or isinstance(mtr, bool) or not math.isfinite(mtr) or mtr > 1.0:
         return False
-    if acc["max_abs_error"] is None or isinstance(acc["max_abs_error"], bool):
+    if acc["max_abs_error"] is None or isinstance(acc["max_abs_error"], bool) or not math.isfinite(acc["max_abs_error"]):
         return False
 
-    # 3. Workload-specific required gates.
     workload = record["workload"]
     if workload in ("normalize", "entropy_weights", "entropy_topsis"):
         if acc["constant_column_match"] is not True:
@@ -715,7 +706,6 @@ def is_eligible_for_ranking(record: dict[str, Any]) -> bool:
         if acc["rank_exact_match"] is not True:
             return False
 
-    # 4. Coverage completeness & consistency.
     cov = acc["coverage"]
     vscope = acc["verification_scope"]
     if vscope in ("full_decimal", "full_cross_language"):
@@ -734,3 +724,17 @@ def is_eligible_for_ranking(record: dict[str, Any]) -> bool:
         return False
 
     return True
+
+
+def is_eligible_for_ranking(record: dict[str, Any]) -> bool:
+    """Return True iff record passes numerical eligibility AND has valid timed execution."""
+    if not is_numerically_eligible(record):
+        return False
+    return (
+        record["execution_status"] == "PASS"
+        and record["measurement_scope"] in MATH_SCOPES
+        and record["raw_timing_ns"] is not None
+        and len(record["raw_timing_ns"]) == record["repetitions"]
+        and record["repetitions"] >= 1
+        and record["result_checksum"] is not None
+    )

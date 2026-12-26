@@ -537,6 +537,108 @@ class BenchmarkInfrastructureTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 common.read_bmout(p)
 
+    # ---- M8C.2R regression tests (entropy_weights gate, double-count, negative suite) ----
+
+    def test_m8c2r_entropy_weights_constant_col_contract_and_negative_cases(self) -> None:
+        sys.path.insert(0, str(BENCH_ROOT / "verification"))
+        import reference_decimal as ref_dec
+        import verify_parity as vp
+
+        inp = common.FIXTURES_DIR / "xs_10x5_partial_constant_cols.bmb"
+        info = common.read_bmds(inp)
+        rows, cols = info["rows"], info["cols"]
+        ref_ew = ref_dec.evaluate_decimal(rows, cols, info["values"], info["directions"], info["weights"], "entropy_weights")
+        # Column 2 is constant in partial_constant_cols fixture
+        self.assertTrue(ref_ew["constant_mask"][2])
+
+        good_out = {"entropy": list(ref_ew["entropy"]), "weights": list(ref_ew["weights"])}
+        r_good = vp.compare_outputs("entropy_weights", good_out, ref_ew, ref_constant_mask=ref_ew["constant_mask"], rows=rows, cols=cols)
+        self.assertTrue(r_good["passed"])
+        self.assertIs(r_good["constant_column_match"], True)
+        self.assertEqual(r_good["count"], 2 * cols)
+        acc_good = vp.build_accuracy_metrics("entropy_weights", rows, cols, r_good)
+        rec_good = vp.build_validation_record("python_pure", "b", "entropy_weights", inp.stem, info["file_sha256"], rows, cols, "partial_constant_cols", "0" * 16, acc_good, r_good["passed"])
+        self.assertTrue(common.is_numerically_eligible(rec_good))
+        self.assertFalse(common.is_eligible_for_ranking(rec_good))  # untimed validation scope
+
+        # Missing ref_constant_mask must NOT hardcode True -> rejected by gate
+        r_nomask = vp.compare_outputs("entropy_weights", good_out, {"entropy": ref_ew["entropy"], "weights": ref_ew["weights"]})
+        self.assertIsNone(r_nomask["constant_column_match"])
+        self.assertFalse(r_nomask["passed"])
+
+        # Corrupted constant-column entropy (must be exactly 1.0)
+        bad_ent = copy.deepcopy(good_out)
+        bad_ent["entropy"][2] = 0.999999
+        r_ent = vp.compare_outputs("entropy_weights", bad_ent, ref_ew, ref_constant_mask=ref_ew["constant_mask"], rows=rows, cols=cols)
+        self.assertIs(r_ent["constant_column_match"], False)
+        self.assertFalse(r_ent["passed"])
+
+        # Corrupted constant-column weight (must be exactly 0.0)
+        bad_w = copy.deepcopy(good_out)
+        bad_w["weights"][2] = 1e-6
+        r_w = vp.compare_outputs("entropy_weights", bad_w, ref_ew, ref_constant_mask=ref_ew["constant_mask"], rows=rows, cols=cols)
+        self.assertIs(r_w["constant_column_match"], False)
+        self.assertFalse(r_w["passed"])
+
+    def test_m8c2r_no_weights_double_count_and_single_corruption_suite(self) -> None:
+        sys.path.insert(0, str(BENCH_ROOT / "verification"))
+        import reference_decimal as ref_dec
+        import verify_parity as vp
+
+        inp = common.FIXTURES_DIR / "xs_10x5_uniform.bmb"
+        info = common.read_bmds(inp)
+        rows, cols = info["rows"], info["cols"]
+        ref_et = ref_dec.evaluate_decimal(rows, cols, info["values"], info["directions"], info["weights"], "entropy_topsis")
+        expected_cnt = rows * cols + 2 * cols + 3 * rows
+        self.assertEqual(vp.expected_float_count("entropy_topsis", rows, cols), expected_cnt)
+
+        clean = copy.deepcopy(ref_et)
+        r_clean = vp.compare_outputs("entropy_topsis", clean, ref_et, rows=rows, cols=cols)
+        self.assertTrue(r_clean["passed"])
+        self.assertEqual(r_clean["count"], expected_cnt)
+
+        # Single corrupted weight MUST be counted STRICTLY ONCE (regression for M8C.2 double-count bug)
+        bad_w = copy.deepcopy(ref_et)
+        bad_w["weights"][1] += 1e-6
+        r_bw = vp.compare_outputs("entropy_topsis", bad_w, ref_et, rows=rows, cols=cols)
+        self.assertFalse(r_bw["passed"])
+        self.assertEqual(r_bw["count"], expected_cnt)
+        self.assertEqual(r_bw["tolerance_violation_count"], 1)
+        self.assertEqual(r_bw["per_array"]["weights"]["tolerance_violation_count"], 1)
+
+        # Single corruptions: entropy, d_plus, d_minus, scores, ranks, non-finite, missing field, wrong length
+        for field, mut in (
+            ("entropy", lambda d: d["entropy"].__setitem__(0, d["entropy"][0] + 1e-6)),
+            ("d_plus", lambda d: d["d_plus"].__setitem__(0, d["d_plus"][0] + 1e-6)),
+            ("d_minus", lambda d: d["d_minus"].__setitem__(0, d["d_minus"][0] + 1e-6)),
+            ("scores", lambda d: d["scores"].__setitem__(0, d["scores"][0] + 1e-6)),
+            ("scores_nan", lambda d: d["scores"].__setitem__(0, math.nan)),
+            ("ranks", lambda d: d["ranks"].__setitem__(0, d["ranks"][0] + 1)),
+            ("const_mask", lambda d: d["constant_mask"].__setitem__(0, True)),
+            ("len_mismatch", lambda d: d["weights"].pop()),
+            ("missing_field", lambda d: d.pop("scores")),
+        ):
+            bad = copy.deepcopy(ref_et)
+            mut(bad)
+            r = vp.compare_outputs("entropy_topsis", bad, ref_et)
+            self.assertFalse(r["passed"], f"Expected rejection for corruption={field}")
+
+    def test_m8c2r_integration_24_real_runners(self) -> None:
+        sys.path.insert(0, str(BENCH_ROOT / "verification"))
+        import verify_parity as vp
+
+        blood_exe = BENCH_ROOT / "impl" / "blood" / "target" / ("bm_blood.exe" if sys.platform == "win32" else "bm_blood")
+        rust_exe = BENCH_ROOT / "impl" / "rust" / "target" / "release" / ("bm_rust.exe" if sys.platform == "win32" else "bm_rust")
+        if not (blood_exe.exists() and rust_exe.exists()):
+            self.skipTest("Compiled bm_blood/bm_rust runners not present yet")
+        res = vp.run_integration_24("xs_10x5_uniform.bmb", "uniform")
+        self.assertEqual(len(res), 24)
+        for row in res:
+            self.assertTrue(row["schema_valid"], row)
+            self.assertTrue(row["numerically_eligible"], row)
+            self.assertFalse(row["untimed_ranking_eligible"], row)
+            self.assertEqual(row["float_count"], row["expected_float_count"], row)
+
 
 if __name__ == "__main__":
     unittest.main()

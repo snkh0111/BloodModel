@@ -174,7 +174,11 @@ def evaluate_decimal(
         return {"normalized_values": [float(x) for x in z], "constant_mask": constant}
     if workload == "entropy_weights":
         ent, ew = entropy_weights_decimal(rows, cols, z, constant, prec=prec)
-        return {"entropy": [float(x) for x in ent], "weights": [float(x) for x in ew]}
+        return {
+            "entropy": [float(x) for x in ent],
+            "weights": [float(x) for x in ew],
+            "constant_mask": constant,
+        }
     if workload == "topsis":
         w, dp, dm, sc, rk = topsis_decimal(rows, cols, z, constant, nlo, nhi, raw_weights, prec=prec)
         return {

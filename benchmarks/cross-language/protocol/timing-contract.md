@@ -67,3 +67,15 @@ When a timeout occurs:
   - **Linux (`snkh`):** Subsequent independent reproduction platform.
   - **GitHub Actions:** Functional, numerical parity, and small smoke tests **only** (never publishable performance rankings).
   - Never merge absolute timings from different physical machines into a single ranking table.
+
+## 6. Implementation Fairness Audit (M8C.2R)
+
+The M8C.2 parity runners (`impl/{blood,python,numpy,rust}`) are intentionally structured for **end-to-end correctness parity from identical raw `.bmb` files**, NOT pure-kernel timing:
+- In M8C.2, **all four** runners read the raw `.bmb` from disk, run `normalize` inside `entropy_weights` and `topsis`, validate input, and write `BMOUT001`.
+- Therefore M8C.2 runners must **not** be timed directly as kernel benchmarks in M8C.3.
+- In M8C.3, separate timing harnesses must explicitly distinguish:
+  - `pure_compute_kernel`: pre-loaded and (for `entropy_weights` and `topsis`) pre-normalized in-memory inputs; no disk I/O, no `BMOUT001` serialization, no full FNV-1a checksum inside the hot loop; per-iteration `black_box` / observable sink required.
+  - `validated_api_call`: single library call including input validation (`normalize`, `entropy_weights`, `topsis`, or `entropy_topsis`) on in-memory data.
+  - `end_to_end`: validation + normalization + entropy + TOPSIS + ranking on in-memory raw matrix.
+  - `startup` / `runtime_init` / `dataset_load` / `serialization`: measured independently (never folding Python/NumPy import latency into `core_kernel`).
+- No language may skip required mathematical work, reuse hidden precomputed intermediates, or omit bounds/finiteness checks where the scope requires them.

@@ -8,4 +8,4 @@
 - 社区协作约定：The project prioritizes asynchronous, repository-first community engagement. 所有外部 PR、Issue、评论、发帖或公告必须获得对应明确授权。
 - 正式发布控制：普通阶段推送不等于正式发布授权。创建或移动 Release / 版本 Tag 必须获得明确授权；禁止强推或重写 Git 历史。
 - 每轮开发结束或中断前更新根目录 `HANDOFF.md`，保持简洁，详细历史写入 `docs/reports/`。失败也要记录，未运行的检查不可标记通过。
-- 公共仓库卫生：不把 `.tools`、`.blood`、编译缓存、本机路径、凭据、私有流量统计、个人隐私信息或内部增长策略提交到仓库。
+- 公共仓库卫生：不把 `.tools`、`.blood`、编译缓存、大型生成矩阵、原始跑分日志、脱敏前硬件信息、本机路径、凭据、私有流量统计、个人隐私信息或内部增长策略提交到仓库。

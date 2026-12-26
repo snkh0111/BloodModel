@@ -1,6 +1,23 @@
 # Cross-Language Scientific Benchmark Methodology (M8C Design)
 
-> **Status:** Research design only (prepared in M8A). No M8C cross-language benchmark code has been implemented yet, and this document reports **no** comparative performance claims or fabricated numbers.
+> **Status:** Authoritative protocols and infrastructure now live in [`benchmarks/cross-language/`](../../benchmarks/cross-language/README.md) (built in M8C.1). No M8C cross-language implementations (M8C.2), performance measurements (M8C.3), or statistical conclusions (M8C.4) have been executed yet.
+
+## M8C Sub-Stages & Links
+
+- **M8C.1 — Benchmark Infrastructure & Dataset Specification (implemented, pending review):**
+  - [Overview](../../benchmarks/cross-language/README.md)
+  - [Methodology](../../benchmarks/cross-language/protocol/methodology.md)
+  - [BMDS0001 Dataset Specification](../../benchmarks/cross-language/protocol/dataset-spec.md)
+  - [Numerical Equivalence Contract](../../benchmarks/cross-language/protocol/numerical-contract.md)
+  - [Timing & Measurement Contract](../../benchmarks/cross-language/protocol/timing-contract.md)
+  - [Result Record JSON Schema](../../benchmarks/cross-language/protocol/results-schema.json)
+- **M8C.2:** Cross-Language Implementations & Numerical Parity *(not authorized)*
+- **M8C.3:** Performance & Memory Measurements *(not authorized)*
+- **M8C.4:** Statistical Analysis & Research Findings *(not authorized)*
+
+The original M8A design outline is retained below for historical continuity.
+
+---
 
 ## 1. Research Question
 

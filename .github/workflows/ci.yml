@@ -60,6 +60,7 @@ jobs:
           (cd benchmarks/cross-language/impl/rust && cargo build --release --locked)
           (cd benchmarks/cross-language/impl/blood && blood pkg lock && blood check && mkdir -p target && blood build bm_blood.main -o target/bm_blood)
           "$RUNNER_TEMP/bm-venv/bin/python" -u benchmarks/cross-language/verification/verify_parity.py --smoke
+          "$RUNNER_TEMP/bm-venv/bin/python" -u benchmarks/cross-language/timing/pilot_runner.py --smoke
       - name: Verify benchmark checksum stability
         run: |
           set -euo pipefail
@@ -283,6 +284,7 @@ jobs:
           Invoke-Checked 'blood build bm_blood' { blood build bm_blood.main -o target/bm_blood.exe }
           Pop-Location
           Invoke-Checked 'verify_parity.py --smoke' { & $bmPy -u benchmarks/cross-language/verification/verify_parity.py --smoke }
+          Invoke-Checked 'pilot_runner.py --smoke' { & $bmPy -u benchmarks/cross-language/timing/pilot_runner.py --smoke }
       - name: Verify benchmark checksum stability
         shell: pwsh
         run: |

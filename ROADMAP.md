@@ -23,8 +23,8 @@ The project focuses on numerical reliability, reproducibility, and practical dec
 ## In Development
 
 - **Cross-language numerical verification:** Comparing native Blood against pure Python, vectorized NumPy, and Rust across uniform, stress, and large `10M`-element matrix shapes using lossless `BMDS0001` / `BMOUT001` formats and strict Draft 2020-12 result validation.
-- **Reproducible performance benchmarking:** Separate in-memory timing harnesses, automatic batch calibration, dead-code elimination verification, and standalone Peak RSS measurement across matrix scales and shapes.
-- **Accuracy and memory analysis:** Documenting precision-vs-cost trade-offs between compensated and uncompensated summation and single-threaded scaling characteristics.
+- **Reproducible benchmarking & integrity auditing:** Separate in-memory timing harnesses, deterministic UTF-8 LF configuration hashing, standalone staged Peak RSS probing, read-only integrity auditing, and round-level statistical analysis tools.
+- **Follow-up replication & profiling studies:** Designing targeted independent replication runs (including CPU-affinity controls, compiler overflow-check comparisons, and Linux reproduction) and isolating sorting, cloning, and allocation bottlenecks before publishing formal conclusions.
 
 ## Planned
 

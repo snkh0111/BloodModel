@@ -335,6 +335,97 @@ def _build_hw_profile(env_info: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+CONFIG_HASH_RULE = "sha256-utf8-lf-v1"
+CONFIG_VERSION = "1.1.0"
+
+
+def _detect_line_ending(raw: bytes) -> str:
+    has_crlf = b"\r\n" in raw
+    without_crlf = raw.replace(b"\r\n", b"")
+    has_lf = b"\n" in without_crlf
+    has_cr = b"\r" in without_crlf
+    if has_crlf and not has_lf and not has_cr:
+        return "crlf"
+    if has_lf and not has_crlf and not has_cr:
+        return "lf"
+    if not has_crlf and not has_lf and not has_cr:
+        return "none"
+    return "mixed"
+
+
+def write_utf8_lf_bytes(path: Path, text: str) -> bytes:
+    """Write UTF-8 bytes with deterministic LF line endings across all OSes."""
+    canonical = text.replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(canonical)
+    return canonical
+
+
+def verify_config_hash(
+    cfg_path: Path,
+    sha_path: Path,
+    *,
+    allow_legacy_crlf: bool = False,
+) -> dict[str, Any]:
+    """Strictly verify ``experiment_config.json`` against ``experiment_config.sha256``.
+
+    Always computes both the raw on-disk byte SHA-256 and the CRLF->LF canonical
+    SHA-256. Raises ``ValueError`` when the hash file is missing, malformed, or
+    does not match. Historical CRLF-translated files are rejected unless
+    ``allow_legacy_crlf=True`` is passed explicitly.
+    """
+    if not cfg_path.exists():
+        raise ValueError(f"Missing experiment config file: {cfg_path}")
+    if not sha_path.exists():
+        raise ValueError(f"Missing experiment config hash file: {sha_path}")
+
+    sha_text = sha_path.read_text(encoding="utf-8").strip()
+    if not sha_text:
+        raise ValueError(f"Empty experiment config hash file: {sha_path}")
+    recorded = sha_text.split()[0].lower()
+    if len(recorded) != 64 or any(c not in "0123456789abcdef" for c in recorded):
+        raise ValueError(f"Malformed SHA-256 in {sha_path}: {recorded!r}")
+
+    raw_bytes = cfg_path.read_bytes()
+    canonical_bytes = raw_bytes.replace(b"\r\n", b"\n")
+    raw_sha = common.sha256_bytes(raw_bytes)
+    canonical_sha = common.sha256_bytes(canonical_bytes)
+    line_ending = _detect_line_ending(raw_bytes)
+
+    result: dict[str, Any] = {
+        "config_path": cfg_path.name,
+        "hash_path": sha_path.name,
+        "hash_rule": CONFIG_HASH_RULE,
+        "recorded_sha256": recorded,
+        "raw_file_sha256": raw_sha,
+        "canonical_lf_sha256": canonical_sha,
+        "raw_size_bytes": len(raw_bytes),
+        "canonical_lf_size_bytes": len(canonical_bytes),
+        "crlf_count": raw_bytes.count(b"\r\n"),
+        "line_ending": line_ending,
+    }
+
+    if raw_sha == recorded:
+        result["status"] = "ok"
+        return result
+
+    if canonical_sha == recorded and line_ending == "crlf":
+        result["status"] = "legacy_crlf_match"
+        if allow_legacy_crlf:
+            return result
+        raise ValueError(
+            f"Config byte hash mismatch (CRLF line endings detected): "
+            f"raw={raw_sha} != recorded={recorded} (canonical_lf={canonical_sha}). "
+            f"Pass allow_legacy_crlf=True / --allow-legacy-crlf-config only when "
+            f"auditing historical pre-fix configs."
+        )
+
+    raise ValueError(
+        f"Config SHA-256 mismatch: raw={raw_sha}, canonical_lf={canonical_sha}, "
+        f"recorded={recorded} (line_ending={line_ending})."
+    )
+
+
 def freeze_config(out_dir: Path, schedule_seed: int = DEFAULT_SCHEDULE_SEED) -> tuple[dict[str, Any], str]:
     """Generate and freeze the machine-readable formal experiment configuration + SHA-256."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -402,7 +493,8 @@ def freeze_config(out_dir: Path, schedule_seed: int = DEFAULT_SCHEDULE_SEED) -> 
     ]
 
     cfg: dict[str, Any] = {
-        "config_version": "1.0.0",
+        "config_version": CONFIG_VERSION,
+        "config_hash_rule": CONFIG_HASH_RULE,
         "schema_version": common.RESULTS_SCHEMA_VERSION,
         "run_phase": "FORMAL",
         "generated_utc": utc_now(),
@@ -433,10 +525,10 @@ def freeze_config(out_dir: Path, schedule_seed: int = DEFAULT_SCHEDULE_SEED) -> 
     }
     cfg_path = out_dir / "experiment_config.json"
     cfg_text = json.dumps(cfg, indent=2, sort_keys=True) + "\n"
-    cfg_path.write_text(cfg_text, encoding="utf-8")
-    cfg_sha = common.sha256_bytes(cfg_text.encode("utf-8"))
-    (out_dir / "experiment_config.sha256").write_text(f"{cfg_sha}  experiment_config.json\n", encoding="utf-8")
-    print(f"FROZEN_CONFIG: {cfg_path} SHA256={cfg_sha}", flush=True)
+    cfg_bytes = write_utf8_lf_bytes(cfg_path, cfg_text)
+    cfg_sha = common.sha256_bytes(cfg_bytes)
+    write_utf8_lf_bytes(out_dir / "experiment_config.sha256", f"{cfg_sha}  experiment_config.json\n")
+    print(f"FROZEN_CONFIG: {cfg_path} SHA256={cfg_sha} ({CONFIG_HASH_RULE})", flush=True)
     return cfg, cfg_sha
 
 
@@ -1690,6 +1782,11 @@ def main() -> None:
     )
     parser.add_argument("--seed", type=int, default=DEFAULT_SCHEDULE_SEED)
     parser.add_argument("--freeze-config", action="store_true")
+    parser.add_argument(
+        "--allow-legacy-crlf-config",
+        action="store_true",
+        help="Allow resuming historical CRLF-encoded config if canonical LF SHA-256 matches.",
+    )
     parser.add_argument("--verify-eligibility", action="store_true")
     parser.add_argument("--calibrate", action="store_true")
     parser.add_argument("--run-formal", action="store_true")
@@ -1707,8 +1804,19 @@ def main() -> None:
     if args.freeze_config or args.all or not cfg_path.exists():
         cfg, cfg_sha = freeze_config(out_dir, schedule_seed=args.seed)
     else:
-        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-        cfg_sha = sha_path.read_text(encoding="utf-8").split()[0]
+        hash_check = verify_config_hash(
+            cfg_path,
+            sha_path,
+            allow_legacy_crlf=args.allow_legacy_crlf_config,
+        )
+        cfg = json.loads(cfg_path.read_bytes().decode("utf-8"))
+        cfg_sha = hash_check["recorded_sha256"]
+        if hash_check["status"] == "legacy_crlf_match":
+            print(
+                f"WARNING: Resuming legacy CRLF config ({hash_check['raw_file_sha256']} -> "
+                f"canonical LF {hash_check['canonical_lf_sha256']}).",
+                flush=True,
+            )
 
     elig_path = out_dir / "eligibility_evidence.json"
     if args.verify_eligibility or args.all:

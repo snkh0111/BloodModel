@@ -1,6 +1,6 @@
 # BloodModel Cross-Language Scientific Benchmark Infrastructure
 
-> **Status:** Benchmark infrastructure, cross-language numerical verification, and pilot timing harnesses are implemented. Benchmark result schema version is **`2.2.0`** (independent of BloodModel library version `v0.1.0`). Formal performance rankings are not published yet; raw `PILOT` outputs stay gitignored under `results/raw/`.
+> **Status:** Benchmark infrastructure, cross-language numerical verification, timing harnesses, integrity auditing, and round-level statistical analysis tools are implemented. Benchmark result schema version is **`2.2.0`** (independent of BloodModel library version `v0.1.0`). Formal performance results and rankings are not published yet; raw outputs stay gitignored under `results/raw/`.
 
 ## Research Question
 
@@ -47,8 +47,13 @@ benchmarks/cross-language/
 │   ├── mem_probe.py            # Separate staged Peak RSS / Peak Commit probe
 │   ├── pilot_runner.py         # Auto-calibrated PILOT runner + DCE 2x + RSS checks
 │   └── formal_runner.py        # Checkpointed FORMAL timing, overhead & memory driver
+├── analysis/
+│   ├── stats.py                # Pure-stdlib descriptive & paired round-level statistics
+│   ├── audit.py                # Read-only integrity & config-hash auditor
+│   └── run_analysis.py         # Deterministic CLI emitting audit & statistical JSON reports
 └── tests/
-    └── test_infrastructure.py  # 32 automated unit, gate, property & timing smoke tests
+    ├── test_infrastructure.py  # 32 unit, gate, property & timing smoke tests
+    └── test_analysis.py        # 9 synthetic stats, audit, CRLF/LF & redaction tests
 ```
 
 Generated large matrices (`datasets/generated/`), raw benchmark run logs (`results/raw/`), and local environment snapshots (`environment/*.local.json`) are excluded by `.gitignore` and must never be committed.

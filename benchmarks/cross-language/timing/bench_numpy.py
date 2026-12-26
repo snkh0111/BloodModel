@@ -25,8 +25,9 @@ import runner as np_runner  # noqa: E402
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="NumPy in-memory timing harness (Track A).")
-    parser.add_argument("--input", type=Path, required=True)
-    parser.add_argument("--workload", choices=("normalize", "entropy_weights", "topsis", "entropy_topsis"), required=True)
+    parser.add_argument("--mode", choices=("bench", "init-only", "load-only"), default="bench")
+    parser.add_argument("--input", type=Path, default=None)
+    parser.add_argument("--workload", choices=("normalize", "entropy_weights", "topsis", "entropy_topsis"), default="entropy_topsis")
     parser.add_argument("--track", choices=("a", "b"), default="a")
     parser.add_argument("--warmup", type=int, default=3)
     parser.add_argument("--batch", type=int, default=0)
@@ -36,11 +37,48 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.track == "b":
-        print(json.dumps({"mode": "bench", "implementation": "python_numpy", "status": "error", "error_category": "Unsupported", "error_message": "NumPy implements Track A only."}))
+        print(json.dumps({"mode": args.mode, "implementation": "python_numpy", "status": "error", "error_category": "Unsupported", "error_message": "NumPy implements Track A only."}))
         raise SystemExit(1)
 
+    np_ver = importlib.metadata.version("numpy")
+    if args.mode == "init-only":
+        print(
+            json.dumps(
+                {
+                    "mode": "init-only",
+                    "implementation": "python_numpy",
+                    "track": "track_a_math_equiv",
+                    "implementation_version": f"numpy-{np_ver}",
+                    "status": "ok",
+                }
+            )
+        )
+        return
+    if args.input is None:
+        raise SystemExit("--input is required unless --mode init-only")
+
     scope = "end_to_end" if args.workload == "entropy_topsis" else "validated_api_call"
+    t_load0 = time.perf_counter_ns()
     rows, cols, values, raw_weights, dirs, bytes_read, in_hash = np_runner._read_bmds_np(args.input)
+    load_dt = time.perf_counter_ns() - t_load0
+    if args.mode == "load-only":
+        print(
+            json.dumps(
+                {
+                    "mode": "load-only",
+                    "implementation": "python_numpy",
+                    "track": "track_a_math_equiv",
+                    "implementation_version": f"numpy-{np_ver}",
+                    "rows": rows,
+                    "cols": cols,
+                    "input_bytes_read": bytes_read,
+                    "input_values_fnv1a64": in_hash,
+                    "load_elapsed_ns": load_dt,
+                    "status": "ok",
+                }
+            )
+        )
+        return
     z_pre = np_runner._normalize(values, dirs) if args.workload in ("entropy_weights", "topsis") else None
 
     def run_iter() -> int:
@@ -124,7 +162,6 @@ def main() -> None:
         batch_ns.append(dt)
         iter_ns.append(dt / batch)
 
-    np_ver = importlib.metadata.version("numpy")
     print(
         json.dumps(
             {

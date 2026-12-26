@@ -536,8 +536,15 @@ pub fn main() fails { std.sys.IoError } {
             else if a == "--track" && i + 1 < args.len() { i = i + 2 }
             else { i = i + 1 }
         }
+        if mode == "init-only" {
+            let line = "{\"mode\":\"init-only\",\"implementation\":\"bloodmodel\",\"track\":\"track_b_numerically_matched\",\"implementation_version\":\"mcdm-0.1.0\",\"status\":\"ok\"}\n"
+            std.sys.Stdio.write_out(std.bytes.of_str(line))?
+            return
+        }
         if dataset_id.is_empty() { dataset_id = in_path.clone() }
+        let load_t0 = std.perf.now_ns()
         let rd_res = try read_bmds(in_path)
+        let load_dt = std.perf.now_ns() - load_t0
         match rd_res {
             .Err(e) => {
                 let cat = err_category(e)
@@ -545,7 +552,15 @@ pub fn main() fails { std.sys.IoError } {
                 std.sys.Stdio.write_out(std.bytes.of_str(line))?
             }
             .Ok(inp) => {
-                if mode == "bench" {
+                if mode == "load-only" {
+                    let rows = inp.rows
+                    let cols = inp.cols
+                    let bread = inp.bytes_read
+                    let ih = hex16(inp.input_fnv)
+                    let _ = inp.values[0].black_box()
+                    let line = "{\"mode\":\"load-only\",\"implementation\":\"bloodmodel\",\"track\":\"track_b_numerically_matched\",\"implementation_version\":\"mcdm-0.1.0\",\"rows\":$rows,\"cols\":$cols,\"input_bytes_read\":$bread,\"input_values_fnv1a64\":\"$ih\",\"load_elapsed_ns\":$load_dt,\"status\":\"ok\"}\n"
+                    std.sys.Stdio.write_out(std.bytes.of_str(line))?
+                } else if mode == "bench" {
                     let line = run_bench_mode(inp, workload, warmup, batch, samples, target_ms, max_batch)
                     std.sys.Stdio.write_out(std.bytes.of_str(line))?
                 } else {

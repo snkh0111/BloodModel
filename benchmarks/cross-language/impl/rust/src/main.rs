@@ -935,8 +935,42 @@ fn main() {
         }
     }
 
-    let input_path = input.expect("--input required");
     let track_b = track == "b";
+    let track_name_init = if track_b {
+        "track_b_numerically_matched"
+    } else {
+        "track_a_math_equiv"
+    };
+    if mode == "init-only" {
+        println!(
+            "{{\"mode\":\"init-only\",\"implementation\":\"rust\",\"track\":\"{track_name_init}\",\"implementation_version\":\"bm_rust-0.1.0\",\"status\":\"ok\"}}"
+        );
+        return;
+    }
+
+    let input_path = input.expect("--input required");
+    if mode == "load-only" {
+        let t0 = std::time::Instant::now();
+        match read_bmds(&input_path) {
+            Ok(d) => {
+                let dt = t0.elapsed().as_nanos() as u64;
+                let _ = std::hint::black_box(d.values[0]);
+                println!(
+                    "{{\"mode\":\"load-only\",\"implementation\":\"rust\",\"track\":\"{track_name_init}\",\"implementation_version\":\"bm_rust-0.1.0\",\"rows\":{},\"cols\":{},\"input_bytes_read\":{},\"input_values_fnv1a64\":\"{:016x}\",\"load_elapsed_ns\":{dt},\"status\":\"ok\"}}",
+                    d.rows, d.cols, d.bytes_read, d.input_fnv
+                );
+                return;
+            }
+            Err(err) => {
+                println!(
+                    "{{\"mode\":\"load-only\",\"implementation\":\"rust\",\"status\":\"error\",\"error_category\":\"{}\",\"error_message\":\"{}\"}}",
+                    err.category,
+                    json_escape(&err.message)
+                );
+                std::process::exit(1);
+            }
+        }
+    }
     if mode == "bench" {
         match read_bmds(&input_path).and_then(|d| run_bench_mode(&d, &workload, track_b, warmup, batch, samples, target_ms, max_batch)) {
             Ok(line) => { println!("{line}"); return; }

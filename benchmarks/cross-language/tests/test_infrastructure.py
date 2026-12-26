@@ -762,6 +762,116 @@ class BenchmarkInfrastructureTests(unittest.TestCase):
         for b_ns, i_ns in zip(data["batch_elapsed_ns"], data["time_per_iteration_ns"]):
             self.assertAlmostEqual(i_ns, b_ns / 5.0, delta=0.01)
 
+    # ---- Formal measurement & staged memory probe tests ----
+
+    def test_init_only_and_load_only_modes(self) -> None:
+        inp = common.FIXTURES_DIR / "xs_10x5_uniform.bmb"
+        expected_fnv = common.fnv1a_f64_seq(common.read_bmds(inp)["values"])
+        for script in ("bench_python.py", "bench_numpy.py"):
+            p_init = subprocess.run(
+                [sys.executable, str(BENCH_ROOT / "timing" / script), "--mode", "init-only", "--track", "a"],
+                capture_output=True, text=True, check=True,
+            )
+            d_init = json.loads(p_init.stdout.strip().splitlines()[-1])
+            self.assertEqual(d_init["status"], "ok")
+            self.assertEqual(d_init["mode"], "init-only")
+
+            p_load = subprocess.run(
+                [sys.executable, str(BENCH_ROOT / "timing" / script), "--mode", "load-only", "--input", str(inp), "--track", "a"],
+                capture_output=True, text=True, check=True,
+            )
+            d_load = json.loads(p_load.stdout.strip().splitlines()[-1])
+            self.assertEqual(d_load["status"], "ok")
+            self.assertEqual(d_load["mode"], "load-only")
+            self.assertEqual(d_load["input_values_fnv1a64"], expected_fnv)
+            self.assertGreaterEqual(d_load["load_elapsed_ns"], 0)
+
+    def test_staged_memory_probe_structure_and_unavailable_floor(self) -> None:
+        sys.path.insert(0, str(BENCH_ROOT / "timing"))
+        import mem_probe
+
+        inp = common.FIXTURES_DIR / "xs_10x5_uniform.bmb"
+        base = [sys.executable, str(BENCH_ROOT / "timing" / "bench_python.py"), "--track", "a"]
+        staged = mem_probe.measure_staged_memory(
+            [*base, "--mode", "init-only"],
+            [*base, "--mode", "load-only", "--input", str(inp)],
+            [*base, "--mode", "bench", "--input", str(inp), "--workload", "entropy_topsis", "--warmup", "0", "--batch", "1", "--samples", "1"],
+            repeats=2,
+            timeout_s=30.0,
+        )
+        self.assertEqual(staged["status"], "ok")
+        self.assertEqual(staged["memory_unit"], "bytes")
+        for stage in ("runtime_init", "after_input_load", "full_workload"):
+            self.assertEqual(staged["stages"][stage]["peak_rss"]["count"], 2)
+            self.assertGreater(staged["stages"][stage]["peak_rss"]["median_bytes"], 0)
+        # XS (493 B) compute delta is well below noise floor or small -> structured status present
+        delta_est = staged["derived_estimates"]["compute_delta_over_load"]
+        self.assertIn(delta_est["status"], ("estimated", "unavailable"))
+
+    def test_formal_runner_deterministic_shuffle_and_freeze_config(self) -> None:
+        sys.path.insert(0, str(BENCH_ROOT / "timing"))
+        import formal_runner
+
+        items = ["a", "b", "c", "d", "e", "f"]
+        s1 = formal_runner.deterministic_shuffle(items, 2026122601, "M|uniform|topsis|r0")
+        s2 = formal_runner.deterministic_shuffle(items, 2026122601, "M|uniform|topsis|r0")
+        s3 = formal_runner.deterministic_shuffle(items, 2026122601, "M|uniform|topsis|r1")
+        self.assertEqual(s1, s2)
+        self.assertEqual(sorted(s1), items)
+        self.assertNotEqual(s1, s3)
+
+        with tempfile.TemporaryDirectory() as td:
+            cfg, sha = formal_runner.freeze_config(Path(td), schedule_seed=2026122601)
+            self.assertEqual(len(sha), 64)
+            self.assertEqual(cfg["run_phase"], "FORMAL")
+            self.assertEqual(cfg["schema_version"], common.RESULTS_SCHEMA_VERSION)
+            self.assertEqual(len(cfg["runners"]), 6)
+            self.assertEqual(cfg["manifest_counts"]["core_uniform"], 240)
+            self.assertEqual(cfg["manifest_counts"]["extended_stress"], 48)
+            self.assertTrue((Path(td) / "experiment_config.sha256").exists())
+
+    def test_formal_overhead_and_unsupported_records_schema_valid(self) -> None:
+        init_rec = _make_valid_real_record(
+            measurement_scope="runtime_init",
+            start_mode="cold",
+            workload=None,
+            dataset_id=None,
+            dataset_sha256=None,
+            rows=None,
+            cols=None,
+            distribution=None,
+            accuracy_metrics=None,
+            result_checksum=None,
+            validation_status="NOT_APPLICABLE",
+        )
+        common.validate_result_record(init_rec)
+        self.assertFalse(common.is_eligible_for_ranking(init_rec))
+
+        load_rec = _make_valid_real_record(
+            measurement_scope="dataset_load",
+            start_mode="cold",
+            workload=None,
+            accuracy_metrics=None,
+            result_checksum=None,
+            validation_status="NOT_APPLICABLE",
+        )
+        common.validate_result_record(load_rec)
+        self.assertFalse(common.is_eligible_for_ranking(load_rec))
+
+        unsup_rec = _make_valid_real_record(
+            measurement_scope="pure_compute_kernel",
+            execution_status="UNSUPPORTED",
+            validation_status="NOT_APPLICABLE",
+            repetitions=0,
+            raw_timing_ns=None,
+            result_checksum=None,
+            accuracy_metrics=None,
+            error_type="Unsupported",
+            failure_reason="Validated public API only.",
+        )
+        common.validate_result_record(unsup_rec)
+        self.assertFalse(common.is_eligible_for_ranking(unsup_rec))
+
 
 if __name__ == "__main__":
     unittest.main()

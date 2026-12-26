@@ -20,7 +20,7 @@ benchmarks/cross-language/
 │   ├── numerical-contract.md   # Exact BloodModel v0.1.0 semantics, Track A/B, error gates
 │   ├── timing-contract.md      # Measurement scopes, warmup, threads, DCE, timeout policy
 │   ├── output-spec.md          # BMOUT001 lossless binary output + input-read proof spec
-│   └── results-schema.json     # Strict Draft 2020-12 JSON Schema (v2.1.0)
+│   └── results-schema.json     # Strict Draft 2020-12 JSON Schema (v2.2.0)
 ├── impl/
 │   ├── blood/                  # Native Blood runner (pinned to v0.1.0 via package.lock)
 │   ├── python/                 # Pure Python stdlib runner (Track A & Track B)
@@ -44,10 +44,11 @@ benchmarks/cross-language/
 ├── timing/
 │   ├── bench_python.py         # Pure Python in-memory timing harness (reuses impl/python)
 │   ├── bench_numpy.py          # NumPy in-memory timing harness (reuses impl/numpy)
-│   ├── mem_probe.py            # Separate Peak RSS / PeakWorkingSetSize probe
-│   └── pilot_runner.py         # Auto-calibrated PILOT runner + DCE 2x + RSS checks
+│   ├── mem_probe.py            # Separate staged Peak RSS / Peak Commit probe
+│   ├── pilot_runner.py         # Auto-calibrated PILOT runner + DCE 2x + RSS checks
+│   └── formal_runner.py        # Checkpointed FORMAL timing, overhead & memory driver
 └── tests/
-    └── test_infrastructure.py  # 28 automated unit, gate, property & timing smoke tests
+    └── test_infrastructure.py  # 32 automated unit, gate, property & timing smoke tests
 ```
 
 Generated large matrices (`datasets/generated/`), raw benchmark run logs (`results/raw/`), and local environment snapshots (`environment/*.local.json`) are excluded by `.gitignore` and must never be committed.

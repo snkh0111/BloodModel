@@ -30,8 +30,9 @@ def _f64_bits(x: float) -> int:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Pure Python in-memory timing harness.")
-    parser.add_argument("--input", type=Path, required=True)
-    parser.add_argument("--workload", choices=("normalize", "entropy_weights", "topsis", "entropy_topsis"), required=True)
+    parser.add_argument("--mode", choices=("bench", "init-only", "load-only"), default="bench")
+    parser.add_argument("--input", type=Path, default=None)
+    parser.add_argument("--workload", choices=("normalize", "entropy_weights", "topsis", "entropy_topsis"), default="entropy_topsis")
     parser.add_argument("--track", choices=("a", "b"), default="b")
     parser.add_argument("--warmup", type=int, default=3)
     parser.add_argument("--batch", type=int, default=0)
@@ -42,9 +43,44 @@ def main() -> None:
 
     track_b = args.track == "b"
     track_name = "track_b_numerically_matched" if track_b else "track_a_math_equiv"
+    if args.mode == "init-only":
+        print(
+            json.dumps(
+                {
+                    "mode": "init-only",
+                    "implementation": "python_pure",
+                    "track": track_name,
+                    "implementation_version": f"python-{sys.version.split()[0]}",
+                    "status": "ok",
+                }
+            )
+        )
+        return
+    if args.input is None:
+        raise SystemExit("--input is required unless --mode init-only")
     scope = "end_to_end" if args.workload == "entropy_topsis" else "validated_api_call"
 
+    t_load0 = time.perf_counter_ns()
     rows, cols, values, raw_weights, dirs, bytes_read, in_hash = py_runner._read_bmds_array(args.input)
+    load_dt = time.perf_counter_ns() - t_load0
+    if args.mode == "load-only":
+        print(
+            json.dumps(
+                {
+                    "mode": "load-only",
+                    "implementation": "python_pure",
+                    "track": track_name,
+                    "implementation_version": f"python-{sys.version.split()[0]}",
+                    "rows": rows,
+                    "cols": cols,
+                    "input_bytes_read": bytes_read,
+                    "input_values_fnv1a64": in_hash,
+                    "load_elapsed_ns": load_dt,
+                    "status": "ok",
+                }
+            )
+        )
+        return
     z_pre = py_runner._normalize(rows, cols, values, dirs) if args.workload in ("entropy_weights", "topsis") else None
 
     def run_iter() -> int:

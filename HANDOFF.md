@@ -2,10 +2,10 @@
 
 ## Stage-Gate 状态
 
-- **Current Stage**: M8A
-- **Approved Scope**: M8A only（Project Visibility & Ecosystem Preparation：路线调整、README 首屏优化、静态展示 SVG、Blood 生态与目录调研、M8C 跨语言基准研究设计、公开数据基线记录）
+- **Current Stage**: M8B
+- **Approved Scope**: M8B only（GitHub Ecosystem Integration：仅限 `ExtraBinoss/awesome-blood`、`neiii/awesome-blood`、`Ucok23/awesome-blood`、`monikalnbo/awesome-blood` 四个授权目录的资格复核与异步投稿，以及将 `README.md` 的 `Install in 10 Seconds` 调整为 `Quick Installation`）
 - **Review Status**: REVIEW_PENDING
-- **Next Proposed Stage**: M8B（GitHub Ecosystem Integration：经明确授权后向 Awesome Blood / 目录提交条目）
+- **Next Proposed Stage**: M8C（Cross-Language Scientific Benchmark：跨语言科学计算性能基准研究）
 - **Next Stage Authorized**: NO
 
 ## 新对话入口
@@ -14,34 +14,36 @@
 
 ## 战略调整与长期约束
 
-- 已将原 M8 拆分为 **M8A–M8F**（见 `ROADMAP.md`）：近期聚焦自然曝光、README 转化、生态目录收录、可信跨语言 Benchmark（M8C）、可视化与文章（M8D）、Wasm 交互演示评估（M8E）及增长复盘（M8F）。
+- 路线已拆分为 **M8A–M8F**（见 `ROADMAP.md`）：近期聚焦自然曝光、生态目录收录、可信跨语言 Benchmark（M8C）、可视化与技术文章（M8D）、Wasm 交互演示评估（M8E）及增长复盘（M8F）。
 - 近期暂缓：BloodModel Skill、MCP Server、AI Agent 专用集成及缺少需求证据的大规模算法扩张；保留 M9+ 算法路线图。
 - 协作方式：The project prioritizes asynchronous, repository-first community engagement. 所有外部 PR、Issue、评论、发帖均须对应明确授权。
+- 每个批准阶段完成后必须提交并推送 GitHub、确认 CI 结果、生成报告并暂停等待人工评审，不得自动进入下一阶段。
 - 公共仓库禁止提交私有流量统计、个人隐私信息或内部策略文档。
 
 ## 已发布版本基线（保持不变）
 
 - **Release**: [`BloodModel v0.1.0`](https://github.com/snkh0111/BloodModel/releases/tag/v0.1.0)（2026-12-25，Latest Release）
 - **Tag**: `refs/tags/v0.1.0` → `45169009a8621cb0f5e6fd3a2489d9fc7e165047`（Tag 对象 `032c96c8f99daabfeaffee76573053867450cd68`，未移动）
-- **M7B 文档终点 SHA**: `7f0a04051a550419503e839c69a5d3dcf366ca8e`
+- **M8A 终点 SHA**: `44be0211b5063a860d79981c90db0acbcd48cb4e`
 - **版本关系**: BloodModel `v0.1.0` / Blood compiler `0.0.23`
 
-## Completed Work（M8A）
+## Completed Work（M8B）
 
-- **路线与约定同步**：更新 `ROADMAP.md` 与 `AGENTS.md`（写入 M8A–M8F 路线、暂缓项、Stage-Gate 规则与公共仓库卫生约束）。
-- **README 首屏与可视化**：
-  - 新增可复现 SVG 生成脚本 `docs/assets/generate_overview_svg.py` 与静态概览图 `docs/assets/overview.svg`（基于 `validation/case.csv` 与 `validation/expected.json` 真实 50 位 Decimal 数据，8.4 KB，零外部脚本/字体依赖）。
-  - 优化 `README.md` 与 `README.zh-CN.md` 首屏信息层次（标题、徽章、概览图、10 秒安装、真实输入输出示例、快速导航），严格区分 **147,964 numerical checks** / **301 validation cases** / **58 automated tests**，保留全部 API/契约/限制说明。
-- **生态与基准研究文档**：
-  - 新增 `docs/research/blood-ecosystem.md`（2026-12-26 GitHub API 实测快照：上游 `anomalyco/blood` `11,913` stars、`anomalyco/blood-benchmarks`、7 个相关项目与 7 个 Awesome Blood 目录）。
-  - 新增 `docs/research/benchmark-methodology.md`（M8C 跨语言科学计算基准设计方案，未提前编写基准代码或虚构数据）。
-- **阶段报告**：新增公开安全的 `docs/reports/M8A.md`（不含私有流量数据、个人偏好或内部投稿草稿）。
+- **四目录最新资格复核与异步投稿**（详见 [`docs/reports/M8B.md`](docs/reports/M8B.md)）：
+  - `ExtraBinoss/awesome-blood`：提交 `submit.yml` Issue [`#59`](https://github.com/ExtraBinoss/awesome-blood/issues/59)（分类 `Libraries`，状态 `OPEN` / 等待维护者处理；未附标签为首贡献者权限限制）。
+  - `neiii/awesome-blood`：提交 PR [`#71`](https://github.com/neiii/awesome-blood/pull/71)（仅修改 `projects.json`，分类 `Libraries`，状态 `OPEN` / `Validate` workflow `action_required` 等待维护者批准运行）。
+  - `Ucok23/awesome-blood`：提交 PR [`#31`](https://github.com/Ucok23/awesome-blood/pull/31)（仅修改 `README.md` 的 `## Community Libraries & Frameworks`，状态 `OPEN` / `Lint` workflow `action_required` 等待维护者批准运行）。
+  - `monikalnbo/awesome-blood`：`ALREADY_LISTED`（已通过 `github-topic:blood-lang` 自动同步收录于 `index.yaml`、`README.md`、`README.zh-CN.md`，未重复提交 PR/Issue）。
+- **正文完整性修复**：初次创建时 PowerShell 内联字符串截断了 `#59`/`#71`/`#31` 的多行正文，已在复核时用 UTF-8 `--body-file` 完整修复并回读核验。
+- **M8A 评审意见处理**：`README.md` 第 13 行 `## Install in 10 Seconds` 已改为 `## Quick Installation`（`README.zh-CN.md` 原已为 `## 快速安装`）。移动端 SVG 调整留待 M8D/M8E。
+- **核心代码零变更**：`packages/mcdm/`、`examples/`、`bench/`、`validation/`、`.github/`、Tag 与 Release 均未修改。
 
 ## Known Limitations & Pending Decisions
 
-- 核心 `packages/mcdm`、示例、基准、固定验证集、Tag 与 Release 在 M8A 零修改。
-- 所有外部社区收录 PR/Issue/申请均**未提交**（将在用户审阅 M8A 报告中的草稿并明确授权后，于 M8B 执行）。
-- 下一步待人工评审 M8A 并明确是否授权进入 **M8B**（以及确认拟提交的目标目录与是否同意 `hashgraph-online/awesome-blood` 的双仓库 Star 要求）。
+- `neiii#71` 与 `Ucok23#31` 均处于外部维护者待批准 CI / 待人工评审状态；`ExtraBinoss#59` 等待维护者录入 Blood Watch。提交完成不等于已经收录，后续复查前勿主动催促或重复开单。
+- `neiii/awesome-blood` 本地 `cargo run --quiet -- sort` 在 Windows 编译超时，已用 Python 按 `src/sort.rs` 规则与 `projects.schema.json` 校验并在 PR 正文透明披露，以远端 `Validate` CI 为准。
+- `Ucok23/awesome-blood` 历史合并较慢（复核时为 0 merged / 10+ open PR）。
+- 下一步待人工评审 M8B 并明确是否授权进入 **M8C**（跨语言科学计算性能基准实现）。
 
 ## 常用命令
 

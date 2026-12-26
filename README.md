@@ -10,7 +10,7 @@ Native mathematical modeling and multi-criteria decision making (MCDM) library w
 
 ![BloodModel v0.1.0 overview showing the Entropy-TOPSIS pipeline and real computed results on validation/case.csv](docs/assets/overview.svg)
 
-## Install in 10 Seconds
+## Quick Installation
 
 Requires [Blood](https://github.com/anomalyco/blood) `0.0.23` and Clang `16+`. (**BloodModel `v0.1.0`** is the library version; **Blood `0.0.23`** is the compiler version.)
 

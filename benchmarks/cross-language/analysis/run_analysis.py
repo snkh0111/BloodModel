@@ -124,7 +124,7 @@ def run_full_analysis(
     out_dir.mkdir(parents=True, exist_ok=True)
     pre_hashes = audit_mod.snapshot_raw_file_hashes(input_dir, RAW_PROTECTED_FILES)
 
-    # 1. Integrity audit
+    # 1. Strict integrity audit (fail-closed: never emit statistical comparisons on FAIL or INCOMPLETE!)
     audit_res = audit_mod.audit_experiment_dir(
         input_dir,
         allow_legacy_crlf_config=allow_legacy_crlf_config,
@@ -133,8 +133,9 @@ def run_full_analysis(
     _write_json_lf(out_dir / "integrity_audit.json", audit_res)
     if audit_res["audit_status"] != "PASS":
         raise RuntimeError(
-            f"Integrity audit FAILED with {audit_res['issue_count']} issue(s); "
-            f"see {out_dir / 'integrity_audit.json'}"
+            f"Integrity audit {audit_res['audit_status']} "
+            f"(issues={audit_res['issue_count']}, not_verified={audit_res['not_verified_count']}); "
+            f"refusing to emit formal statistical comparisons. See {out_dir / 'integrity_audit.json'}"
         )
 
     cfg = common.load_json_strict(input_dir / "experiment_config.json")
@@ -535,8 +536,8 @@ def run_full_analysis(
                 "reported_compute_delta_status": me["derived_estimates"]["compute_delta_over_load"]["status"],
                 "caveat": (
                     "Cross-process PeakWorkingSetSize differences are NOT algorithm-exclusive memory. "
-                    "They include allocator reuse (e.g., freeing raw input byte buffer before output allocation), "
-                    "harness input cloning, Python/NumPy object conversions, and OS page granularity."
+                    "Source-level differences (buffer lifetime, input cloning, Python/NumPy object conversions, "
+                    "and OS page granularity) are potential confounding factors not isolated by controlled experiments."
                 ),
             }
         )

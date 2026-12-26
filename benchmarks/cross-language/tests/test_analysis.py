@@ -33,12 +33,26 @@ def _make_synthetic_formal_dir(
     crlf_config: bool = False,
     dup_second: bool = False,
     mismatch_dataset_pair: bool = False,
+    batch_iters: int = 1,
+    include_overhead: bool = True,
+    include_memory: bool = True,
+    include_datasets: bool = True,
 ) -> Path:
-    """Build a minimal schema-v2.2.0 synthetic experiment directory."""
+    """Build a complete, strict schema-v2.2.0 synthetic experiment directory."""
     td.mkdir(parents=True, exist_ok=True)
     src_sha = "1" * 64
-    ds_sha = "2" * 64
-    ds_sha_alt = "3" * 64
+    bin_sha = "4" * 64
+    ds_dir = td / "datasets"
+    ds_bytes = b"BMDS0001-synthetic-dataset-payload"
+    ds_bytes_alt = b"BMDS0001-synthetic-dataset-ALT"
+    if include_datasets:
+        ds_dir.mkdir(exist_ok=True)
+        (ds_dir / "xs_10x5_uniform.bmb").write_bytes(ds_bytes)
+        if mismatch_dataset_pair:
+            (ds_dir / "xs_10x5_uniform_alt.bmb").write_bytes(ds_bytes_alt)
+    ds_sha = hashlib.sha256(ds_bytes).hexdigest()
+    ds_sha_alt = hashlib.sha256(ds_bytes_alt).hexdigest()
+
     runners = {
         k: {
             "implementation": impl,
@@ -46,14 +60,16 @@ def _make_synthetic_formal_dir(
             "track": trk,
             "source_files": [],
             "source_sha256": src_sha,
-            "binary_sha256": None,
+            "binary_sha256": bin_sha,
             "optimization_flags": ["synthetic"],
         }
         for k, impl, lang, trk in (
             ("bloodmodel_b", "bloodmodel", "blood", "track_b_numerically_matched"),
             ("rust_b", "rust", "rust", "track_b_numerically_matched"),
         )
+        if k in rounds_map
     }
+    first_rnds = next(iter(rounds_map.values()))
     cfg = {
         "config_version": formal_runner.CONFIG_VERSION,
         "config_hash_rule": formal_runner.CONFIG_HASH_RULE,
@@ -68,7 +84,38 @@ def _make_synthetic_formal_dir(
             "toolchains": {"python": "3.13.0"},
         },
         "thread_env": {"OMP_NUM_THREADS": "1"},
+        "sampling_plan": {
+            "XS": {
+                "samples": sum(len(r) for r in first_rnds),
+                "rounds": len(first_rnds),
+                "per_round": len(first_rnds[0]),
+                "target_ms": 0,
+                "min_warmup": 5,
+                "warmup_ms": 0,
+            }
+        },
         "runners": runners,
+        "manifest_counts": {
+            "core_uniform": len(rounds_map),
+            "extended_stress": 0,
+            "unsupported": 0,
+            "overhead_runtime_init": 0,
+            "overhead_dataset_load": 0,
+        },
+        "combos": {
+            "core_uniform": [
+                {
+                    "group": "core_uniform",
+                    "shape_id": "XS",
+                    "distribution": "uniform",
+                    "workload": "entropy_topsis",
+                    "runner_key": rkey,
+                }
+                for rkey in rounds_map
+            ],
+            "extended_stress": [],
+            "unsupported": [],
+        },
     }
     cfg_text = json.dumps(cfg, indent=2, sort_keys=True) + "\n"
     cfg_bytes = cfg_text.encode("utf-8")
@@ -118,7 +165,8 @@ def _make_synthetic_formal_dir(
         rm = runners[rkey]
         raw_ns = [x for r in rnd_lists for x in r]
         sample_order = []
-        per_iter_ns = [float(x) for x in raw_ns]
+        per_iter_ns = [round(float(x) / batch_iters, 3) for x in raw_ns]
+        cur_ds_id = "xs_10x5_uniform_alt" if (mismatch_dataset_pair and rkey == "rust_b") else "xs_10x5_uniform"
         cur_ds_sha = ds_sha_alt if (mismatch_dataset_pair and rkey == "rust_b") else ds_sha
         for rnd_idx, vals in enumerate(rnd_lists):
             ts = f"2026-12-26T00:0{rnd_idx}:00Z"
@@ -127,10 +175,15 @@ def _make_synthetic_formal_dir(
             cname = f"XS__uniform__entropy_topsis__r{rnd_idx}.json"
             ckpts.setdefault(cname, []).append({
                 "runner_key": rkey,
+                "round": rnd_idx,
                 "order_in_round": oir,
                 "timestamp_utc": ts,
-                "checksum_u64": "0123456789abcdef",
                 "status": "PASS",
+                "warmup_iterations": 5,
+                "batch_iterations_per_sample": batch_iters,
+                "batch_elapsed_ns": list(vals),
+                "time_per_iteration_ns": [round(float(v) / batch_iters, 3) for v in vals],
+                "checksum_u64": "0123456789abcdef",
             })
         eid = f"formal-xs-uniform-entropy_topsis-{rkey}"
         rec = {
@@ -155,7 +208,7 @@ def _make_synthetic_formal_dir(
             },
             "operating_system": {"family": "linux", "version": "6.0", "arch": "x86_64"},
             "thread_count": 1,
-            "dataset_id": "xs_10x5_uniform",
+            "dataset_id": cur_ds_id,
             "dataset_sha256": cur_ds_sha,
             "rows": 10,
             "cols": 5,
@@ -165,7 +218,7 @@ def _make_synthetic_formal_dir(
             "start_mode": "warm",
             "warmup_iterations": 5,
             "repetitions": len(raw_ns),
-            "batch_iterations_per_sample": 1,
+            "batch_iterations_per_sample": batch_iters,
             "timing_unit": "ns",
             "memory_unit": "bytes",
             "sample_semantics": "raw_timing_ns[i] is elapsed nanoseconds for batch_iterations_per_sample iterations; per_iteration_ns = raw_timing_ns[i] / batch_iterations_per_sample",
@@ -189,30 +242,44 @@ def _make_synthetic_formal_dir(
             "shape_id": "XS",
             "runner_key": rkey,
             "runner_source_sha256": src_sha,
-            "runner_binary_sha256": None,
+            "runner_binary_sha256": bin_sha,
             "sample_order": sample_order,
             "per_iter_ns": per_iter_ns,
         }
         elig_entries[f"XS|uniform|entropy_topsis|{rkey}"] = {
             "eligible": True,
             "status": "PASS",
-            "dataset_id": "xs_10x5_uniform",
+            "dataset_id": cur_ds_id,
             "dataset_sha256": cur_ds_sha,
             "expected_checksum_u64": "0123456789abcdef",
             "runner_source_sha256": src_sha,
-            "runner_binary_sha256": None,
+            "runner_binary_sha256": bin_sha,
             "accuracy_metrics": copy.deepcopy(acc),
         }
 
     for cname, runs in ckpts.items():
-        formal_runner.write_utf8_lf_bytes(ckpt_dir / cname, json.dumps({"runs": runs}, indent=2) + "\n")
+        rnd_idx = int(cname.split("__r")[1].split(".")[0])
+        formal_runner.write_utf8_lf_bytes(
+            ckpt_dir / cname,
+            json.dumps({"shape_id": "XS", "distribution": "uniform", "workload": "entropy_topsis", "round": rnd_idx, "runs": runs}, indent=2) + "\n",
+        )
 
     formal_runner.write_utf8_lf_bytes(
         td / "formal_records.json",
-        json.dumps({"run_phase": "FORMAL", "schema_version": common.RESULTS_SCHEMA_VERSION, "config_sha256": cfg_sha, "records": records}, indent=2) + "\n",
+        json.dumps({"run_phase": "FORMAL", "schema_version": common.RESULTS_SCHEMA_VERSION, "config_sha256": cfg_sha, "record_count": len(records), "records": records}, indent=2) + "\n",
     )
     formal_runner.write_utf8_lf_bytes(td / "sample_provenance.json", json.dumps(provenance, indent=2) + "\n")
     formal_runner.write_utf8_lf_bytes(td / "eligibility_evidence.json", json.dumps({"entries": elig_entries}, indent=2) + "\n")
+    if include_overhead:
+        formal_runner.write_utf8_lf_bytes(
+            td / "overhead_measurements.json",
+            json.dumps({"generated_utc": "2026-12-26T00:00:00Z", "runtime_init": {"samples_ns": {}}, "dataset_load": {}}, indent=2) + "\n",
+        )
+    if include_memory:
+        formal_runner.write_utf8_lf_bytes(
+            td / "memory_measurements.json",
+            json.dumps({"generated_utc": "2026-12-26T00:00:00Z", "repeats": 2, "entries": {}}, indent=2) + "\n",
+        )
     return td
 
 
@@ -315,7 +382,6 @@ class AnalysisAndConfigHashTests(unittest.TestCase):
             self.assertEqual(ok["status"], "ok")
             self.assertEqual(ok["raw_file_sha256"], ok["canonical_lf_sha256"])
 
-            # Simulate Windows CRLF rewrite
             cfg_p.write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
             with self.assertRaises(ValueError):
                 formal_runner.verify_config_hash(cfg_p, sha_p, allow_legacy_crlf=False)
@@ -323,12 +389,10 @@ class AnalysisAndConfigHashTests(unittest.TestCase):
             self.assertEqual(leg["status"], "legacy_crlf_match")
             self.assertNotEqual(leg["raw_file_sha256"], leg["canonical_lf_sha256"])
 
-            # Content tamper must fail even with allow_legacy_crlf=True
             cfg_p.write_bytes(text.replace("2", "3").replace("\n", "\r\n").encode("utf-8"))
             with self.assertRaises(ValueError):
                 formal_runner.verify_config_hash(cfg_p, sha_p, allow_legacy_crlf=True)
 
-            # Missing sha file must fail
             sha_p.unlink()
             with self.assertRaises(ValueError):
                 formal_runner.verify_config_hash(cfg_p, sha_p, allow_legacy_crlf=True)
@@ -340,7 +404,7 @@ class AnalysisAndConfigHashTests(unittest.TestCase):
                 rounds_map={"bloodmodel_b": [[100, 102], [101, 103]], "rust_b": [[90, 91], [92, 93]]},
                 dup_second=True,
             )
-            a_dup = audit_mod.audit_experiment_dir(d_dup, verify_datasets_on_disk=False)
+            a_dup = audit_mod.audit_experiment_dir(d_dup)
             self.assertEqual(a_dup["audit_status"], "FAIL")
             self.assertEqual(a_dup["counts"]["duplicate_experiment_ids"], 1)
 
@@ -349,7 +413,7 @@ class AnalysisAndConfigHashTests(unittest.TestCase):
                 rounds_map={"bloodmodel_b": [[100, 102]]},
             )
             (d_miss / "sample_provenance.json").unlink()
-            a_miss = audit_mod.audit_experiment_dir(d_miss, verify_datasets_on_disk=False)
+            a_miss = audit_mod.audit_experiment_dir(d_miss)
             self.assertEqual(a_miss["audit_status"], "FAIL")
 
             d_badpair = _make_synthetic_formal_dir(
@@ -358,7 +422,7 @@ class AnalysisAndConfigHashTests(unittest.TestCase):
                 mismatch_dataset_pair=True,
             )
             out_bp = Path(td3) / "out"
-            summary_bp = run_analysis.run_full_analysis(d_badpair, out_bp, verify_datasets_on_disk=False, n_boot=200)
+            summary_bp = run_analysis.run_full_analysis(d_badpair, out_bp, n_boot=200)
             self.assertEqual(summary_bp["paired_comparisons"], 0)
             pc = json.loads((out_bp / "paired_comparisons.json").read_text(encoding="utf-8"))
             self.assertEqual(pc["skipped_pair_count"], 7)
@@ -377,28 +441,23 @@ class AnalysisAndConfigHashTests(unittest.TestCase):
                 crlf_config=True,
             )
             pre = audit_mod.snapshot_raw_file_hashes(in_dir, run_analysis.RAW_PROTECTED_FILES)
-            # Without legacy flag, CRLF must fail closed
             with self.assertRaises(RuntimeError):
-                run_analysis.run_full_analysis(
-                    in_dir, Path(td_out), allow_legacy_crlf_config=False, verify_datasets_on_disk=False, n_boot=200
-                )
-            # With explicit legacy flag, full pipeline passes and never mutates raw inputs
-            res = run_analysis.run_full_analysis(
-                in_dir, Path(td_out), allow_legacy_crlf_config=True, verify_datasets_on_disk=False, n_boot=200
-            )
+                run_analysis.run_full_analysis(in_dir, Path(td_out), allow_legacy_crlf_config=False, n_boot=200)
+
+            res = run_analysis.run_full_analysis(in_dir, Path(td_out), allow_legacy_crlf_config=True, n_boot=200)
             post = audit_mod.snapshot_raw_file_hashes(in_dir, run_analysis.RAW_PROTECTED_FILES)
             self.assertEqual(pre, post)
             self.assertTrue(res["raw_files_read_only_verified"])
             self.assertEqual(res["paired_comparisons"], 1)
 
             audit_out = json.loads((Path(td_out) / "integrity_audit.json").read_text(encoding="utf-8"))
+            self.assertEqual(audit_out["audit_status"], "PASS")
             self.assertIn("unequal:(3, 2)", audit_out["round_structure_histogram"])
 
             pa_out = json.loads((Path(td_out) / "paired_comparisons.json").read_text(encoding="utf-8"))
             self.assertEqual(pa_out["comparisons"][0]["inference_status"], "insufficient_replication_descriptive_only")
             self.assertIsNone(pa_out["comparisons"][0]["exploratory_ci"])
 
-            # Redaction check: outputs contain no local user paths or secrets
             win_users_prefix = "C:\\" + "Users\\"
             local_drive_marker = "D:\\" + "BloodModel"
             token_prefix = "gh" + "p_"

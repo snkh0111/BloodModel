@@ -49,11 +49,12 @@ benchmarks/cross-language/
 │   └── formal_runner.py        # Checkpointed FORMAL timing, overhead & memory driver
 ├── analysis/
 │   ├── stats.py                # Pure-stdlib descriptive & paired round-level statistics
-│   ├── audit.py                # Read-only integrity & config-hash auditor
+│   ├── audit.py                # Strict fail-closed matrix, checkpoint & config-hash auditor
 │   └── run_analysis.py         # Deterministic CLI emitting audit & statistical JSON reports
 └── tests/
     ├── test_infrastructure.py  # 32 unit, gate, property & timing smoke tests
-    └── test_analysis.py        # 9 synthetic stats, audit, CRLF/LF & redaction tests
+    ├── test_analysis.py        # 9 synthetic stats, audit, CRLF/LF & redaction tests
+    └── test_audit_hardening.py # 26 negative matrix, checkpoint & missing-evidence tests
 ```
 
 Generated large matrices (`datasets/generated/`), raw benchmark run logs (`results/raw/`), and local environment snapshots (`environment/*.local.json`) are excluded by `.gitignore` and must never be committed.

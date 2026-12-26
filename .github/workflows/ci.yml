@@ -49,10 +49,17 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/bm-venv"
-          "$RUNNER_TEMP/bm-venv/bin/python" -m pip install --disable-pip-version-check -r benchmarks/cross-language/requirements-validation.txt
+          "$RUNNER_TEMP/bm-venv/bin/python" -m pip install --disable-pip-version-check -r benchmarks/cross-language/requirements-validation.txt numpy
           "$RUNNER_TEMP/bm-venv/bin/python" benchmarks/cross-language/datasets/generate.py --verify-fixtures
           "$RUNNER_TEMP/bm-venv/bin/python" benchmarks/cross-language/harness/validate_dataset.py --fixtures-only
           "$RUNNER_TEMP/bm-venv/bin/python" -m unittest discover -s benchmarks/cross-language/tests -v
+      - name: Build and smoke-verify M8C.2 cross-language parity
+        run: |
+          set -euo pipefail
+          cargo --version && rustc --version
+          (cd benchmarks/cross-language/impl/rust && cargo build --release --locked)
+          (cd benchmarks/cross-language/impl/blood && blood pkg lock && blood check && mkdir -p target && blood build bm_blood.main -o target/bm_blood)
+          "$RUNNER_TEMP/bm-venv/bin/python" -u benchmarks/cross-language/verification/verify_parity.py --smoke
       - name: Verify benchmark checksum stability
         run: |
           set -euo pipefail
@@ -243,10 +250,39 @@ jobs:
           $bmVenv = Join-Path $env:RUNNER_TEMP "bm-venv"
           $bmPy = Join-Path $bmVenv "Scripts\python.exe"
           Invoke-Checked 'create benchmark venv' { python -m venv $bmVenv }
-          Invoke-Checked 'install benchmark validation deps' { & $bmPy -m pip install --disable-pip-version-check -r benchmarks/cross-language/requirements-validation.txt }
+          Invoke-Checked 'install benchmark validation deps' { & $bmPy -m pip install --disable-pip-version-check -r benchmarks/cross-language/requirements-validation.txt numpy }
           Invoke-Checked 'benchmark generate --verify-fixtures' { & $bmPy benchmarks/cross-language/datasets/generate.py --verify-fixtures }
           Invoke-Checked 'benchmark validate_dataset --fixtures-only' { & $bmPy benchmarks/cross-language/harness/validate_dataset.py --fixtures-only }
           Invoke-Checked 'benchmark infrastructure unittest' { & $bmPy -m unittest discover -s benchmarks/cross-language/tests -v }
+      - name: Build and smoke-verify M8C.2 cross-language parity
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) {
+            $PSNativeCommandUseErrorActionPreference = $true
+          }
+          function Invoke-Checked([string]$Label, [scriptblock]$Command) {
+            $global:LASTEXITCODE = 0
+            & $Command
+            $code = $LASTEXITCODE
+            if ($code -ne 0) {
+              Write-Output "$Label failed with exit code $code"
+              exit $code
+            }
+          }
+          $bmPy = Join-Path $env:RUNNER_TEMP "bm-venv\Scripts\python.exe"
+          Invoke-Checked 'rustc --version' { rustc --version }
+          Invoke-Checked 'cargo --version' { cargo --version }
+          Push-Location benchmarks/cross-language/impl/rust
+          Invoke-Checked 'cargo build bm_rust' { cargo build --release --locked }
+          Pop-Location
+          Push-Location benchmarks/cross-language/impl/blood
+          Invoke-Checked 'blood pkg lock bm_blood' { blood pkg lock }
+          Invoke-Checked 'blood check bm_blood' { blood check }
+          New-Item -ItemType Directory -Force target | Out-Null
+          Invoke-Checked 'blood build bm_blood' { blood build bm_blood.main -o target/bm_blood.exe }
+          Pop-Location
+          Invoke-Checked 'verify_parity.py --smoke' { & $bmPy -u benchmarks/cross-language/verification/verify_parity.py --smoke }
       - name: Verify benchmark checksum stability
         shell: pwsh
         run: |

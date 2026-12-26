@@ -2,55 +2,50 @@
 
 ## Stage-Gate 状态
 
-- **Current Stage**: M8C.1R
-- **Approved Scope**: M8C.1R only（Benchmark Infrastructure Audit Fixes：修复 `jsonschema` 静默降级、升级 Benchmark Result Schema 至 `v2.0.0`、补充覆盖度与执行/验证状态模型、跨字段一致性检查、同步人工评审实验决策与 DCE/校验和说明、扩展回归测试与 CI 隔离依赖；禁止进入 M8C.2）
+- **Current Stage**: M8C.2
+- **Approved Scope**: M8C.2 only（Cross-Language Implementations & Numerical Parity：Blood / Pure Python / NumPy / Rust 四种实现、语义门禁修复与 Schema `v2.1.0`、`BMOUT001` 无损输出协议、四层独立数值等价验证；**无正式性能排名、无 C++、禁止进入 M8C.3**）
 - **Review Status**: REVIEW_PENDING
-- **Next Proposed Stage**: M8C.2（Cross-Language Implementations & Numerical Parity）
+- **Next Proposed Stage**: M8C.3（Performance & Memory Measurements）
 - **Next Stage Authorized**: NO
 
 ## 新对话入口
 
 远端仓库：`https://github.com/snkh0111/BloodModel`（分支 `main`）。开始任务前先读 `AGENTS.md`、`ROADMAP.md`、`packages/mcdm/AGENTS.md` 与本文件，再检查 `git status`、当前分支、最近提交与 CI 状态。详细历史见 `docs/reports/`。
 
-## 已通过评审的关键实验决策（M8C.1R 同步）
-
-- **M8C.2 实现范围**：Blood、Pure Python、NumPy、Rust（**暂不纳入 C++**，保留为后续可选扩展）。
-- **测试平台角色**：Windows 本机为 M8C.3 首轮完整研究平台；Linux `snkh` 为后续独立复现平台；GitHub Actions 仅作功能/精度/小规模 smoke 验证，严禁跨物理主机拼接绝对耗时排名。
-- **超时策略（初始值，预实验后可统一调整并在正式实验前冻结）**：`XS`/`S`/`M` `30 s`；`L`/`W1`/`W2` `60 s`；`10M` 元素矩阵 `120 s`。超时须记录 `execution_status: "TIMEOUT"`、`timeout_limit_ns` 与 `elapsed_ns`，且 `raw_timing_ns: null`、`result_checksum: null`。
-- **校验和语义**：FNV-1a 仅用于同一实现重复执行确定性检查（`same_implementation_determinism_only`），禁止要求不同语言浮点结果二进制校验和相同。
-- 协作方式：The project prioritizes asynchronous, repository-first community engagement. 所有外部 PR、Issue、评论、发帖均须对应明确授权。
-
 ## 已发布版本基线（保持不变）
 
 - **Release**: [`BloodModel v0.1.0`](https://github.com/snkh0111/BloodModel/releases/tag/v0.1.0)（2026-12-25，Latest Release）
 - **Tag**: `refs/tags/v0.1.0` → `45169009a8621cb0f5e6fd3a2489d9fc7e165047`（未移动）
-- **M8C.1 已评审终点 SHA**: `d95b17171021344430011e4145b20c82e254705b`
-- **版本关系**: BloodModel `v0.1.0` / Blood compiler `0.0.23` / Benchmark Result Schema **`v2.0.0`**
+- **M8C.1R 已评审终点 SHA**: `74630dd88ea706e0ac45fea7cf3a55b303d5307f`
+- **版本关系**: BloodModel `v0.1.0` / Blood compiler `0.0.23` / Benchmark Result Schema **`v2.1.0`** / Output Protocol **`BMOUT001`**
 
-## Completed Work（M8C.1R）
+## Completed Work（M8C.2）
 
-- **修复静默降级**：移除 `common.validate_result_record` 的缺失依赖降级路径；新增 `MissingValidationDependencyError` 与隔离依赖清单 `benchmarks/cross-language/requirements-validation.txt`（`jsonschema>=4.20,<5`）；保留 BloodModel 核心库与 `datasets/generate.py` 零外部依赖。
-- **Schema `v2.0.0`（Draft 2020-12）**：
-  - `accuracy_metrics` 新增 `reference_method`、`reference_precision`、`coverage`（含 `target`、`checked_count`、`total_count`、`checked_indices`、`checked_rows`、`checked_columns`、`by_object`）。
-  - 拆分 `execution_status`（`PASS`/`FAIL`/`SKIPPED`/`TIMEOUT`/`OUT_OF_MEMORY`/`UNSUPPORTED`/`SYNTHETIC`）与 `validation_status`（`PASS`/`FAIL`/`NOT_APPLICABLE`/`SKIPPED`/`SYNTHETIC`），增加 `allOf` + `if/then/else` 条件约束。
-  - 增加 `parse_constant` 拒绝 `NaN`/`Infinity`/`-Infinity`、递归非有限值检查、严格 `bool`-as-`int` 守卫、跨字段工作负载/测量范围/抽查覆盖检查与 `is_eligible_for_ranking`。
-- **更新协议与夹具**：同步 `benchmarks/cross-language/protocol/{results-schema.json, numerical-contract.md, timing-contract.md, methodology.md}`、`README.md` 及 `synthetic_result.fixture.json`（`v2.0.0`）。
-- **回归测试与 CI**：保留原 11 项并新增 9 项回归测试（共 **20/20** 通过）；`.github/workflows/ci.yml` 在 Linux 与 Windows 创建隔离 `venv` 安装 `requirements-validation.txt` 后执行全部验证。
-- **阶段报告**：详见 [`docs/reports/M8C.1R.md`](docs/reports/M8C.1R.md)。
+- **修复语义门禁与 Schema `v2.1.0`**：
+  - `results-schema.json` 升级至 `2.1.0`，新增 `tolerance_violation_count` 与 `max_tolerance_ratio`。
+  - `common.is_eligible_for_ranking()` 不再信任自报 `PASS`，强制校验 `non_finite_count == 0`、`constant_column_match == True`、`weight_sum_abs_error <= 1e-12`、`rank_exact_match == True`（适用工作负载）、`tolerance_violation_count == 0`、`max_tolerance_ratio <= 1.0`、`full_decimal`/`full_cross_language` 下 `checked_count == total_count` 及 `by_object` 一致性。
+- **四种实现 + 统一 `BMOUT001` 无损输出协议**（详见 `protocol/output-spec.md` 与 `docs/reports/M8C.2.md`）：
+  - `impl/blood/`：原生 Blood Runner，直接通过 `package.lock` 锁定 `v0.1.0` 提交 `45169009a8621cb0f5e6fd3a2489d9fc7e165047`（零复制、零改动核心库与 `workspace.blood`）。
+  - `impl/python/`：纯 Python 标准库（Track A + Track B）。
+  - `impl/numpy/`：向量化 `float64` C 序 NumPy（Track A；仅在 `argsort` 后保留非链式并列分组线性扫描）。
+  - `impl/rust/`：零外部依赖、零 `unsafe`、无 fast-math 的 Cargo 项目（Track A + Track B，已提交 `Cargo.lock`）。
+- **四层数值等价验证（`verification/`）**：
+  - 全部 6 条轨道（`bloodmodel_b`、`python_pure_a/b`、`python_numpy_a`、`rust_a/b`）通过 `normalize`、`entropy_weights`、`topsis`、`entropy_topsis` 四个工作负载：Layer 1 (`288` 项)、Layer 2 80 位 Decimal (`312` 项)、Layer 3 `M`/`W1` (`40` 项)、Layer 4 `L`/`W2` (`22` 项)、错误分类 (`30/30` 匹配)、截断文件 (`6/6` 拒绝)，全部 `0` 容差违例、`0` 排名差异。
+  - `XXL (1,000,000×10)` 与 `XL (100,000×100)` 交叉核验：`rust_b` 与 `bloodmodel_b` 达到 **`0 ULP`** 比特级一致；`python_numpy_a` `<= 83 ULP`；朴素 `rust_a` 在 `XXL` 出现 `1.178e-12` / `42,094 ULP`（`max_ratio=0.0532`，仍在契约内但清晰展示补偿求和必要性）。
+- **测试与 CI**：`test_infrastructure.py` 扩展至 **22/22 通过**；`.github/workflows/ci.yml` 在 Linux 与 Windows 增加四实现构建与 `verify_parity.py --smoke` 验证。
+- **M8B 外部投稿只读复查**：四目录状态无变化（`ExtraBinoss#59` open、`neiii#71` open/`action_required`、`Ucok23#31` open/`action_required`、`monikalnbo` `d4774f6`）。
 
 ## Known Limitations & Pending Decisions
 
-- `results-schema.json` 从 `1.0.0` 升级至不兼容的 `2.0.0`（仅属 Benchmark 协议，无真实历史结果需要迁移）。
-- Linux `snkh` 默认 `PATH` 尚无 `blood` / `rustc` / `cargo`，留待后续在获批阶段按隔离方式配置。
-- 尚未编写任何跨语言实现，未开展正式性能测量。
-- 下一步待人工评审 M8C.1R 并明确是否授权进入 **M8C.2**。
+- 本阶段**未**进行正式性能研究，不发布任何语言速度排名。
+- `python_pure` 未在 `10M` 元素（`XXL`/`XL`）运行交叉核验（仅出于耗时考量，已披露）；`ISO3` 与 `W3` 留待 M8C.3 预实验一并确认。
+- Linux `snkh` 默认 `PATH` 仍无 `blood` / `rustc` / `cargo`；M8C.3 主平台为已批准的 Windows 本机。
+- 下一步待人工评审 M8C.2 并明确是否授权进入 **M8C.3**。
 
 ## 常用命令
 
 ~~~sh
-python3 -m venv .venv-bench
-.venv-bench/bin/pip install -r benchmarks/cross-language/requirements-validation.txt
-.venv-bench/bin/python benchmarks/cross-language/datasets/generate.py --verify-fixtures
-.venv-bench/bin/python benchmarks/cross-language/harness/validate_dataset.py --fixtures-only
-.venv-bench/bin/python -m unittest discover -s benchmarks/cross-language/tests -v
+python3 -m unittest discover -s benchmarks/cross-language/tests -v
+python3 -u benchmarks/cross-language/verification/verify_parity.py --smoke
+python3 -u benchmarks/cross-language/verification/verify_parity.py
 ~~~

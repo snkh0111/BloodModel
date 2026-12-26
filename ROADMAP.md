@@ -1,8 +1,21 @@
 # BloodModel Roadmap
 
-BloodModel follows a **Stage-Gate** development process. Only one explicitly approved stage may be executed at a time. Each stage ends with tests, numerical verification, documentation, CI validation, a stage report under `docs/reports/`, and a human review gate.
+BloodModel follows a **Stage-Gate** development process. Only one explicitly approved stage may be executed at a time. Each stage ends with tests, verification, documentation, CI validation, a stage report under `docs/reports/`, and a human review gate.
 
-> **Note:** Future stages are planning outlines, not binding commitments. Scope and ordering may be adjusted based on user review, Blood language evolution, community needs, and empirical results.
+> **Note:** Future stages are planning outlines, not binding commitments. Scope and ordering may be adjusted based on user review, Blood language evolution, evidence of demand, and empirical results.
+
+## Long-Term Positioning & Current Priorities
+
+BloodModel aims to become a reliable, reproducible, scientifically validated mathematical modeling and decision-science toolbox written in native Blood.
+
+**Current near-term priorities (M8A–M8F):**
+1. Natural GitHub discoverability and clear README onboarding.
+2. Credible presence in Blood ecosystem directories.
+3. Reproducible cross-language scientific benchmarking (Blood vs. pure Python, NumPy, Rust, and optionally C++).
+4. Transparent technical writing, visualization, and interactive static demos.
+5. Long-term maintainability guided by verifiable user demand.
+
+**Deferred until demand warrants:** BloodModel Skills, MCP servers, AI-agent-specific integrations, and broad expansion of algorithms without supporting evidence.
 
 ## Completed Stages
 
@@ -14,13 +27,20 @@ BloodModel follows a **Stage-Gate** development process. Only one explicitly app
 - **M5:** Performance benchmarks & cross-platform verification (Windows x64, Linux `snkh`, GitHub Actions)
 - **M6 (Conditionally Passed):** Open-source engineering, MIT License, bilingual documentation, mathematical algorithm docs, standalone consumer verification, synthetic supplier & sustainability examples, benchmark checksum fix, Windows + Linux CI
 - **M7A (Passed):** Release Candidate Audit (Windows CI exit-code reliability fix & self-test, version/link/hygiene audit, RC standalone GitHub integration re-verification, Release Notes draft)
+- **M7B (Passed — Released 2026-12-25):** Official `v0.1.0` Release — tag [`v0.1.0`](https://github.com/snkh0111/BloodModel/tree/v0.1.0) at `45169009a8621cb0f5e6fd3a2489d9fc7e165047`, [GitHub Release](https://github.com/snkh0111/BloodModel/releases/tag/v0.1.0), verified remote tag installation on Windows and Ubuntu, repository metadata updated.
 
-## v0.1.0 — Foundation (Released 2026-12-25)
+## Visibility, Ecosystem & Scientific Benchmarking (M8A–M8F)
 
-- **M7B (Current — Pending Review):** Official `v0.1.0` Release — tag [`v0.1.0`](https://github.com/snkh0111/BloodModel/tree/v0.1.0) at `45169009a8621cb0f5e6fd3a2489d9fc7e165047`, [GitHub Release](https://github.com/snkh0111/BloodModel/releases/tag/v0.1.0), verified remote tag installation on Windows and Ubuntu, repository metadata updated.
-- **M8 (Planned — Not Authorized):** Ecosystem integration & community building
+- **M8A (Current — Pending Review):** Project Visibility & Ecosystem Preparation — README above-the-fold optimization, reproducible SVG overview graphic, Blood ecosystem & directory research, M8C cross-language benchmark methodology, and public baseline documentation.
+- **M8B (Planned — Not Authorized):** GitHub Ecosystem Integration — Awesome Blood submissions, Blood directory listings, HOL Blood Registry evaluation, and approved asynchronous written contributions. *(Requires explicit authorization for every external PR/issue/submission.)*
+- **M8C (Planned — Not Authorized):** Cross-Language Scientific Benchmark — native Blood vs. pure Python, NumPy, Rust, and optional C++ across matrix scales with reproducible timing, memory, accuracy, and startup measurements.
+- **M8D (Planned — Not Authorized):** Benchmark Visualization & Technical Publishing — publication-grade charts, English and Chinese technical articles, performance analysis report, README integration.
+- **M8E (Planned — Not Authorized):** Interactive Playground & Project Website — Blood WebAssembly feasibility study, browser-based CSV import, dynamic weight sliders, live ranking visualization, static deployment (e.g., GitHub Pages).
+- **M8F (Planned — Not Authorized):** Growth Review & Product Strategy — organic traffic/star/clone review, directory results, user feedback synthesis, evidence-based reprioritization of M9+.
 
-## Planned Future Tracks
+## Planned Algorithm Tracks (M9+)
+
+Algorithm numbering and scope below may be adjusted after the M8F review:
 
 - **v0.2.0 — Multi-Method Weighting (M9–M11):** Statistical foundations, CRITIC, AHP + CI/CR consistency check, standard deviation/equal/custom/combination weighting
 - **v0.3.0 — Decision Models (M12–M15):** VIKOR, SAW, Grey Relational Analysis, MOORA, unified evaluation interface

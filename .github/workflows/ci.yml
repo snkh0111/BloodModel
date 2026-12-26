@@ -48,9 +48,11 @@ jobs:
       - name: Verify cross-language benchmark infrastructure
         run: |
           set -euo pipefail
-          python3 benchmarks/cross-language/datasets/generate.py --verify-fixtures
-          python3 benchmarks/cross-language/harness/validate_dataset.py --fixtures-only
-          python3 -m unittest discover -s benchmarks/cross-language/tests -v
+          python3 -m venv "$RUNNER_TEMP/bm-venv"
+          "$RUNNER_TEMP/bm-venv/bin/python" -m pip install --disable-pip-version-check -r benchmarks/cross-language/requirements-validation.txt
+          "$RUNNER_TEMP/bm-venv/bin/python" benchmarks/cross-language/datasets/generate.py --verify-fixtures
+          "$RUNNER_TEMP/bm-venv/bin/python" benchmarks/cross-language/harness/validate_dataset.py --fixtures-only
+          "$RUNNER_TEMP/bm-venv/bin/python" -m unittest discover -s benchmarks/cross-language/tests -v
       - name: Verify benchmark checksum stability
         run: |
           set -euo pipefail
@@ -238,9 +240,13 @@ jobs:
               exit $code
             }
           }
-          Invoke-Checked 'benchmark generate --verify-fixtures' { python benchmarks/cross-language/datasets/generate.py --verify-fixtures }
-          Invoke-Checked 'benchmark validate_dataset --fixtures-only' { python benchmarks/cross-language/harness/validate_dataset.py --fixtures-only }
-          Invoke-Checked 'benchmark infrastructure unittest' { python -m unittest discover -s benchmarks/cross-language/tests -v }
+          $bmVenv = Join-Path $env:RUNNER_TEMP "bm-venv"
+          $bmPy = Join-Path $bmVenv "Scripts\python.exe"
+          Invoke-Checked 'create benchmark venv' { python -m venv $bmVenv }
+          Invoke-Checked 'install benchmark validation deps' { & $bmPy -m pip install --disable-pip-version-check -r benchmarks/cross-language/requirements-validation.txt }
+          Invoke-Checked 'benchmark generate --verify-fixtures' { & $bmPy benchmarks/cross-language/datasets/generate.py --verify-fixtures }
+          Invoke-Checked 'benchmark validate_dataset --fixtures-only' { & $bmPy benchmarks/cross-language/harness/validate_dataset.py --fixtures-only }
+          Invoke-Checked 'benchmark infrastructure unittest' { & $bmPy -m unittest discover -s benchmarks/cross-language/tests -v }
       - name: Verify benchmark checksum stability
         shell: pwsh
         run: |

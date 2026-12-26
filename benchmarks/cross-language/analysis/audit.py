@@ -248,6 +248,7 @@ def audit_experiment_dir(
     *,
     allow_legacy_crlf_config: bool = False,
     verify_datasets_on_disk: bool = True,
+    datasets_dir_override: Path | None = None,
     require_overhead: bool = True,
     require_memory: bool = True,
     require_checkpoints: bool = True,
@@ -451,6 +452,23 @@ def audit_experiment_dir(
         if ds_id is not None and ds_sha is not None:
             dataset_sha_by_id.setdefault(ds_id, set()).add(ds_sha)
 
+        # Match against expected matrix first so we can verify condition tags if configured
+        exp = expected_matrix.get(eid)
+        cfg_runners = cfg.get("runners", {}) if cfg and isinstance(cfg.get("runners"), dict) else {}
+        has_cond_affinity = any("affinity_mode" in rm for rm in cfg_runners.values() if isinstance(rm, dict))
+        has_cond_ovf = any("overflow_checks" in rm for rm in cfg_runners.values() if isinstance(rm, dict))
+
+        rec_aff_pinned: bool | None = None
+        if has_cond_affinity:
+            rec_aff_pinned = bool(rec.get("hardware_profile", {}).get("affinity_pinned"))
+        rec_ovf_mode: str | None = None
+        if has_cond_ovf and rec.get("language") == "rust":
+            oflags = rec.get("optimization_flags") or []
+            if "overflow-checks=true" in oflags:
+                rec_ovf_mode = "enabled"
+            elif "overflow-checks=false" in oflags:
+                rec_ovf_mode = "disabled"
+
         # Logical uniqueness check (detects two different IDs representing same experiment combo)
         logical_key = (
             rec["measurement_scope"],
@@ -461,6 +479,8 @@ def audit_experiment_dir(
             rec["cols"],
             rec["distribution"],
             rec["dataset_id"],
+            rec_aff_pinned,
+            rec_ovf_mode,
         )
         if logical_key in seen_logical:
             add_issue(
@@ -470,8 +490,6 @@ def audit_experiment_dir(
         else:
             seen_logical[logical_key] = eid
 
-        # Match against expected matrix
-        exp = expected_matrix.get(eid)
         if expected_matrix and exp is None:
             add_issue("UNEXPECTED_RECORD", f"Record {eid} not in expected experiment matrix")
         elif exp is not None:
@@ -481,6 +499,21 @@ def audit_experiment_dir(
                         "MATRIX_FIELD_MISMATCH",
                         f"{eid}: {field}={rec[field]!r} != expected {exp[field]!r}",
                     )
+            if exp["category"] == "math":
+                rm_exp = cfg_runners.get(exp["runner_key"], {})
+                if has_cond_affinity and "affinity_mode" in rm_exp:
+                    exp_pinned = rm_exp["affinity_mode"] == "pinned"
+                    if rec_aff_pinned != exp_pinned:
+                        add_issue(
+                            "MATRIX_CONDITION_MISMATCH",
+                            f"{eid}: affinity_pinned={rec_aff_pinned!r} != expected {exp_pinned!r}",
+                        )
+                if has_cond_ovf and rm_exp.get("language") == "rust" and rm_exp.get("overflow_checks") in ("enabled", "disabled"):
+                    if rec_ovf_mode != rm_exp["overflow_checks"]:
+                        add_issue(
+                            "MATRIX_CONDITION_MISMATCH",
+                            f"{eid}: overflow_checks={rec_ovf_mode!r} != expected {rm_exp['overflow_checks']!r}",
+                        )
             if exp["category"] == "unsupported":
                 if rec["execution_status"] != "UNSUPPORTED" or not rec.get("failure_reason"):
                     add_issue("UNSUPPORTED_STATUS_INVALID", f"{eid}: status={rec['execution_status']} reason={rec.get('failure_reason')!r}")
@@ -787,7 +820,7 @@ def audit_experiment_dir(
         add_issue("DATASET_ID_CONFLICTING_SHA256", f"{ds_id} maps to multiple SHA-256 values: {shas}")
 
     # 9. Verify datasets on disk (NO silent skip when dir or files missing!)
-    datasets_dir = input_dir / "datasets"
+    datasets_dir = datasets_dir_override if datasets_dir_override is not None else (input_dir / "datasets")
     ds_verified_map: dict[str, bool] = {}
     ds_missing: list[str] = []
     if not verify_datasets_on_disk:

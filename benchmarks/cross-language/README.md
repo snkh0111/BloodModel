@@ -46,15 +46,19 @@ benchmarks/cross-language/
 │   ├── bench_numpy.py          # NumPy in-memory timing harness (reuses impl/numpy)
 │   ├── mem_probe.py            # Separate staged Peak RSS / Peak Commit probe
 │   ├── pilot_runner.py         # Auto-calibrated PILOT runner + DCE 2x + RSS checks
-│   └── formal_runner.py        # Checkpointed FORMAL timing, overhead & memory driver
+│   ├── formal_runner.py        # Checkpointed FORMAL timing, overhead & memory driver
+│   ├── win_affinity.py         # Read-only CPU topology probe & pre-start Windows pinning
+│   └── replication_runner.py   # Controlled replication driver (10M, affinity, build flags)
 ├── analysis/
 │   ├── stats.py                # Pure-stdlib descriptive & paired round-level statistics
+│   ├── replication_stats.py    # Paired geometric-mean ratio, t-CI, bootstrap & LORO stats
 │   ├── audit.py                # Strict fail-closed matrix, checkpoint & config-hash auditor
 │   └── run_analysis.py         # Deterministic CLI emitting audit & statistical JSON reports
 └── tests/
     ├── test_infrastructure.py  # 32 unit, gate, property & timing smoke tests
     ├── test_analysis.py        # 9 synthetic stats, audit, CRLF/LF & redaction tests
-    └── test_audit_hardening.py # 26 negative matrix, checkpoint & missing-evidence tests
+    ├── test_audit_hardening.py # 26 negative matrix, checkpoint & missing-evidence tests
+    └── test_replication.py     # 9 synthetic affinity, condition-audit & paired-stats tests
 ```
 
 Generated large matrices (`datasets/generated/`), raw benchmark run logs (`results/raw/`), and local environment snapshots (`environment/*.local.json`) are excluded by `.gitignore` and must never be committed.

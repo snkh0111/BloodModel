@@ -28,6 +28,7 @@ benchmarks/cross-language/results/raw/
 benchmarks/cross-language/environment/*.local.json
 benchmarks/cross-language/impl/blood/target/
 benchmarks/cross-language/impl/rust/target/
+benchmarks/cross-language/impl/rust/target_ovf_yes/
 benchmarks/cross-language/impl/blood/.blood/
 
 # OS and editor metadata

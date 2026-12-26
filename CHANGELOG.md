@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- **Adaptive exact-order ranking in `mcdm.topsis` (`packages/mcdm/topsis.blood`)**: added a lightweight `O(1)`-space adjacent descending violation scan (`classify_sort_mode`, integer threshold `1/20 = 5%`, early exit) that skips sorting when scores are already non-increasing, keeps `sort_by` for nearly descending inputs, and selects `sort_unstable_by` otherwise. Public APIs, exact `f64` comparisons, and non-chaining `1e-12` competition ranking semantics remain unchanged.
+
+### Added
+
+- **Expanded ranking & adaptive branch regression tests (`packages/mcdm/ranking_regression_tests.blood`)**: added coverage for small-`n` boundaries (`0, 1, 2, 20, 21`), exact `5%` threshold transitions, early-exit suffix violations, block-swapped and multi-block ordered scores, near-equal tie boundaries, and both multi-wrap (`stable`) and scrambled (`unstable`) bucket rankings.
+- **Deterministic distribution generator (`benchmarks/cross-language/datasets/score_distributions.py`)**: reusable generator and unit tests (`test_score_distributions.py`) covering 17 synthetic order/tie distributions and exact order-statistic diagnostics.
+- Automated Blood test count on `main` is now **66 tests** (`55` in `packages/mcdm`, `5` in `examples/equipment`, `3` in `examples/supplier`, `3` in `examples/sustainability`).
+
 ## [v0.1.0] - 2026-12-25
 
 Initial official release of **BloodModel · MCDM**, a native Blood library for dense finite real-valued multi-criteria decision making. Built and verified with **Blood compiler `0.0.23`**.

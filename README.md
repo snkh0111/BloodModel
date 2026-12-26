@@ -46,7 +46,7 @@ Entropy weights [0.435815, 0.564185]  ->  A 0.564185 (#1), B 0.352908 (#3), C 0.
 ## Why BloodModel
 
 - **Native Blood, zero runtime deps:** Pure Blood `mcdm` package operating on dense, finite, row-major `f64` matrices.
-- **Numerically verified:** **147,964 numerical checks** across **301 validation cases** against an independent 80-digit Python `Decimal` reference (0 failures, 276/276 exact rank matches, 47 property pairs), plus **58 automated Blood tests** passing on both VM and native engines.
+- **Numerically verified:** **147,964 numerical checks** across **301 validation cases** against an independent 80-digit Python `Decimal` reference (0 failures, 276/276 exact rank matches, 47 property pairs), plus **66 automated Blood tests** passing on both VM and native engines.
 - **Cross-platform CI:** Verified on `ubuntu-24.04` and `windows-2022` GitHub Actions runners, including real remote `v0.1.0` tag installation outside the repository.
 - **Documented math:** Five specifications under `docs/algorithms/` with formulas, complexity, boundary rules, and verified peer-reviewed citations.
 
@@ -205,7 +205,7 @@ All error coordinates (`row`, `col`) are zero-based:
 - **Cancellation protection:** near-uniform columns evaluate $n D_{\mathrm{KL}}(p \| U)$ via `std.f64.fma` plus a 12th-order Horner polynomial / `log1p`; near-zero entropy columns ($d > 0.5$) switch to direct compensated Shannon summation.
 - **Exact power-of-two scaling:** tiny entropy columns scale by `2^400` or `2^800`; TOPSIS rows whose largest weighted gap is below `2^-450` rescale by `2^600` / `2^-600`.
 - **Overflow-safe weights:** active weights are divided by the largest active weight before summation (`[1e308, 1e308]` normalizes safely to `[0.5, 0.5]`).
-- **Ranking:** exact descending sort on unrounded `f64` scores, then competition ranking grouping scores within `1e-12` of the group leader (no transitive chaining).
+- **Ranking:** exact descending sort on unrounded `f64` scores using a lightweight `O(1)`-space adjacent-violation dispatcher (skipping sort when already non-increasing, using `sort_by` at or below `5%` adjacent descending violations, and `sort_unstable_by` otherwise), followed by competition ranking grouping scores within `1e-12` of the group leader (no transitive chaining).
 
 Full details and verified tolerances: [docs/algorithms/numerical-stability.md](docs/algorithms/numerical-stability.md).
 
@@ -227,15 +227,15 @@ python3 examples/sustainability/verify.py --check-blood
 ## Testing and Validation
 
 ```sh
-blood test --engine vm                       # 58 automated tests (VM)
-blood test                                   # 58 automated tests (native)
+blood test --engine vm                       # 66 automated tests (VM)
+blood test                                   # 66 automated tests (native)
 python3 validation/compare.py                # fixture + 301 validation cases (147,964 numerical checks)
 python3 validation/compare.py --fixture-only # fixed case.csv fixture only
 python3 validation/compare.py --vm-only      # VM representative checks only
 ```
 
 Counts kept distinct:
-- **58 automated Blood tests:** `47` in `packages/mcdm`, `5` in `examples/equipment`, `3` in `examples/supplier`, `3` in `examples/sustainability`.
+- **66 automated Blood tests:** `55` in `packages/mcdm`, `5` in `examples/equipment`, `3` in `examples/supplier`, `3` in `examples/sustainability`.
 - **301 validation cases:** fixed-seed randomized matrices, extreme scales, error contracts, and property tests in `validation/m4_suite.py` (53 representative cases also run on VM).
 - **147,964 numerical checks:** individual field comparisons against an independent 80-digit Python `Decimal` reference (`0` failures, `276/276` exact rank matches, `47` property pairs with max drift `7.094e-12`).
 

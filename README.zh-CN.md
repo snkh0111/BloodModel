@@ -46,7 +46,7 @@ Entropy weights [0.435815, 0.564185]  ->  A 0.564185 (#1), B 0.352908 (#3), C 0.
 ## 核心特点
 
 - **原生 Blood、零外部运行时依赖**：纯 Blood `mcdm` 核心包，处理稠密、有限、行优先 `f64` 矩阵。
-- **独立数值验证**：与独立 80 位 Python `Decimal` 参考实现完成 **147,964 项数值检查**（覆盖 **301 个验证用例**，0 失败、276/276 名次一致、47 组性质对照），以及 VM 与原生双引擎 **58 项自动化测试**。
+- **独立数值验证**：与独立 80 位 Python `Decimal` 参考实现完成 **147,964 项数值检查**（覆盖 **301 个验证用例**，0 失败、276/276 名次一致、47 组性质对照），以及 VM 与原生双引擎 **66 项自动化测试**。
 - **双平台 CI**：在 `ubuntu-24.04` 与 `windows-2022` GitHub Actions 上实测通过，并完成仓库外真实远端 `v0.1.0` Tag 安装验证。
 - **完整数学文档**：`docs/algorithms/` 提供 5 份算法规格文档，含公式、复杂度、边界条件及核实参考文献。
 
@@ -205,7 +205,7 @@ Windows PowerShell（已配置本地 `.tools` 工具链时）：
 - **抗抵消计算**：近均匀列通过 `std.f64.fma` 与 12 阶 Horner 多项式 / `log1p` 直接计算 $n D_{\mathrm{KL}}(p \| U)$；近零熵列（$d > 0.5$）切换至直接补偿香农熵求和。
 - **精确 2 的幂次缩放**：极小熵列使用 `2^400` / `2^800` 缩放；TOPSIS 单行最大加权间隙小于 `2^-450` 时启用 `2^600` / `2^-600` 冷路径。
 - **防溢出权重归一化**：先除以最大有效权重再求和（`[1e308, 1e308]` 可安全归一化为 `[0.5, 0.5]`）。
-- **排名规则**：先按未舍入 `f64` 精确降序排序，再相对组内最高分以 `1e-12` 阈值做非链式竞赛分组。
+- **排名规则**：先按未舍入 `f64` 精确降序排序（采用 `O(1)` 额外空间的轻量相邻降序违反率调度：已非递增时跳过排序，相邻违反率 `≤ 5%` 时使用 `sort_by`，否则提前终止并切换 `sort_unstable_by`），再相对组内最高分以 `1e-12` 阈值做非链式竞赛分组。
 
 详细数学推导与误差界见 [docs/algorithms/numerical-stability.md](docs/algorithms/numerical-stability.md)。
 
@@ -227,15 +227,15 @@ python3 examples/sustainability/verify.py --check-blood
 ## 测试与跨语言验证
 
 ```sh
-blood test --engine vm                       # 58 项自动化测试（VM）
-blood test                                   # 58 项自动化测试（原生）
+blood test --engine vm                       # 66 项自动化测试（VM）
+blood test                                   # 66 项自动化测试（原生）
 python3 validation/compare.py                # 固定案例 + 301 个验证用例（147,964 项数值检查）
 python3 validation/compare.py --fixture-only # 仅固定 case.csv 基准
 python3 validation/compare.py --vm-only      # 仅 VM 代表性用例
 ```
 
 三类验证指标分别统计：
-- **58 项自动化测试**：`packages/mcdm` 47 项、`examples/equipment` 5 项、`examples/supplier` 3 项、`examples/sustainability` 3 项。
+- **66 项自动化测试**：`packages/mcdm` 55 项、`examples/equipment` 5 项、`examples/supplier` 3 项、`examples/sustainability` 3 项。
 - **301 个验证用例**：`validation/m4_suite.py` 中固定种子的随机矩阵、极端尺度、错误契约与性质验证用例（其中 53 个代表用例同时在 VM 运行）。
 - **147,964 项数值检查**：与独立 80 位 Python `Decimal` 参考实现逐项比对的结果计数（0 失败，276/276 名次一致，47 组性质对照最大漂移 `7.094e-12`）。
 

@@ -86,7 +86,12 @@ $O(n + m)$ beyond the input matrix.
 
 ## 9. Numerical Stability
 
-- **No tolerance in the comparator:** `order.sort_by` uses exact comparisons (`>`, `<`, `==`), preserving strict weak ordering.
+- **No tolerance in the comparator:** Both sorting branches use exact comparisons (`>`, `<`, `==`), preserving strict weak ordering over finite `f64` scores.
+- **Adaptive ranking sort (`O(1)` auxiliary space):** Before sorting index vector `order = 0..n`, `classify_sort_mode` scans adjacent descending violations $V = \sum_{i=1}^{n-1} \mathbf{1}[C_{i-1} < C_i]$ with exact integer limit $\lfloor (n - 1) / 20 \rfloor$ ($5\%$ adjacent violation rate) and early exit:
+  - $V = 0$ (already non-increasing): skip sorting; `order` is already valid for finite scores.
+  - $0 < V \le \lfloor (n - 1) / 20 \rfloor$: use `order.sort_by` (preserves fast behavior on nearly descending and block-ordered inputs).
+  - $V > \lfloor (n - 1) / 20 \rfloor$: stop scanning immediately and use `order.sort_unstable_by`.
+  Because tied scores receive identical competition ranks via the non-chaining `leader` rule and results are written back by original index `order[k]`, all three paths produce identical `ranks` for every valid finite input.
 - **No overflow for normal weights:** Because $w_j \in [0, 1]$ and $z_j^+ - z_{ij} \in [0, 1]$, every weighted gap is at most `1.0` and squared sums cannot overflow `f64`.
 - **Underflow guard:** Only rows whose largest weighted gap falls below $2^{-450}$ trigger the cold `rescaled_distance` path ($2^{600}$ up-scale, $2^{-600}$ down-scale).
 - **Binary floating-point tie boundary note:** In IEEE-754 `f64`, expressions like `0.5 - (0.5 - 1e-12)` evaluate to approximately `1.0000889e-12 > 1e-12`, so the exact threshold applies to the rounded `f64` scores actually produced.

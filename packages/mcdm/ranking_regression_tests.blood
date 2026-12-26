@@ -38,6 +38,23 @@ priv fn lcg_next(mut state: u64) -> (u64, u64) {
     (state, state >> 11)
 }
 
+priv fn make_desc_with_violations(n: u64, num_violations: u64) -> Vec<f64> {
+    // Base strictly decreasing sequence; each disjoint adjacent pair swap creates exactly 1 violation.
+    let s = Vec.with_capacity<f64>(n)
+    for i in 0..n {
+        s.push((n - i).to_f64() / n.to_f64())
+    }
+    for v in 0..num_violations {
+        let idx = v * 2u64
+        if idx + 1u64 < n {
+            let tmp = s[idx]
+            s[idx] = s[idx + 1u64]
+            s[idx + 1u64] = tmp
+        }
+    }
+    move s
+}
+
 test "ranking regression: core small shapes and ties" {
     assert_ranks_match_quad([0.2, 0.8])
     assert_ranks_match_quad([0.8, 0.2])
@@ -62,17 +79,21 @@ test "ranking regression: ordered, reversed, nearly ordered, random" {
         desc.push(1.0 - i.to_f64() / n.to_f64())
         asc.push(i.to_f64() / n.to_f64())
     }
+    assert classify_sort_mode(desc) == 0u64
+    assert classify_sort_mode(asc) == 2u64
     assert_ranks_match_quad(desc)
     assert_ranks_match_quad(asc)
 
     let near_desc = desc.clone()
     near_desc[3] = desc[4]; near_desc[4] = desc[3]
     near_desc[40] = desc[41]; near_desc[41] = desc[40]
+    assert classify_sort_mode(near_desc) == 1u64
     assert_ranks_match_quad(near_desc)
 
     let near_asc = asc.clone()
     near_asc[5] = asc[6]; near_asc[6] = asc[5]
     near_asc[50] = asc[51]; near_asc[51] = asc[50]
+    assert classify_sort_mode(near_asc) == 2u64
     assert_ranks_match_quad(near_asc)
 
     let rnd = Vec.with_capacity<f64>(100)
@@ -81,6 +102,7 @@ test "ranking regression: ordered, reversed, nearly ordered, random" {
         let (ns, z) = lcg_next(mut st); st = ns
         rnd.push(z.to_f64() / 9007199254740992.0)
     }
+    assert classify_sort_mode(rnd) == 2u64
     assert_ranks_match_quad(rnd)
 }
 
@@ -89,6 +111,7 @@ test "ranking regression: signed zeros, bounds, and 1e-12 tie edges" {
     let nz = -0.0
     assert competition_ranks([pz, nz, 1.0, pz, nz]) == [2, 2, 1, 2, 2]
     assert_ranks_match_quad([pz, nz, 1.0, pz, nz])
+    assert classify_sort_mode([pz, nz, pz, nz]) == 0u64
     assert competition_ranks([0.5, 0.9, 0.5, 0.5, 0.1]) == [2, 1, 2, 2, 5]
     assert competition_ranks([0.0, 1.0, 0.0, 1.0]) == [3, 1, 3, 1]
     assert competition_ranks([1.0, 1.0 - 9.99e-13, 1.0 - 1.001e-12]) == [1, 1, 3]
@@ -113,7 +136,8 @@ test "ranking regression: row permutation equivariance" {
 }
 
 test "ranking regression: scrambled buckets exact closed-form ranks" {
-    // 1000 elements: 50 distinct buckets of 20 ties each, scrambled via coprime stride 997
+    // 1000 elements: 50 distinct buckets of 20 ties each.
+    // Case A: stride 997 (= -3 mod 1000) wraps only 3 times => 3 violations => stable branch (mode 1).
     let n = 1000u64
     let scores = Vec.with_capacity<f64>(n)
     let stride = 997u64
@@ -122,6 +146,7 @@ test "ranking regression: scrambled buckets exact closed-form ranks" {
         let bucket = orig / 20u64
         scores.push(bucket.to_f64() / 50.0)
     }
+    assert classify_sort_mode(scores) == 1u64
     let ranks = competition_ranks(scores)
     assert ranks.len() == n
     for i in 0..n {
@@ -130,4 +155,118 @@ test "ranking regression: scrambled buckets exact closed-form ranks" {
         let expected = (49u64 - bucket) * 20u64 + 1u64
         assert ranks[i] == expected
     }
+    // Case B: stride 307 (coprime to 1000) produces many violations => unstable branch (mode 2).
+    let scores_u = Vec.with_capacity<f64>(n)
+    let stride_u = 307u64
+    for i in 0..n {
+        let orig = (i * stride_u) % n
+        let bucket = orig / 20u64
+        scores_u.push(bucket.to_f64() / 50.0)
+    }
+    assert classify_sort_mode(scores_u) == 2u64
+    let ranks_u = competition_ranks(scores_u)
+    assert ranks_u.len() == n
+    for i in 0..n {
+        let orig = (i * stride_u) % n
+        let bucket = orig / 20u64
+        let expected = (49u64 - bucket) * 20u64 + 1u64
+        assert ranks_u[i] == expected
+    }
+}
+
+test "ranking adaptive: small boundaries and exact 5% threshold" {
+    // Small n boundaries: 0, 1, 2, 20, 21
+    let empty = Vec.new<f64>()
+    assert classify_sort_mode(empty) == 0u64
+    assert competition_ranks(empty) == []
+    assert classify_sort_mode([0.42]) == 0u64
+    assert competition_ranks([0.42]) == [1]
+    assert classify_sort_mode([0.8, 0.2]) == 0u64
+    assert classify_sort_mode([0.2, 0.8]) == 2u64
+    // n = 20 => limit = 19 / 20 = 0 (any violation triggers unstable)
+    let n20_ok = make_desc_with_violations(20u64, 0u64)
+    let n20_v1 = make_desc_with_violations(20u64, 1u64)
+    assert classify_sort_mode(n20_ok) == 0u64
+    assert classify_sort_mode(n20_v1) == 2u64
+    assert_ranks_match_quad(n20_ok)
+    assert_ranks_match_quad(n20_v1)
+    // n = 21 => limit = 20 / 20 = 1 (exact 5% threshold equality)
+    let n21_v0 = make_desc_with_violations(21u64, 0u64)
+    let n21_v1 = make_desc_with_violations(21u64, 1u64)
+    let n21_v2 = make_desc_with_violations(21u64, 2u64)
+    assert classify_sort_mode(n21_v0) == 0u64
+    assert classify_sort_mode(n21_v1) == 1u64
+    assert classify_sort_mode(n21_v2) == 2u64
+    assert_ranks_match_quad(n21_v1)
+    assert_ranks_match_quad(n21_v2)
+    // n = 101 => limit = 100 / 20 = 5 (below, exact, above)
+    let n101_v4 = make_desc_with_violations(101u64, 4u64)
+    let n101_v5 = make_desc_with_violations(101u64, 5u64)
+    let n101_v6 = make_desc_with_violations(101u64, 6u64)
+    assert classify_sort_mode(n101_v4) == 1u64
+    assert classify_sort_mode(n101_v5) == 1u64
+    assert classify_sort_mode(n101_v6) == 2u64
+    assert_ranks_match_quad(n101_v4)
+    assert_ranks_match_quad(n101_v5)
+    assert_ranks_match_quad(n101_v6)
+}
+
+test "ranking adaptive: block-swapped and multi-block ordered inputs" {
+    // Two descending halves swapped => exactly 1 adjacent violation => stable branch
+    let n = 100u64
+    let two = Vec.with_capacity<f64>(n)
+    for i in 0..n {
+        let pos = if i < 50u64 { i + 50u64 } else { i - 50u64 }
+        two.push(1.0 - pos.to_f64() / n.to_f64())
+    }
+    assert classify_sort_mode(two) == 1u64
+    assert_ranks_match_quad(two)
+
+    // 4 descending blocks of 25 shuffled => at most 3 adjacent violations => stable branch (3 <= 99/20 = 4)
+    let blocks = Vec.with_capacity<f64>(n)
+    let order: Vec<u64> = [2, 0, 3, 1]
+    for b in 0..4u64 {
+        let start = order[b] * 25u64
+        for j in 0..25u64 {
+            let pos = start + j
+            blocks.push(1.0 - pos.to_f64() / n.to_f64())
+        }
+    }
+    assert classify_sort_mode(blocks) == 1u64
+    assert_ranks_match_quad(blocks)
+
+    // All equal => 0 violations => skip-sort fast path
+    let eq = Vec.filled<f64>(100u64, 0.5)
+    assert classify_sort_mode(eq) == 0u64
+    assert_ranks_match_quad(eq)
+}
+
+test "ranking adaptive: near-equal non-equal and early-exit suffix violation" {
+    // Nearly descending with violations only at the tail (no early exit until end)
+    let n = 101u64
+    let tail = Vec.with_capacity<f64>(n)
+    for i in 0..n { tail.push((n - i).to_f64() / n.to_f64()) }
+    // 5 violations at the very end => exact threshold => mode 1 (stable)
+    let k = 0u64
+    while k < 5u64 {
+        let idx = 90u64 + k * 2u64
+        let tmp = tail[idx]; tail[idx] = tail[idx + 1u64]; tail[idx + 1u64] = tmp
+        k = k + 1u64
+    }
+    assert classify_sort_mode(tail) == 1u64
+    assert_ranks_match_quad(tail)
+    // Add 1 more violation at the front => 6 > 5 => mode 2 (unstable)
+    let tmp0 = tail[0]; tail[0] = tail[1]; tail[1] = tmp0
+    assert classify_sort_mode(tail) == 2u64
+    assert_ranks_match_quad(tail)
+
+    // Dense near-equal scores around 0.5 straddling 1e-12
+    let near_eq = Vec.with_capacity<f64>(60u64)
+    let st = 987654321u64
+    for _ in 0..60u64 {
+        let (ns, z) = lcg_next(mut st); st = ns
+        let step = (z % 11u64).to_f64() - 5.0
+        near_eq.push(0.5 + step * 4e-13)
+    }
+    assert_ranks_match_quad(near_eq)
 }

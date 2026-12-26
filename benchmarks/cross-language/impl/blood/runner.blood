@@ -1,0 +1,357 @@
+namespace bm_blood
+
+@derive(Copy, std.Eq)
+priv enum RunError {
+    IoError,
+    FormatError,
+    TooFewRows,
+    NoColumns,
+    ShapeMismatch,
+    DirectionMismatch,
+    NonFinite,
+    RangeOverflow,
+    NoVariation,
+    InvalidShape,
+    InvalidMask,
+    InvalidValue,
+    InvalidWeights,
+    NumericFailure
+}
+
+priv struct BmdsInput {
+    rows: u64,
+    cols: u64,
+    values: Vec<f64>,
+    weights: Vec<f64>,
+    directions: Vec<mcdm.Direction>,
+    bytes_read: u64,
+    input_fnv: u64
+}
+
+priv fn fnv_u64(h: u64, x: u64) -> u64 {
+    (h ^ x).wrapping_mul(1099511628211u64)
+}
+
+priv fn fnv_f64(h: u64, x: f64) -> u64 {
+    fnv_u64(h, std.f64.to_bits(x))
+}
+
+priv fn hex16(x: u64) -> str {
+    let digits = "0123456789abcdef"
+    let b = std.bytes.Bytes.with_capacity(16)
+    let shift = 60u64
+    for _ in 0..16 {
+        let nib = (x >> shift) & 15u64
+        b.push_byte(digits.byte(nib))
+        if shift >= 4 { shift = shift - 4 }
+    }
+    let out = try b.to_str()
+    if out is .Ok(s) { s } else { "0000000000000000" }
+}
+
+priv fn err_category(e: RunError) -> str {
+    match e {
+        .IoError => "IoError",
+        .FormatError => "FormatError",
+        .TooFewRows => "TooFewRows",
+        .NoColumns => "NoColumns",
+        .ShapeMismatch => "ShapeMismatch",
+        .DirectionMismatch => "DirectionMismatch",
+        .NonFinite => "NonFinite",
+        .RangeOverflow => "RangeOverflow",
+        .NoVariation => "NoVariation",
+        .InvalidShape => "InvalidShape",
+        .InvalidMask => "InvalidMask",
+        .InvalidValue => "InvalidValue",
+        .InvalidWeights => "InvalidWeights",
+        .NumericFailure => "NumericFailure",
+    }
+}
+
+priv fn map_matrix_err(e: mcdm.MatrixError) -> RunError {
+    match e {
+        .TooFewRows => .TooFewRows,
+        .NoColumns => .NoColumns,
+        .ShapeMismatch => .ShapeMismatch,
+        .DirectionMismatch => .DirectionMismatch,
+        .NonFinite { .. } => .NonFinite,
+        .RangeOverflow { .. } => .RangeOverflow,
+        .NoVariation => .NoVariation,
+    }
+}
+
+priv fn map_topsis_err(e: mcdm.TopsisError) -> RunError {
+    match e {
+        .InvalidShape => .InvalidShape,
+        .InvalidMask { .. } => .InvalidMask,
+        .InvalidValue { .. } => .InvalidValue,
+        .InvalidWeights => .InvalidWeights,
+        .NumericFailure => .NumericFailure,
+    }
+}
+
+priv fn read_bmds(path: str) -> BmdsInput needs { std.sys.Fs } fails { RunError } {
+    let raw_res = try std.sys.Fs.read(path)
+    let .Ok(raw) = raw_res else { fail .IoError }
+    let total_len = raw.len()
+    if total_len < 48 { fail .FormatError }
+    let rd = std.bytes.Reader.new(raw.view_of())
+    let magic_opt = rd.take(8)
+    let .Some(magic) = magic_opt else { fail .FormatError }
+    // "BMDS0001" = 66,77,68,83,48,48,48,49
+    if magic[0] != 66u8 || magic[1] != 77u8 || magic[2] != 68u8 || magic[3] != 83u8
+        || magic[4] != 48u8 || magic[5] != 48u8 || magic[6] != 48u8 || magic[7] != 49u8 {
+        fail .FormatError
+    }
+    let .Some(version) = rd.u32_le() else { fail .FormatError }
+    let .Some(flags) = rd.u32_le() else { fail .FormatError }
+    if version != 1u32 || flags != 1u32 { fail .FormatError }
+    let .Some(rows) = rd.u64_le() else { fail .FormatError }
+    let .Some(cols) = rd.u64_le() else { fail .FormatError }
+    let .Some(w_len) = rd.u64_le() else { fail .FormatError }
+    let .Some(d_len) = rd.u64_le() else { fail .FormatError }
+    if rows > 4294967296u64 || cols > 4294967296u64 { fail .ShapeMismatch }
+    if rows > 0 && cols > (std.u64.MAX / rows) { fail .ShapeMismatch }
+    let n_elems = rows * cols
+    let rem = total_len - 48
+    if n_elems > rem / 8 { fail .ShapeMismatch }
+    let rem2 = rem - n_elems * 8
+    if w_len > rem2 / 8 { fail .ShapeMismatch }
+    let rem3 = rem2 - w_len * 8
+    if rem3 != d_len { fail .ShapeMismatch }
+    if rows < 2 { fail .TooFewRows }
+    if cols == 0 { fail .NoColumns }
+    if d_len != cols { fail .DirectionMismatch }
+    if w_len != cols { fail .InvalidWeights }
+
+    let values = Vec.with_capacity<f64>(n_elems)
+    let in_hash = 14695981039346656037u64
+    for _ in 0..n_elems {
+        let .Some(bits) = rd.u64_le() else { fail .FormatError }
+        let v = std.f64.from_bits(bits)
+        in_hash = fnv_u64(in_hash, bits)
+        values.push(v)
+    }
+    let weights = Vec.with_capacity<f64>(w_len)
+    for _ in 0..w_len {
+        let .Some(bits) = rd.u64_le() else { fail .FormatError }
+        weights.push(std.f64.from_bits(bits))
+    }
+    let dirs = Vec.with_capacity<mcdm.Direction>(d_len)
+    for _ in 0..d_len {
+        let .Some(b) = rd.u8() else { fail .FormatError }
+        if b == 0u8 { dirs.push(.Benefit) }
+        else if b == 1u8 { dirs.push(.Cost) }
+        else { fail .FormatError }
+    }
+    BmdsInput {
+        rows: rows, cols: cols, values: move values, weights: move weights,
+        directions: move dirs, bytes_read: total_len, input_fnv: in_hash
+    }
+}
+
+priv fn push_bmout_header(mut wr: std.bytes.Writer, flags: u32, rows: u64, cols: u64, checksum: u64) {
+    // "BMOUT001" = 66,77,79,85,84,48,48,49
+    wr.push_u8(66u8); wr.push_u8(77u8); wr.push_u8(79u8); wr.push_u8(85u8)
+    wr.push_u8(84u8); wr.push_u8(48u8); wr.push_u8(48u8); wr.push_u8(49u8)
+    wr.push_u32_le(1u32)
+    wr.push_u32_le(flags)
+    wr.push_u64_le(rows)
+    wr.push_u64_le(cols)
+    wr.push_u64_le(checksum)
+    wr.push_u64_le(0u64)
+    wr.push_u64_le(0u64)
+}
+
+priv fn json_escape(s: str) -> str {
+    let r = s.replace("\\", "\\\\").replace("\"", "\\\"")
+    r.replace("\n", "\\n").replace("\r", "\\r")
+}
+
+priv fn run_workload(
+    inp: BmdsInput, workload: str, out_path: str
+) -> u64 needs { std.sys.Fs } fails { RunError } {
+    let m = mcdm.DecisionMatrix {
+        rows: inp.rows, cols: inp.cols,
+        values: inp.values.clone(), directions: inp.directions.clone()
+    }
+    let rows = inp.rows
+    let cols = inp.cols
+
+    if workload == "normalize" {
+        let z_res = try mcdm.normalize(m)
+        let .Ok(z) = z_res else {
+            let .Err(e) = z_res else { fail .NumericFailure }
+            fail map_matrix_err(e)
+        }
+        let flags = 3u32
+        let h = 14695981039346656037u64
+        h = fnv_u64(h, flags.to_u64())
+        h = fnv_u64(h, rows)
+        h = fnv_u64(h, cols)
+        for v in z.values { h = fnv_f64(h, v) }
+        for c in z.constant { h = fnv_u64(h, if c { 1u64 } else { 0u64 }) }
+        let wr = std.bytes.Writer.with_capacity(56 + rows * cols * 8 + cols)
+        push_bmout_header(mut wr, flags, rows, cols, h)
+        for v in z.values { wr.push_u64_le(std.f64.to_bits(v)) }
+        for c in z.constant { wr.push_u8(if c { 1u8 } else { 0u8 }) }
+        let wres = try std.sys.Fs.write(out_path, wr.into_vec())
+        let .Ok(_) = wres else { fail .IoError }
+        return h
+    }
+
+    if workload == "entropy_weights" {
+        let z_res = try mcdm.normalize(m)
+        let .Ok(z) = z_res else {
+            let .Err(e) = z_res else { fail .NumericFailure }
+            fail map_matrix_err(e)
+        }
+        let e_res = try mcdm.entropy_weights(z)
+        let .Ok(ew) = e_res else {
+            let .Err(e) = e_res else { fail .NumericFailure }
+            fail map_topsis_err(e)
+        }
+        let flags = 12u32
+        let h = 14695981039346656037u64
+        h = fnv_u64(h, flags.to_u64())
+        h = fnv_u64(h, rows)
+        h = fnv_u64(h, cols)
+        for v in ew.entropy { h = fnv_f64(h, v) }
+        for v in ew.weights { h = fnv_f64(h, v) }
+        let wr = std.bytes.Writer.with_capacity(56 + cols * 16)
+        push_bmout_header(mut wr, flags, rows, cols, h)
+        for v in ew.entropy { wr.push_u64_le(std.f64.to_bits(v)) }
+        for v in ew.weights { wr.push_u64_le(std.f64.to_bits(v)) }
+        let wres = try std.sys.Fs.write(out_path, wr.into_vec())
+        let .Ok(_) = wres else { fail .IoError }
+        return h
+    }
+
+    if workload == "topsis" {
+        let z_res = try mcdm.normalize(m)
+        let .Ok(z) = z_res else {
+            let .Err(e) = z_res else { fail .NumericFailure }
+            fail map_matrix_err(e)
+        }
+        let t_res = try mcdm.topsis(z, inp.weights.clone())
+        let .Ok(t) = t_res else {
+            let .Err(e) = t_res else { fail .NumericFailure }
+            fail map_topsis_err(e)
+        }
+        let flags = 248u32
+        let h = 14695981039346656037u64
+        h = fnv_u64(h, flags.to_u64())
+        h = fnv_u64(h, rows)
+        h = fnv_u64(h, cols)
+        for v in t.weights { h = fnv_f64(h, v) }
+        for v in t.d_plus { h = fnv_f64(h, v) }
+        for v in t.d_minus { h = fnv_f64(h, v) }
+        for v in t.scores { h = fnv_f64(h, v) }
+        for r in t.ranks { h = fnv_u64(h, r) }
+        let wr = std.bytes.Writer.with_capacity(56 + cols * 8 + rows * 32)
+        push_bmout_header(mut wr, flags, rows, cols, h)
+        for v in t.weights { wr.push_u64_le(std.f64.to_bits(v)) }
+        for v in t.d_plus { wr.push_u64_le(std.f64.to_bits(v)) }
+        for v in t.d_minus { wr.push_u64_le(std.f64.to_bits(v)) }
+        for v in t.scores { wr.push_u64_le(std.f64.to_bits(v)) }
+        for r in t.ranks { wr.push_u64_le(r) }
+        let wres = try std.sys.Fs.write(out_path, wr.into_vec())
+        let .Ok(_) = wres else { fail .IoError }
+        return h
+    }
+
+    if workload == "entropy_topsis" {
+        let et = try {
+            mcdm.entropy_topsis(m)?
+        } catch {
+            mcdm.MatrixError.TooFewRows => fail .TooFewRows,
+            mcdm.MatrixError.NoColumns => fail .NoColumns,
+            mcdm.MatrixError.ShapeMismatch => fail .ShapeMismatch,
+            mcdm.MatrixError.DirectionMismatch => fail .DirectionMismatch,
+            mcdm.MatrixError.NonFinite { .. } => fail .NonFinite,
+            mcdm.MatrixError.RangeOverflow { .. } => fail .RangeOverflow,
+            mcdm.MatrixError.NoVariation => fail .NoVariation,
+            mcdm.TopsisError.InvalidShape => fail .InvalidShape,
+            mcdm.TopsisError.InvalidMask { .. } => fail .InvalidMask,
+            mcdm.TopsisError.InvalidValue { .. } => fail .InvalidValue,
+            mcdm.TopsisError.InvalidWeights => fail .InvalidWeights,
+            mcdm.TopsisError.NumericFailure => fail .NumericFailure,
+        }
+        let flags = 255u32
+        let h = 14695981039346656037u64
+        h = fnv_u64(h, flags.to_u64())
+        h = fnv_u64(h, rows)
+        h = fnv_u64(h, cols)
+        for v in et.normalized.values { h = fnv_f64(h, v) }
+        for v in et.entropy { h = fnv_f64(h, v) }
+        for v in et.evaluation.weights { h = fnv_f64(h, v) }
+        for v in et.evaluation.d_plus { h = fnv_f64(h, v) }
+        for v in et.evaluation.d_minus { h = fnv_f64(h, v) }
+        for v in et.evaluation.scores { h = fnv_f64(h, v) }
+        for r in et.evaluation.ranks { h = fnv_u64(h, r) }
+        for c in et.normalized.constant { h = fnv_u64(h, if c { 1u64 } else { 0u64 }) }
+        let wr = std.bytes.Writer.with_capacity(56 + rows * cols * 8 + cols * 17 + rows * 32)
+        push_bmout_header(mut wr, flags, rows, cols, h)
+        for v in et.normalized.values { wr.push_u64_le(std.f64.to_bits(v)) }
+        for v in et.entropy { wr.push_u64_le(std.f64.to_bits(v)) }
+        for v in et.evaluation.weights { wr.push_u64_le(std.f64.to_bits(v)) }
+        for v in et.evaluation.d_plus { wr.push_u64_le(std.f64.to_bits(v)) }
+        for v in et.evaluation.d_minus { wr.push_u64_le(std.f64.to_bits(v)) }
+        for v in et.evaluation.scores { wr.push_u64_le(std.f64.to_bits(v)) }
+        for r in et.evaluation.ranks { wr.push_u64_le(r) }
+        for c in et.normalized.constant { wr.push_u8(if c { 1u8 } else { 0u8 }) }
+        let wres = try std.sys.Fs.write(out_path, wr.into_vec())
+        let .Ok(_) = wres else { fail .IoError }
+        return h
+    }
+
+    fail .FormatError
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let in_path = ""
+        let out_path = ""
+        let workload = ""
+        let dataset_id = ""
+        let i = 0u64
+        while i < args.len() {
+            let a = args[i].clone()
+            if a == "--input" && i + 1 < args.len() { in_path = args[i + 1].clone(); i = i + 2 }
+            else if a == "--output" && i + 1 < args.len() { out_path = args[i + 1].clone(); i = i + 2 }
+            else if a == "--workload" && i + 1 < args.len() { workload = args[i + 1].clone(); i = i + 2 }
+            else if a == "--dataset-id" && i + 1 < args.len() { dataset_id = args[i + 1].clone(); i = i + 2 }
+            else if a == "--track" && i + 1 < args.len() { i = i + 2 }
+            else { i = i + 1 }
+        }
+        if dataset_id.is_empty() { dataset_id = in_path.clone() }
+        let rd_res = try read_bmds(in_path)
+        match rd_res {
+            .Err(e) => {
+                let cat = err_category(e)
+                let line = "{\"format\":\"BMOUT001\",\"implementation\":\"bloodmodel\",\"track\":\"track_b_numerically_matched\",\"implementation_version\":\"mcdm-0.1.0\",\"workload\":\"${json_escape(workload)}\",\"dataset_id\":\"${json_escape(dataset_id)}\",\"rows\":null,\"cols\":null,\"input_bytes_read\":0,\"input_values_fnv1a64\":null,\"status\":\"error\",\"error_category\":\"$cat\",\"error_message\":\"$cat\",\"checksum_u64\":null,\"output_file\":null}\n"
+                std.sys.Stdio.write_out(std.bytes.of_str(line))?
+            }
+            .Ok(inp) => {
+                let rows = inp.rows
+                let cols = inp.cols
+                let bread = inp.bytes_read
+                let ih = hex16(inp.input_fnv)
+                let wr_res = try run_workload(inp, workload, out_path)
+                match wr_res {
+                    .Err(e) => {
+                        let cat = err_category(e)
+                        let line = "{\"format\":\"BMOUT001\",\"implementation\":\"bloodmodel\",\"track\":\"track_b_numerically_matched\",\"implementation_version\":\"mcdm-0.1.0\",\"workload\":\"${json_escape(workload)}\",\"dataset_id\":\"${json_escape(dataset_id)}\",\"rows\":$rows,\"cols\":$cols,\"input_bytes_read\":$bread,\"input_values_fnv1a64\":\"$ih\",\"status\":\"error\",\"error_category\":\"$cat\",\"error_message\":\"$cat\",\"checksum_u64\":null,\"output_file\":null}\n"
+                        std.sys.Stdio.write_out(std.bytes.of_str(line))?
+                    }
+                    .Ok(ch) => {
+                        let ch_hex = hex16(ch)
+                        let line = "{\"format\":\"BMOUT001\",\"implementation\":\"bloodmodel\",\"track\":\"track_b_numerically_matched\",\"implementation_version\":\"mcdm-0.1.0\",\"workload\":\"${json_escape(workload)}\",\"dataset_id\":\"${json_escape(dataset_id)}\",\"rows\":$rows,\"cols\":$cols,\"input_bytes_read\":$bread,\"input_values_fnv1a64\":\"$ih\",\"status\":\"ok\",\"error_category\":null,\"error_message\":null,\"checksum_u64\":\"$ch_hex\",\"output_file\":\"${json_escape(out_path)}\"}\n"
+                        std.sys.Stdio.write_out(std.bytes.of_str(line))?
+                    }
+                }
+            }
+        }
+    }
+}

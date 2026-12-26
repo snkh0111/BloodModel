@@ -26,6 +26,9 @@ validation/m4_failures.json
 benchmarks/cross-language/datasets/generated/
 benchmarks/cross-language/results/raw/
 benchmarks/cross-language/environment/*.local.json
+benchmarks/cross-language/impl/blood/target/
+benchmarks/cross-language/impl/rust/target/
+benchmarks/cross-language/impl/blood/.blood/
 
 # OS and editor metadata
 .DS_Store

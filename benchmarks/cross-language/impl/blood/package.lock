@@ -1,0 +1,13 @@
+Lock {
+  deps: [
+    LockedDep {
+      name: "mcdm"
+      url: "https://github.com/snkh0111/BloodModel.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.1.0"
+      commit: "45169009a8621cb0f5e6fd3a2489d9fc7e165047"
+      hash: "blake3:bdff217b260453932b1897ad55b796454ed685a732acfdfa37f9ebf266503681"
+      path: "packages/mcdm"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+Package {
+    name: "bm_blood"
+    version: "0.1.0"
+    entry: "bm_blood.main"
+    deps: [
+        Dep {
+            name: "mcdm"
+            source: .Git {
+                url: "https://github.com/snkh0111/BloodModel.git"
+                tag: "v0.1.0"
+                path: "packages/mcdm"
+            }
+        }
+    ]
+}

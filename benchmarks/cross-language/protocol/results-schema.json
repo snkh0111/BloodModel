@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/snkh0111/BloodModel/benchmarks/cross-language/protocol/results-schema.json",
-  "title": "BloodModel Cross-Language Benchmark Result Record (v2.0.0)",
-  "description": "Strict Draft 2020-12 schema for a cross-language benchmark measurement record. Protocol version 2.0.0 is independent of BloodModel library version v0.1.0. Timing values are strictly in nanoseconds (ns); memory values are strictly in bytes.",
+  "title": "BloodModel Cross-Language Benchmark Result Record (v2.1.0)",
+  "description": "Strict Draft 2020-12 schema for a cross-language benchmark measurement record. Protocol version 2.1.0 is independent of BloodModel library version v0.1.0. Timing values are strictly in nanoseconds (ns); memory values are strictly in bytes.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -47,7 +47,7 @@
     "failure_reason"
   ],
   "properties": {
-    "schema_version": { "const": "2.0.0" },
+    "schema_version": { "const": "2.1.0" },
     "is_synthetic_fixture": {
       "type": "boolean",
       "description": "Must be true for synthetic schema fixtures and false for real runs."
@@ -173,6 +173,8 @@
         "max_abs_error",
         "max_rel_error",
         "max_ulp_distance",
+        "tolerance_violation_count",
+        "max_tolerance_ratio",
         "weight_sum_abs_error",
         "non_finite_count",
         "constant_column_match",
@@ -193,6 +195,16 @@
         "max_abs_error": { "type": ["number", "null"], "minimum": 0 },
         "max_rel_error": { "type": ["number", "null"], "minimum": 0 },
         "max_ulp_distance": { "type": ["integer", "null"], "minimum": 0 },
+        "tolerance_violation_count": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "Count of checked elements violating |actual - ref| <= 1e-12 + 1e-10 * |ref|."
+        },
+        "max_tolerance_ratio": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "description": "Maximum |actual - ref| / (1e-12 + 1e-10 * |ref|) across all checked elements; must be <= 1.0 to pass."
+        },
         "weight_sum_abs_error": { "type": ["number", "null"], "minimum": 0 },
         "non_finite_count": { "type": ["integer", "null"], "minimum": 0 },
         "constant_column_match": { "type": ["boolean", "null"] },

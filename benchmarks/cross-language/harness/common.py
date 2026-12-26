@@ -15,13 +15,38 @@ FIXTURES_DIR = DATASETS_DIR / "fixtures"
 GENERATED_DIR = DATASETS_DIR / "generated"
 MANIFEST_PATH = DATASETS_DIR / "manifest.json"
 RESULTS_SCHEMA_PATH = PROTOCOL_DIR / "results-schema.json"
-RESULTS_SCHEMA_VERSION = "2.0.0"
+RESULTS_SCHEMA_VERSION = "2.1.0"
 
 MAGIC = b"BMDS0001"
 FORMAT_VERSION = 1
 FLAG_LE_F64_ROW_MAJOR = 1
 HEADER_STRUCT = struct.Struct("<8sIIQQQQ")
 HEADER_SIZE = HEADER_STRUCT.size  # 48 bytes
+
+OUT_MAGIC = b"BMOUT001"
+OUT_VERSION = 1
+OUT_HEADER_STRUCT = struct.Struct("<8sIIQQQQQ")
+OUT_HEADER_SIZE = OUT_HEADER_STRUCT.size  # 56 bytes
+FLAG_NORMALIZED = 0x01
+FLAG_CONSTANT_MASK = 0x02
+FLAG_ENTROPY = 0x04
+FLAG_WEIGHTS = 0x08
+FLAG_D_PLUS = 0x10
+FLAG_D_MINUS = 0x20
+FLAG_SCORES = 0x40
+FLAG_RANKS = 0x80
+WORKLOAD_FLAGS = {
+    "normalize": FLAG_NORMALIZED | FLAG_CONSTANT_MASK,
+    "entropy_weights": FLAG_ENTROPY | FLAG_WEIGHTS,
+    "topsis": FLAG_WEIGHTS | FLAG_D_PLUS | FLAG_D_MINUS | FLAG_SCORES | FLAG_RANKS,
+    "entropy_topsis": 0xFF,
+}
+
+FNV1A_OFFSET = 14695981039346656037
+FNV1A_PRIME = 1099511628211
+TOL_ABS = 1e-12
+TOL_REL = 1e-10
+WEIGHT_SUM_TOL = 1e-12
 MASK64 = 0xFFFFFFFFFFFFFFFF
 BASE_SEED = 20261226
 RNG_ID = "splitmix64-v1"
@@ -89,6 +114,220 @@ class SplitMix64:
 
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def fnv1a_u64(h: int, x: int) -> int:
+    return ((h ^ (x & MASK64)) * FNV1A_PRIME) & MASK64
+
+
+def fnv1a_f64(h: int, x: float) -> int:
+    bits = struct.unpack("<Q", struct.pack("<d", x))[0]
+    return fnv1a_u64(h, bits)
+
+
+def fnv1a_f64_seq(values: Any) -> str:
+    """Compute 16-hex FNV-1a 64-bit digest over a sequence of IEEE-754 f64 values."""
+    h = FNV1A_OFFSET
+    pack_d = struct.Struct("<d").pack
+    unpack_q = struct.Struct("<Q").unpack
+    for v in values:
+        h = ((h ^ unpack_q(pack_d(float(v)))[0]) * FNV1A_PRIME) & MASK64
+    return f"{h:016x}"
+
+
+def compute_bmout_checksum(
+    flags: int,
+    rows: int,
+    cols: int,
+    *,
+    normalized_values: Any = None,
+    constant_mask: Any = None,
+    entropy: Any = None,
+    weights: Any = None,
+    d_plus: Any = None,
+    d_minus: Any = None,
+    scores: Any = None,
+    ranks: Any = None,
+) -> int:
+    """Canonical FNV-1a 64-bit digest matching protocol/output-spec.md."""
+    h = FNV1A_OFFSET
+    h = fnv1a_u64(h, flags)
+    h = fnv1a_u64(h, rows)
+    h = fnv1a_u64(h, cols)
+    pack_d = struct.Struct("<d").pack
+    unpack_q = struct.Struct("<Q").unpack
+
+    def hash_f64(seq: Any) -> None:
+        nonlocal h
+        for v in seq:
+            h = ((h ^ unpack_q(pack_d(float(v)))[0]) * FNV1A_PRIME) & MASK64
+
+    def hash_u64(seq: Any) -> None:
+        nonlocal h
+        for v in seq:
+            h = ((h ^ (int(v) & MASK64)) * FNV1A_PRIME) & MASK64
+
+    if flags & FLAG_NORMALIZED:
+        hash_f64(normalized_values)
+    if flags & FLAG_ENTROPY:
+        hash_f64(entropy)
+    if flags & FLAG_WEIGHTS:
+        hash_f64(weights)
+    if flags & FLAG_D_PLUS:
+        hash_f64(d_plus)
+    if flags & FLAG_D_MINUS:
+        hash_f64(d_minus)
+    if flags & FLAG_SCORES:
+        hash_f64(scores)
+    if flags & FLAG_RANKS:
+        hash_u64(ranks)
+    if flags & FLAG_CONSTANT_MASK:
+        hash_u64(1 if b else 0 for b in constant_mask)
+    return h
+
+
+def write_bmout(
+    path: Path,
+    rows: int,
+    cols: int,
+    flags: int,
+    *,
+    normalized_values: Any = None,
+    constant_mask: Any = None,
+    entropy: Any = None,
+    weights: Any = None,
+    d_plus: Any = None,
+    d_minus: Any = None,
+    scores: Any = None,
+    ranks: Any = None,
+) -> int:
+    """Write a BMOUT001 little-endian binary output file and return its checksum_u64."""
+    checksum = compute_bmout_checksum(
+        flags,
+        rows,
+        cols,
+        normalized_values=normalized_values,
+        constant_mask=constant_mask,
+        entropy=entropy,
+        weights=weights,
+        d_plus=d_plus,
+        d_minus=d_minus,
+        scores=scores,
+        ranks=ranks,
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("wb") as f:
+        f.write(OUT_HEADER_STRUCT.pack(OUT_MAGIC, OUT_VERSION, flags, rows, cols, checksum, 0, 0))
+        if flags & FLAG_NORMALIZED:
+            f.write(struct.pack(f"<{rows * cols}d", *normalized_values))
+        if flags & FLAG_ENTROPY:
+            f.write(struct.pack(f"<{cols}d", *entropy))
+        if flags & FLAG_WEIGHTS:
+            f.write(struct.pack(f"<{cols}d", *weights))
+        if flags & FLAG_D_PLUS:
+            f.write(struct.pack(f"<{rows}d", *d_plus))
+        if flags & FLAG_D_MINUS:
+            f.write(struct.pack(f"<{rows}d", *d_minus))
+        if flags & FLAG_SCORES:
+            f.write(struct.pack(f"<{rows}d", *scores))
+        if flags & FLAG_RANKS:
+            f.write(struct.pack(f"<{rows}Q", *ranks))
+        if flags & FLAG_CONSTANT_MASK:
+            f.write(bytes(1 if b else 0 for b in constant_mask))
+    return checksum
+
+
+def read_bmout(path: Path) -> dict[str, Any]:
+    """Read and validate a BMOUT001 file, verifying length and FNV-1a checksum."""
+    data = path.read_bytes()
+    if len(data) < OUT_HEADER_SIZE:
+        raise ValueError(f"{path}: truncated BMOUT001 header")
+    magic, version, flags, rows, cols, checksum, r0, r1 = OUT_HEADER_STRUCT.unpack_from(data, 0)
+    if magic != OUT_MAGIC:
+        raise ValueError(f"{path}: invalid magic {magic!r}")
+    if version != OUT_VERSION:
+        raise ValueError(f"{path}: unsupported version {version}")
+    if r0 != 0 or r1 != 0:
+        raise ValueError(f"{path}: non-zero reserved header fields")
+
+    expected = OUT_HEADER_SIZE
+    if flags & FLAG_NORMALIZED:
+        expected += rows * cols * 8
+    if flags & FLAG_ENTROPY:
+        expected += cols * 8
+    if flags & FLAG_WEIGHTS:
+        expected += cols * 8
+    if flags & FLAG_D_PLUS:
+        expected += rows * 8
+    if flags & FLAG_D_MINUS:
+        expected += rows * 8
+    if flags & FLAG_SCORES:
+        expected += rows * 8
+    if flags & FLAG_RANKS:
+        expected += rows * 8
+    if flags & FLAG_CONSTANT_MASK:
+        expected += cols
+    if len(data) != expected:
+        raise ValueError(f"{path}: byte length {len(data)} != expected {expected}")
+
+    off = OUT_HEADER_SIZE
+    out: dict[str, Any] = {
+        "rows": rows,
+        "cols": cols,
+        "flags": flags,
+        "checksum_u64": checksum,
+        "checksum_hex": f"{checksum:016x}",
+    }
+
+    def take_f64(count: int) -> list[float]:
+        nonlocal off
+        vals = list(struct.unpack_from(f"<{count}d", data, off)) if count else []
+        off += count * 8
+        return vals
+
+    def take_u64(count: int) -> list[int]:
+        nonlocal off
+        vals = list(struct.unpack_from(f"<{count}Q", data, off)) if count else []
+        off += count * 8
+        return vals
+
+    if flags & FLAG_NORMALIZED:
+        out["normalized_values"] = take_f64(rows * cols)
+    if flags & FLAG_ENTROPY:
+        out["entropy"] = take_f64(cols)
+    if flags & FLAG_WEIGHTS:
+        out["weights"] = take_f64(cols)
+    if flags & FLAG_D_PLUS:
+        out["d_plus"] = take_f64(rows)
+    if flags & FLAG_D_MINUS:
+        out["d_minus"] = take_f64(rows)
+    if flags & FLAG_SCORES:
+        out["scores"] = take_f64(rows)
+    if flags & FLAG_RANKS:
+        out["ranks"] = take_u64(rows)
+    if flags & FLAG_CONSTANT_MASK:
+        mask = list(data[off : off + cols])
+        if any(b not in (0, 1) for b in mask):
+            raise ValueError(f"{path}: constant_mask byte outside {{0, 1}}")
+        out["constant_mask"] = [bool(b) for b in mask]
+        off += cols
+
+    recomputed = compute_bmout_checksum(
+        flags,
+        rows,
+        cols,
+        normalized_values=out.get("normalized_values"),
+        constant_mask=out.get("constant_mask"),
+        entropy=out.get("entropy"),
+        weights=out.get("weights"),
+        d_plus=out.get("d_plus"),
+        d_minus=out.get("d_minus"),
+        scores=out.get("scores"),
+        ranks=out.get("ranks"),
+    )
+    if recomputed != checksum:
+        raise ValueError(f"{path}: BMOUT001 checksum mismatch ({recomputed:016x} != {checksum:016x})")
+    return out
 
 
 def sha256_file(path: Path, chunk_size: int = 1024 * 1024) -> str:
@@ -427,16 +666,71 @@ def load_and_validate_result_file(path: Path, schema_path: Path = RESULTS_SCHEMA
 
 
 def is_eligible_for_ranking(record: dict[str, Any]) -> bool:
-    """Return True iff record is a validated, non-synthetic PASS measurement."""
+    """Return True iff record passes schema validation AND real numerical gates.
+
+    Never trusts a self-declared ``execution_status == "PASS"`` or
+    ``validation_status == "PASS"`` alone.
+    """
     try:
         validate_result_record(record)
-    except (ValueError, MissingValidationDependencyError):
-        return False
     except Exception:
         return False
-    return (
-        record["is_synthetic_fixture"] is False
-        and record["execution_status"] == "PASS"
-        and record["validation_status"] == "PASS"
-        and record["measurement_scope"] in MATH_SCOPES
-    )
+
+    if (
+        record["is_synthetic_fixture"] is not False
+        or record["execution_status"] != "PASS"
+        or record["validation_status"] != "PASS"
+        or record["measurement_scope"] not in MATH_SCOPES
+    ):
+        return False
+
+    acc = record["accuracy_metrics"]
+    if acc is None or acc["verification_scope"] == "synthetic_only":
+        return False
+
+    # 1. Non-finite output count must be strictly integer 0.
+    if not _is_strict_int(acc["non_finite_count"]) or acc["non_finite_count"] != 0:
+        return False
+
+    # 2. Element-wise mixed tolerance gate (never trust summary max_abs_error alone).
+    tvc = acc["tolerance_violation_count"]
+    mtr = acc["max_tolerance_ratio"]
+    if not _is_strict_int(tvc) or tvc != 0:
+        return False
+    if mtr is None or isinstance(mtr, bool) or not math.isfinite(mtr) or mtr > 1.0:
+        return False
+    if acc["max_abs_error"] is None or isinstance(acc["max_abs_error"], bool):
+        return False
+
+    # 3. Workload-specific required gates.
+    workload = record["workload"]
+    if workload in ("normalize", "entropy_weights", "entropy_topsis"):
+        if acc["constant_column_match"] is not True:
+            return False
+    if workload in ("entropy_weights", "topsis", "entropy_topsis"):
+        w_err = acc["weight_sum_abs_error"]
+        if w_err is None or isinstance(w_err, bool) or not math.isfinite(w_err) or w_err > WEIGHT_SUM_TOL:
+            return False
+    if workload in ("topsis", "entropy_topsis"):
+        if acc["rank_exact_match"] is not True:
+            return False
+
+    # 4. Coverage completeness & consistency.
+    cov = acc["coverage"]
+    vscope = acc["verification_scope"]
+    if vscope in ("full_decimal", "full_cross_language"):
+        if cov["checked_count"] != cov["total_count"]:
+            return False
+        if cov["by_object"] is not None:
+            for obj_cov in cov["by_object"].values():
+                if obj_cov["checked_count"] != obj_cov["total_count"]:
+                    return False
+    elif vscope == "stratified_spot_check":
+        if not (cov["checked_indices"] or cov["checked_rows"] or cov["checked_columns"]):
+            return False
+        if cov["checked_count"] <= 0:
+            return False
+    else:
+        return False
+
+    return True

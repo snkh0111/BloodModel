@@ -1,6 +1,6 @@
 # BloodModel Cross-Language Scientific Benchmark Infrastructure
 
-> **Stage:** M8C.1R (Infrastructure & Audit Fixes Only). Benchmark result schema version is **`2.0.0`** (independent of BloodModel library version `v0.1.0`). No cross-language benchmark implementations (M8C.2), performance measurements (M8C.3), or statistical analyses/claims (M8C.4) are included yet.
+> **Stage:** M8C.2 (Implementations & Numerical Parity Only). Benchmark result schema version is **`2.1.0`** (independent of BloodModel library version `v0.1.0`). No formal performance measurements (M8C.3) or language speed rankings (M8C.4) are reported here.
 
 ## Research Question
 
@@ -19,7 +19,16 @@ benchmarks/cross-language/
 │   ├── dataset-spec.md         # BMDS0001 binary format, SplitMix64 RNG, shapes, distributions
 │   ├── numerical-contract.md   # Exact BloodModel v0.1.0 semantics, Track A/B, error gates
 │   ├── timing-contract.md      # Measurement scopes, warmup, threads, DCE, timeout policy
-│   └── results-schema.json     # Strict Draft 2020-12 JSON Schema (v2.0.0)
+│   ├── output-spec.md          # BMOUT001 lossless binary output + input-read proof spec
+│   └── results-schema.json     # Strict Draft 2020-12 JSON Schema (v2.1.0)
+├── impl/
+│   ├── blood/                  # Native Blood runner (pinned to v0.1.0 via package.lock)
+│   ├── python/                 # Pure Python stdlib runner (Track A & Track B)
+│   ├── numpy/                  # Vectorized NumPy runner (Track A)
+│   └── rust/                   # Zero-dep, zero-unsafe Cargo runner (Track A & Track B)
+├── verification/
+│   ├── reference_decimal.py    # Independent 80-digit Decimal reference + spot checks
+│   └── verify_parity.py        # 4-layer parity verifier (no timing rankings)
 ├── datasets/
 │   ├── generate.py             # Deterministic single-source generator (pure Python stdlib)
 │   ├── manifest.json           # Registered dataset specs, memory budgets, fixture hashes

@@ -57,6 +57,8 @@ def _make_valid_real_record(**overrides) -> dict:
                 "max_abs_error": 1e-15,
                 "max_rel_error": 1e-14,
                 "max_ulp_distance": 2,
+                "tolerance_violation_count": 0,
+                "max_tolerance_ratio": 1e-4,
                 "weight_sum_abs_error": 1e-16,
                 "non_finite_count": 0,
                 "constant_column_match": True,
@@ -466,6 +468,74 @@ class BenchmarkInfrastructureTests(unittest.TestCase):
         compile_bad["validation_status"] = "PASS"
         with self.assertRaises(ValueError):
             common.validate_result_record(compile_bad)
+
+    # ---- M8C.2 semantic gate & BMOUT001 regression tests ----
+
+    def test_audit_semantic_gate_rejects_self_declared_pass_violations(self) -> None:
+        base = _make_valid_real_record()
+        self.assertTrue(common.is_eligible_for_ranking(base))
+
+        bad_nonfinite = copy.deepcopy(base)
+        bad_nonfinite["accuracy_metrics"]["non_finite_count"] = 1
+        self.assertFalse(common.is_eligible_for_ranking(bad_nonfinite))
+
+        bad_const = copy.deepcopy(base)
+        bad_const["accuracy_metrics"]["constant_column_match"] = False
+        self.assertFalse(common.is_eligible_for_ranking(bad_const))
+
+        bad_wsum = copy.deepcopy(base)
+        bad_wsum["accuracy_metrics"]["weight_sum_abs_error"] = 1.0
+        self.assertFalse(common.is_eligible_for_ranking(bad_wsum))
+
+        bad_tol_viol = copy.deepcopy(base)
+        bad_tol_viol["accuracy_metrics"]["max_abs_error"] = 1.0
+        bad_tol_viol["accuracy_metrics"]["tolerance_violation_count"] = 1
+        bad_tol_viol["accuracy_metrics"]["max_tolerance_ratio"] = 5.0
+        self.assertFalse(common.is_eligible_for_ranking(bad_tol_viol))
+
+        bad_ratio_only = copy.deepcopy(base)
+        bad_ratio_only["accuracy_metrics"]["max_tolerance_ratio"] = 1.0001
+        self.assertFalse(common.is_eligible_for_ranking(bad_ratio_only))
+
+        bad_missing_tol = copy.deepcopy(base)
+        bad_missing_tol["accuracy_metrics"]["tolerance_violation_count"] = None
+        self.assertFalse(common.is_eligible_for_ranking(bad_missing_tol))
+
+        bad_full_zero = copy.deepcopy(base)
+        bad_full_zero["accuracy_metrics"]["coverage"]["checked_count"] = 0
+        self.assertFalse(common.is_eligible_for_ranking(bad_full_zero))
+
+        bad_by_obj = copy.deepcopy(base)
+        bad_by_obj["accuracy_metrics"]["coverage"]["by_object"]["weights"]["checked_count"] = 4
+        self.assertFalse(common.is_eligible_for_ranking(bad_by_obj))
+
+    def test_bmout_roundtrip_and_corruption_detection(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "out.bmout"
+            checksum = common.write_bmout(
+                p,
+                2,
+                2,
+                0xFF,
+                normalized_values=[0.0, 1.0, 1.0, 0.0],
+                constant_mask=[False, False],
+                entropy=[0.5, 0.5],
+                weights=[0.5, 0.5],
+                d_plus=[0.5, 0.5],
+                d_minus=[0.5, 0.5],
+                scores=[0.5, 0.5],
+                ranks=[1, 1],
+            )
+            parsed = common.read_bmout(p)
+            self.assertEqual(parsed["checksum_u64"], checksum)
+            self.assertEqual(parsed["ranks"], [1, 1])
+            self.assertEqual(parsed["constant_mask"], [False, False])
+
+            raw = bytearray(p.read_bytes())
+            raw[56] ^= 0x01
+            p.write_bytes(raw)
+            with self.assertRaises(ValueError):
+                common.read_bmout(p)
 
 
 if __name__ == "__main__":

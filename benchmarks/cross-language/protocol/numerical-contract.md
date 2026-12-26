@@ -68,12 +68,27 @@ Every implementation **must** pass correctness verification **separately from ti
 
 ## 4. Stratified Verification Strategy for Large Scales
 
-Full 80-digit `Decimal` evaluation over `10M` elements is prohibitively slow, so verification is stratified:
+Full 80-digit `Decimal` evaluation over `10M` elements is prohibitively slow, so verification is stratified and recorded explicitly under `accuracy_metrics` in `results-schema.json` (`v2.0.0`):
 
-1. **Small (`XS`, `S`, and fixed `validation/case.csv`):** Full Python `Decimal` (`prec = 80`) reference over every element.
-2. **Medium (`M`, `W1`):** Full cross-language element-wise comparison (all outputs, all ranks) + independent double-precision reference.
+1. **Small (`XS`, `S`, and fixed `validation/case.csv`):** Full Python `Decimal` (`prec = 80`) reference over every element (`verification_scope: "full_decimal"`).
+2. **Medium (`M`, `W1`):** Full cross-language element-wise comparison (all outputs, all ranks) + independent double-precision reference (`verification_scope: "full_cross_language"`).
 3. **Large (`L`, `XL`, `XXL`, `W2`, `ISO3`, `W3`):**
    - Full cross-language element-wise comparison on `weights`, `entropy`, `scores`, `d_plus`, `d_minus`, `ranks`, and `constant`.
    - Full-array property checks (bounds `[0, 1]`, finiteness, `sum(w) ≈ 1`, rank monotonicity & valid competition ranks).
-   - Fixed-index high-precision `Decimal` spot checks computed over the **entire** column/row contributing to each selected index—**never** by truncating the matrix into a smaller submatrix and treating submatrix global statistics as ground truth.
-   - Coverage (exact checked indices and counts) must be recorded in `accuracy_metrics`.
+   - Fixed-index high-precision `Decimal` spot checks computed over the **entire** column/row contributing to each selected index—**never** by truncating the matrix into a smaller submatrix and treating submatrix global statistics as ground truth (`verification_scope: "stratified_spot_check"`).
+
+### Coverage Metadata (`accuracy_metrics.coverage`)
+
+Every `accuracy_metrics` object records:
+- `verification_scope`, `reference_method`, and `reference_precision`
+- `coverage.target`: one of `matrix_elements`, `criteria_columns`, `alternative_rows`, `weights`, `scores`, `ranks`, `multiple`
+- `coverage.checked_count` and `coverage.total_count` (`0 <= checked_count <= total_count`)
+- `coverage.checked_indices`, `coverage.checked_rows`, `coverage.checked_columns` (unique, non-negative, in bounds; **required non-empty** for `stratified_spot_check`, allowed empty for full coverage to avoid oversized JSON)
+- `coverage.by_object` (optional per-object `{checked_count, total_count}` breakdown across `matrix_elements`, `criteria_columns`, `alternative_rows`, `weights`, `scores`, `ranks`)
+
+### Workload-Specific Metric Applicability
+
+- `normalize`: produces no weights or ranks ⇒ `weight_sum_abs_error` and `rank_exact_match` must be `null`.
+- `entropy_weights`: produces no ranks ⇒ `rank_exact_match` must be `null`.
+- `topsis` / `entropy_topsis`: when `validation_status == "PASS"`, `rank_exact_match` must be `true`.
+- Cross-language parity is judged strictly by this numerical contract—**never** by requiring identical raw FNV-1a binary checksums across different languages.

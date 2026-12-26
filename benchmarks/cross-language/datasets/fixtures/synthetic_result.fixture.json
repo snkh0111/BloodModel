@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "2.0.0",
   "is_synthetic_fixture": true,
   "experiment_id": "synthetic-schema-check-001",
   "timestamp_utc": "2026-12-26T00:00:00Z",
@@ -16,7 +16,7 @@
     "logical_threads": null,
     "memory_total_bytes": null,
     "affinity_pinned": false,
-    "notes": "Synthetic fixture strictly for results-schema.json validation."
+    "notes": "Synthetic fixture strictly for results-schema.json v2.0.0 validation."
   },
   "operating_system": {
     "family": "other",
@@ -35,9 +35,17 @@
   "warmup_iterations": 0,
   "repetitions": 1,
   "batch_iterations_per_sample": 1,
+  "timing_unit": "ns",
+  "memory_unit": "bytes",
+  "sample_semantics": "raw_timing_ns[i] is elapsed nanoseconds for batch_iterations_per_sample iterations; per_iteration_ns = raw_timing_ns[i] / batch_iterations_per_sample",
   "raw_timing_ns": [0],
+  "timeout_limit_ns": null,
+  "elapsed_ns": null,
   "peak_rss_bytes": null,
   "accuracy_metrics": {
+    "verification_scope": "synthetic_only",
+    "reference_method": "synthetic",
+    "reference_precision": null,
     "max_abs_error": null,
     "max_rel_error": null,
     "max_ulp_distance": null,
@@ -45,9 +53,20 @@
     "non_finite_count": 0,
     "constant_column_match": true,
     "rank_exact_match": true,
-    "verification_scope": "synthetic_only"
+    "coverage": {
+      "target": "matrix_elements",
+      "checked_count": 0,
+      "total_count": 50,
+      "checked_indices": [],
+      "checked_rows": [],
+      "checked_columns": [],
+      "by_object": null
+    }
   },
   "result_checksum": "0000000000000000",
-  "validation_status": "synthetic",
+  "checksum_scope": "same_implementation_determinism_only",
+  "execution_status": "SYNTHETIC",
+  "validation_status": "SYNTHETIC",
+  "error_type": null,
   "failure_reason": null
 }

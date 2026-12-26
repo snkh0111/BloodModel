@@ -14,9 +14,10 @@ Objectives:
 
 ## 2. Stage Breakdown
 
-- **M8C.1 (this stage):** Infrastructure, protocol documents, unified binary dataset format & generator, result schema, privacy-safe environment inspector, and automated self-tests.
-- **M8C.2 (not yet authorized):** Implementations in Blood, pure Python, vectorized NumPy, and Rust (optional C++ evaluation), plus independent numerical parity verification.
-- **M8C.3 (not yet authorized):** Controlled performance and Peak RSS measurements on declared hardware.
+- **M8C.1 (conditionally passed):** Infrastructure, protocol documents, unified binary dataset format & generator, result schema v1.0.0, privacy-safe environment inspector, and 11 automated self-tests.
+- **M8C.1R (current — pending review):** Audit fixes — strict non-degrading Draft 2020-12 JSON Schema validation (`results-schema.json` v2.0.0), coverage metadata, execution vs. validation status model, cross-field semantic checks, DCE/checksum clarifications, and frozen timeout/platform/language decisions.
+- **M8C.2 (not yet authorized):** Implementations in **Blood, pure Python, vectorized NumPy, and Rust** (C++ deferred as optional future extension), plus independent numerical parity verification.
+- **M8C.3 (not yet authorized):** Controlled performance and Peak RSS measurements (Windows local host primary; Linux `snkh` subsequent independent reproduction; GitHub Actions smoke tests only).
 - **M8C.4 (not yet authorized):** Statistical analysis, bootstrap confidence intervals, threats-to-validity audit, and neutral research findings.
 
 ## 3. Experimental Matrix
@@ -45,7 +46,7 @@ To avoid a wasteful Cartesian product of all shapes × all distributions, extend
 | **Pure Python** | Interpreted baseline | Idiomatic CPython loops using `math`; labeled strictly as interpreted baseline. |
 | **Python + NumPy** | Vectorized scientific baseline | Contiguous C-order `float64` arrays; **no** artificial Python row/column loops. Disclose intermediate allocations and BLAS/OpenMP thread settings. |
 | **Rust (optimized)** | Compiled systems baseline | `cargo build --release` (disclose overflow-check mode; optionally include `-C overflow-checks=yes` under Track B). |
-| **C++ (optional)** | Optional systems reference | Evaluated in M8C.2 only if Clang parity adds distinct insight over Rust. |
+| **C++ (deferred)** | Optional future extension | Excluded from M8C.2 by M8C.1R review decision; may be added later if compiler parity adds distinct insight. |
 
 ## 5. Threats to Validity
 

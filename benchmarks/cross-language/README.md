@@ -1,6 +1,6 @@
 # BloodModel Cross-Language Scientific Benchmark Infrastructure
 
-> **Stage:** M8C.1 (Infrastructure & Protocol Only). No cross-language benchmark implementations (M8C.2), performance measurements (M8C.3), or statistical analyses/claims (M8C.4) are included yet.
+> **Stage:** M8C.1R (Infrastructure & Audit Fixes Only). Benchmark result schema version is **`2.0.0`** (independent of BloodModel library version `v0.1.0`). No cross-language benchmark implementations (M8C.2), performance measurements (M8C.3), or statistical analyses/claims (M8C.4) are included yet.
 
 ## Research Question
 
@@ -13,12 +13,13 @@ This study is strictly neutral. It does not assume Blood is faster, does not sel
 ```text
 benchmarks/cross-language/
 ├── README.md
+├── requirements-validation.txt # Isolated Python dependency (jsonschema>=4.20,<5) for result validation
 ├── protocol/
 │   ├── methodology.md          # Experimental matrix, threats to validity, M8C.1–M8C.4 plan
 │   ├── dataset-spec.md         # BMDS0001 binary format, SplitMix64 RNG, shapes, distributions
 │   ├── numerical-contract.md   # Exact BloodModel v0.1.0 semantics, Track A/B, error gates
-│   ├── timing-contract.md      # Measurement scopes, warmup, threads, DCE, isolation
-│   └── results-schema.json     # Machine-readable JSON Schema (Draft 2020-12)
+│   ├── timing-contract.md      # Measurement scopes, warmup, threads, DCE, timeout policy
+│   └── results-schema.json     # Strict Draft 2020-12 JSON Schema (v2.0.0)
 ├── datasets/
 │   ├── generate.py             # Deterministic single-source generator (pure Python stdlib)
 │   ├── manifest.json           # Registered dataset specs, memory budgets, fixture hashes
@@ -37,11 +38,15 @@ Generated large matrices (`datasets/generated/`), raw benchmark run logs (`resul
 
 ## Quick Verification
 
+`datasets/generate.py` uses pure Python stdlib only. Result validation strictly requires `jsonschema` (Draft 2020-12) installed in an isolated environment—silent downgrade is prohibited.
+
 ```sh
-python3 benchmarks/cross-language/datasets/generate.py --verify-fixtures
-python3 benchmarks/cross-language/harness/validate_dataset.py --fixtures-only
-python3 benchmarks/cross-language/environment/inspect_env.py
-python3 -m unittest discover -s benchmarks/cross-language/tests -v
+python3 -m venv .venv-bench
+.venv-bench/bin/pip install -r benchmarks/cross-language/requirements-validation.txt
+.venv-bench/bin/python benchmarks/cross-language/datasets/generate.py --verify-fixtures
+.venv-bench/bin/python benchmarks/cross-language/harness/validate_dataset.py --fixtures-only
+.venv-bench/bin/python benchmarks/cross-language/environment/inspect_env.py
+.venv-bench/bin/python -m unittest discover -s benchmarks/cross-language/tests -v
 ```
 
 *(Note: This directory is independent of the existing single-language `bench/mcdm_bench/` package, which remains unchanged.)*

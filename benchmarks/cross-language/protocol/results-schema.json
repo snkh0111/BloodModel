@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/snkh0111/BloodModel/benchmarks/cross-language/protocol/results-schema.json",
-  "title": "BloodModel Cross-Language Benchmark Result Record",
-  "description": "Machine-readable schema for a single cross-language benchmark measurement series. All timing values are strictly in nanoseconds (ns) and memory values strictly in bytes.",
+  "title": "BloodModel Cross-Language Benchmark Result Record (v2.0.0)",
+  "description": "Strict Draft 2020-12 schema for a cross-language benchmark measurement record. Protocol version 2.0.0 is independent of BloodModel library version v0.1.0. Timing values are strictly in nanoseconds (ns); memory values are strictly in bytes.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -31,18 +31,26 @@
     "warmup_iterations",
     "repetitions",
     "batch_iterations_per_sample",
+    "timing_unit",
+    "memory_unit",
+    "sample_semantics",
     "raw_timing_ns",
+    "timeout_limit_ns",
+    "elapsed_ns",
     "peak_rss_bytes",
     "accuracy_metrics",
     "result_checksum",
+    "checksum_scope",
+    "execution_status",
     "validation_status",
+    "error_type",
     "failure_reason"
   ],
   "properties": {
-    "schema_version": { "const": "1.0.0" },
+    "schema_version": { "const": "2.0.0" },
     "is_synthetic_fixture": {
       "type": "boolean",
-      "description": "Must be true for test/schema fixtures and false for real measured runs."
+      "description": "Must be true for synthetic schema fixtures and false for real runs."
     },
     "experiment_id": { "type": "string", "minLength": 1 },
     "timestamp_utc": {
@@ -76,7 +84,7 @@
       "additionalProperties": false,
       "required": ["cpu_model", "physical_cores", "logical_threads", "memory_total_bytes", "affinity_pinned"],
       "properties": {
-        "cpu_model": { "type": "string" },
+        "cpu_model": { "type": "string", "minLength": 1 },
         "physical_cores": { "type": ["integer", "null"], "minimum": 1 },
         "logical_threads": { "type": ["integer", "null"], "minimum": 1 },
         "memory_total_bytes": { "type": ["integer", "null"], "minimum": 1 },
@@ -90,17 +98,20 @@
       "required": ["family", "version", "arch"],
       "properties": {
         "family": { "type": "string", "enum": ["windows", "linux", "macos", "other"] },
-        "version": { "type": "string" },
-        "arch": { "type": "string" }
+        "version": { "type": "string", "minLength": 1 },
+        "arch": { "type": "string", "minLength": 1 }
       }
     },
     "thread_count": { "type": "integer", "minimum": 1 },
-    "dataset_id": { "type": "string", "minLength": 1 },
-    "dataset_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-    "rows": { "type": "integer", "minimum": 2 },
-    "cols": { "type": "integer", "minimum": 1 },
+    "dataset_id": { "type": ["string", "null"], "minLength": 1 },
+    "dataset_sha256": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "rows": { "type": ["integer", "null"], "minimum": 2 },
+    "cols": { "type": ["integer", "null"], "minimum": 1 },
     "distribution": {
-      "type": "string",
+      "type": ["string", "null"],
       "enum": [
         "uniform",
         "normal",
@@ -111,12 +122,13 @@
         "high_dynamic_range",
         "mixed_benefit_cost",
         "partial_constant_cols",
-        "correlated_criteria"
+        "correlated_criteria",
+        null
       ]
     },
     "workload": {
-      "type": "string",
-      "enum": ["normalize", "entropy_weights", "topsis", "entropy_topsis"]
+      "type": ["string", "null"],
+      "enum": ["normalize", "entropy_weights", "topsis", "entropy_topsis", null]
     },
     "measurement_scope": {
       "type": "string",
@@ -136,18 +148,28 @@
       "enum": ["cold", "warm"]
     },
     "warmup_iterations": { "type": "integer", "minimum": 0 },
-    "repetitions": { "type": "integer", "minimum": 1 },
+    "repetitions": { "type": "integer", "minimum": 0 },
     "batch_iterations_per_sample": { "type": "integer", "minimum": 1 },
+    "timing_unit": { "const": "ns" },
+    "memory_unit": { "const": "bytes" },
+    "sample_semantics": {
+      "const": "raw_timing_ns[i] is elapsed nanoseconds for batch_iterations_per_sample iterations; per_iteration_ns = raw_timing_ns[i] / batch_iterations_per_sample"
+    },
     "raw_timing_ns": {
-      "type": "array",
+      "type": ["array", "null"],
       "minItems": 1,
       "items": { "type": "number", "minimum": 0 }
     },
+    "timeout_limit_ns": { "type": ["integer", "null"], "minimum": 1 },
+    "elapsed_ns": { "type": ["number", "null"], "minimum": 0 },
     "peak_rss_bytes": { "type": ["integer", "null"], "minimum": 0 },
     "accuracy_metrics": {
-      "type": "object",
+      "type": ["object", "null"],
       "additionalProperties": false,
       "required": [
+        "verification_scope",
+        "reference_method",
+        "reference_precision",
         "max_abs_error",
         "max_rel_error",
         "max_ulp_distance",
@@ -155,27 +177,224 @@
         "non_finite_count",
         "constant_column_match",
         "rank_exact_match",
-        "verification_scope"
+        "coverage"
       ],
       "properties": {
+        "verification_scope": {
+          "type": "string",
+          "enum": ["full_decimal", "full_cross_language", "stratified_spot_check", "synthetic_only"]
+        },
+        "reference_method": { "type": "string", "minLength": 1 },
+        "reference_precision": {
+          "type": ["integer", "string", "null"],
+          "minimum": 1,
+          "minLength": 1
+        },
         "max_abs_error": { "type": ["number", "null"], "minimum": 0 },
         "max_rel_error": { "type": ["number", "null"], "minimum": 0 },
         "max_ulp_distance": { "type": ["integer", "null"], "minimum": 0 },
         "weight_sum_abs_error": { "type": ["number", "null"], "minimum": 0 },
-        "non_finite_count": { "type": "integer", "minimum": 0 },
-        "constant_column_match": { "type": "boolean" },
-        "rank_exact_match": { "type": "boolean" },
-        "verification_scope": {
-          "type": "string",
-          "enum": ["full_decimal", "full_cross_language", "stratified_spot_check", "synthetic_only"]
+        "non_finite_count": { "type": ["integer", "null"], "minimum": 0 },
+        "constant_column_match": { "type": ["boolean", "null"] },
+        "rank_exact_match": { "type": ["boolean", "null"] },
+        "coverage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "target",
+            "checked_count",
+            "total_count",
+            "checked_indices",
+            "checked_rows",
+            "checked_columns",
+            "by_object"
+          ],
+          "properties": {
+            "target": {
+              "type": "string",
+              "enum": [
+                "matrix_elements",
+                "criteria_columns",
+                "alternative_rows",
+                "weights",
+                "scores",
+                "ranks",
+                "multiple"
+              ]
+            },
+            "checked_count": { "type": "integer", "minimum": 0 },
+            "total_count": { "type": "integer", "minimum": 1 },
+            "checked_indices": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "type": "integer", "minimum": 0 }
+            },
+            "checked_rows": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "type": "integer", "minimum": 0 }
+            },
+            "checked_columns": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "type": "integer", "minimum": 0 }
+            },
+            "by_object": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "matrix_elements": { "$ref": "#/$defs/objectCoverage" },
+                "criteria_columns": { "$ref": "#/$defs/objectCoverage" },
+                "alternative_rows": { "$ref": "#/$defs/objectCoverage" },
+                "weights": { "$ref": "#/$defs/objectCoverage" },
+                "scores": { "$ref": "#/$defs/objectCoverage" },
+                "ranks": { "$ref": "#/$defs/objectCoverage" }
+              }
+            }
+          }
         }
       }
     },
-    "result_checksum": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+    "result_checksum": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{16}$"
+    },
+    "checksum_scope": {
+      "const": "same_implementation_determinism_only"
+    },
+    "execution_status": {
+      "type": "string",
+      "enum": ["PASS", "FAIL", "SKIPPED", "TIMEOUT", "OUT_OF_MEMORY", "UNSUPPORTED", "SYNTHETIC"]
+    },
     "validation_status": {
       "type": "string",
-      "enum": ["pass", "fail", "skipped", "synthetic"]
+      "enum": ["PASS", "FAIL", "NOT_APPLICABLE", "SKIPPED", "SYNTHETIC"]
     },
-    "failure_reason": { "type": ["string", "null"] }
-  }
+    "error_type": { "type": ["string", "null"], "minLength": 1 },
+    "failure_reason": { "type": ["string", "null"], "minLength": 1 }
+  },
+  "$defs": {
+    "objectCoverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["checked_count", "total_count"],
+      "properties": {
+        "checked_count": { "type": "integer", "minimum": 0 },
+        "total_count": { "type": "integer", "minimum": 1 }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "is_synthetic_fixture": { "const": true } }, "required": ["is_synthetic_fixture"] },
+      "then": {
+        "properties": {
+          "execution_status": { "const": "SYNTHETIC" },
+          "validation_status": { "const": "SYNTHETIC" },
+          "track": { "const": "synthetic_only" },
+          "implementation": { "const": "synthetic" },
+          "language": { "const": "synthetic" }
+        }
+      },
+      "else": {
+        "properties": {
+          "execution_status": { "not": { "const": "SYNTHETIC" } },
+          "validation_status": { "not": { "const": "SYNTHETIC" } },
+          "track": { "not": { "const": "synthetic_only" } },
+          "implementation": { "not": { "const": "synthetic" } },
+          "language": { "not": { "const": "synthetic" } }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "execution_status": { "const": "PASS" } }, "required": ["execution_status"] },
+      "then": {
+        "properties": {
+          "repetitions": { "type": "integer", "minimum": 1 },
+          "raw_timing_ns": { "type": "array", "minItems": 1, "items": { "type": "number", "minimum": 0 } },
+          "error_type": { "type": "null" },
+          "failure_reason": { "type": "null" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "execution_status": { "const": "TIMEOUT" } }, "required": ["execution_status"] },
+      "then": {
+        "properties": {
+          "raw_timing_ns": { "type": "null" },
+          "result_checksum": { "type": "null" },
+          "timeout_limit_ns": { "type": "integer", "minimum": 1 },
+          "elapsed_ns": { "type": "number", "minimum": 0 },
+          "error_type": { "type": "string", "minLength": 1 },
+          "failure_reason": { "type": "string", "minLength": 1 },
+          "validation_status": { "enum": ["NOT_APPLICABLE", "SKIPPED"] }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "execution_status": { "enum": ["SKIPPED", "OUT_OF_MEMORY", "UNSUPPORTED"] } },
+        "required": ["execution_status"]
+      },
+      "then": {
+        "properties": {
+          "raw_timing_ns": { "type": "null" },
+          "result_checksum": { "type": "null" },
+          "failure_reason": { "type": "string", "minLength": 1 },
+          "validation_status": { "enum": ["NOT_APPLICABLE", "SKIPPED"] }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "execution_status": { "enum": ["FAIL", "OUT_OF_MEMORY", "UNSUPPORTED"] } },
+        "required": ["execution_status"]
+      },
+      "then": {
+        "properties": {
+          "error_type": { "type": "string", "minLength": 1 },
+          "failure_reason": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "execution_status": { "const": "PASS" },
+          "measurement_scope": { "enum": ["core_kernel", "end_to_end"] }
+        },
+        "required": ["execution_status", "measurement_scope"]
+      },
+      "then": {
+        "properties": {
+          "validation_status": { "const": "PASS" },
+          "dataset_id": { "type": "string", "minLength": 1 },
+          "dataset_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "rows": { "type": "integer", "minimum": 2 },
+          "cols": { "type": "integer", "minimum": 1 },
+          "distribution": {
+            "type": "string",
+            "enum": [
+              "uniform",
+              "normal",
+              "log_normal",
+              "near_uniform",
+              "sparse_zero",
+              "repeated_rows",
+              "high_dynamic_range",
+              "mixed_benefit_cost",
+              "partial_constant_cols",
+              "correlated_criteria"
+            ]
+          },
+          "workload": {
+            "type": "string",
+            "enum": ["normalize", "entropy_weights", "topsis", "entropy_topsis"]
+          },
+          "accuracy_metrics": { "type": "object" },
+          "result_checksum": { "type": "string", "pattern": "^[0-9a-f]{16}$" }
+        }
+      }
+    }
+  ]
 }

@@ -1,0 +1,3 @@
+# Isolated validation dependency for BloodModel cross-language benchmarks.
+# Core BloodModel (packages/mcdm) and datasets/generate.py remain zero-dependency.
+jsonschema>=4.20,<5

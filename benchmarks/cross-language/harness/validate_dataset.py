@@ -1,4 +1,4 @@
-"""Validate BMDS0001 dataset files, manifest.json, and synthetic result schema fixture."""
+"""Validate BMDS0001 dataset files, manifest.json, and benchmark result JSON records."""
 from __future__ import annotations
 
 import argparse
@@ -13,7 +13,7 @@ import common  # noqa: E402
 
 
 def validate_all_fixtures() -> None:
-    manifest = json.loads(common.MANIFEST_PATH.read_text(encoding="utf-8"))
+    manifest = common.load_json_strict(common.MANIFEST_PATH)
     if manifest.get("format") != "BMDS0001" or manifest.get("endianness") != "little":
         raise SystemExit("Manifest format/endianness mismatch")
     if manifest.get("layout") != "row_major_contiguous":
@@ -38,32 +38,46 @@ def validate_all_fixtures() -> None:
             raise SystemExit(f"{path}: invalid fixture SHA-256 mismatch")
 
     synth_path = common.FIXTURES_DIR / "synthetic_result.fixture.json"
-    synth = json.loads(synth_path.read_text(encoding="utf-8"))
+    synth = common.load_and_validate_result_file(synth_path)
     if synth.get("is_synthetic_fixture") is not True:
         raise SystemExit("Synthetic result fixture must set is_synthetic_fixture=true")
-    common.validate_result_record(synth)
     print(
         f"Validated manifest.json, {len(manifest['committed_fixtures'])} valid fixtures, "
-        f"{len(manifest['invalid_boundary_fixtures'])} invalid fixtures, and synthetic_result.fixture.json."
+        f"{len(manifest['invalid_boundary_fixtures'])} invalid fixtures, and synthetic_result.fixture.json "
+        f"(schema v{common.RESULTS_SCHEMA_VERSION})."
     )
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Validate BMDS0001 datasets and benchmark fixtures.")
+    parser = argparse.ArgumentParser(description="Validate BMDS0001 datasets and benchmark results.")
     parser.add_argument("files", nargs="*", type=Path, help="Optional explicit .bmb files to validate.")
     parser.add_argument("--fixtures-only", action="store_true", help="Validate committed fixtures + manifest.")
     parser.add_argument("--allow-invalid", action="store_true", help="Only verify container header/length.")
+    parser.add_argument("--result", type=Path, help="Validate a single benchmark result JSON record.")
     args = parser.parse_args()
 
-    if args.fixtures_only or not args.files:
-        validate_all_fixtures()
-        return
-    for path in args.files:
-        parsed = common.read_bmds(path, require_valid_dataset=not args.allow_invalid)
-        print(
-            f"OK {path.name}: {parsed['rows']}x{parsed['cols']} "
-            f"bytes={parsed['byte_size']} sha256={parsed['file_sha256']}"
-        )
+    try:
+        if args.result:
+            rec = common.load_and_validate_result_file(args.result)
+            print(
+                f"OK {args.result.name}: schema={rec['schema_version']} "
+                f"exec={rec['execution_status']} val={rec['validation_status']} "
+                f"ranking_eligible={common.is_eligible_for_ranking(rec)}"
+            )
+            return
+        if args.fixtures_only or not args.files:
+            validate_all_fixtures()
+            return
+        for path in args.files:
+            parsed = common.read_bmds(path, require_valid_dataset=not args.allow_invalid)
+            print(
+                f"OK {path.name}: {parsed['rows']}x{parsed['cols']} "
+                f"bytes={parsed['byte_size']} sha256={parsed['file_sha256']}"
+            )
+    except common.MissingValidationDependencyError as exc:
+        raise SystemExit(f"ERROR: {exc}") from exc
+    except Exception as exc:
+        raise SystemExit(f"VALIDATION FAILED: {type(exc).__name__}: {exc}") from exc
 
 
 if __name__ == "__main__":

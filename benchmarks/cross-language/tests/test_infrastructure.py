@@ -1,6 +1,8 @@
-"""Automated self-tests for BloodModel cross-language benchmark infrastructure (M8C.1)."""
+"""Automated tests for BloodModel cross-language benchmark infrastructure (M8C.1 + M8C.1R)."""
 from __future__ import annotations
 
+import builtins
+import copy
 import importlib.util
 import json
 import math
@@ -26,7 +28,62 @@ env_inspect = importlib.util.module_from_spec(_env_spec)
 _env_spec.loader.exec_module(env_inspect)
 
 
+def _load_synthetic() -> dict:
+    return common.load_json_strict(common.FIXTURES_DIR / "synthetic_result.fixture.json")
+
+
+def _make_valid_real_record(**overrides) -> dict:
+    rec = _load_synthetic()
+    rec.update(
+        {
+            "is_synthetic_fixture": False,
+            "experiment_id": "test-valid-real-001",
+            "git_commit_sha": "a" * 40,
+            "track": "track_a_math_equiv",
+            "implementation": "bloodmodel",
+            "language": "blood",
+            "compiler_version": "0.0.23",
+            "runtime_version": "native",
+            "dataset_sha256": "b" * 64,
+            "repetitions": 2,
+            "raw_timing_ns": [12345, 12350],
+            "result_checksum": "0123456789abcdef",
+            "execution_status": "PASS",
+            "validation_status": "PASS",
+            "accuracy_metrics": {
+                "verification_scope": "full_decimal",
+                "reference_method": "python_decimal",
+                "reference_precision": 80,
+                "max_abs_error": 1e-15,
+                "max_rel_error": 1e-14,
+                "max_ulp_distance": 2,
+                "weight_sum_abs_error": 1e-16,
+                "non_finite_count": 0,
+                "constant_column_match": True,
+                "rank_exact_match": True,
+                "coverage": {
+                    "target": "matrix_elements",
+                    "checked_count": 50,
+                    "total_count": 50,
+                    "checked_indices": [],
+                    "checked_rows": [],
+                    "checked_columns": [],
+                    "by_object": {
+                        "matrix_elements": {"checked_count": 50, "total_count": 50},
+                        "weights": {"checked_count": 5, "total_count": 5},
+                        "ranks": {"checked_count": 10, "total_count": 10},
+                    },
+                },
+            },
+        }
+    )
+    rec.update(overrides)
+    return rec
+
+
 class BenchmarkInfrastructureTests(unittest.TestCase):
+    # ---- Original 11 M8C.1 tests (preserved) ----
+
     def test_committed_fixtures_and_manifest_valid(self) -> None:
         validate_dataset.validate_all_fixtures()
 
@@ -55,14 +112,11 @@ class BenchmarkInfrastructureTests(unittest.TestCase):
             version, flags, r, c, wl, dl = struct.unpack_from("<IIQQQQ", raw, 8)
             self.assertEqual((version, flags, r, c, wl, dl), (1, 1, rows, cols, cols, cols))
             self.assertEqual(len(raw), 48 + (rows * cols + cols) * 8 + cols)
-            # Check exact IEEE-754 LE row-major layout: element (1, 2) == 6.0
             elem_1_2 = struct.unpack_from("<d", raw, 48 + (1 * cols + 2) * 8)[0]
             self.assertEqual(elem_1_2, 6.0)
-            # Weights follow values at an 8-byte aligned offset
             w_off = 48 + rows * cols * 8
             self.assertEqual(w_off % 8, 0)
             self.assertEqual(list(struct.unpack_from("<3d", raw, w_off)), weights)
-            # Directions follow weights
             self.assertEqual(list(raw[w_off + cols * 8 :]), directions)
 
     def test_all_ten_distributions_generate_valid_datasets(self) -> None:
@@ -81,10 +135,8 @@ class BenchmarkInfrastructureTests(unittest.TestCase):
             tmp_dir = Path(tmp)
             e_const = generate.generate_dataset("S", "partial_constant_cols", tmp_dir)
             p_const = common.read_bmds(tmp_dir / e_const["file"])
-            # Column 2 is constant 42.0
             col2 = [p_const["values"][i * 10 + 2] for i in range(100)]
             self.assertEqual(set(col2), {42.0})
-            # Column 0 varies
             col0 = [p_const["values"][i * 10 + 0] for i in range(100)]
             self.assertGreater(len(set(col0)), 1)
 
@@ -100,26 +152,22 @@ class BenchmarkInfrastructureTests(unittest.TestCase):
             path = tmp_dir / entry["file"]
             raw = bytearray(path.read_bytes())
 
-            # Bad magic
             bad_magic = tmp_dir / "bad_magic.bmb"
             bad_magic.write_bytes(b"NOPE0001" + raw[8:])
             with self.assertRaises(ValueError):
                 common.read_bmds(bad_magic)
 
-            # Truncated file
             trunc = tmp_dir / "trunc.bmb"
             trunc.write_bytes(raw[:-3])
             with self.assertRaises(ValueError):
                 common.read_bmds(trunc)
 
-            # Bit flip detected via SHA-256
             flipped = tmp_dir / "flipped.bmb"
             data = bytearray(raw)
             data[48] ^= 0x01
             flipped.write_bytes(data)
             self.assertNotEqual(common.sha256_file(flipped), entry["file_sha256"])
 
-            # Invalid direction byte
             bad_dir = tmp_dir / "bad_dir.bmb"
             data = bytearray(raw)
             data[-1] = 2
@@ -127,7 +175,6 @@ class BenchmarkInfrastructureTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 common.read_bmds(bad_dir)
 
-            # Wrong weights/values lengths
             with self.assertRaises(ValueError):
                 common.write_bmds(tmp_dir / "bad_len.bmb", 2, 2, [1.0, 2.0], [1.0, 1.0], [0, 1])
             with self.assertRaises(ValueError):
@@ -135,8 +182,6 @@ class BenchmarkInfrastructureTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 common.write_bmds(tmp_dir / "bad_d.bmb", 2, 2, [1.0, 2.0, 3.0, 4.0], [1.0, 1.0], [0])
 
-            # Invalid fixtures: structural/numeric ones fail read_bmds(require_valid_dataset=True);
-            # all-constant matrix is structurally valid and rejected at normalize() time (NoVariation).
             manifest = json.loads(common.MANIFEST_PATH.read_text(encoding="utf-8"))
             for inv in manifest["invalid_boundary_fixtures"]:
                 inv_path = common.FIXTURES_DIR / inv["file"]
@@ -159,17 +204,17 @@ class BenchmarkInfrastructureTests(unittest.TestCase):
             self.assertEqual(parsed["file_sha256"], entry["file_sha256"])
 
     def test_results_schema_accepts_synthetic_and_rejects_bad_record(self) -> None:
-        synth_path = common.FIXTURES_DIR / "synthetic_result.fixture.json"
-        synth = json.loads(synth_path.read_text(encoding="utf-8"))
+        synth = _load_synthetic()
         self.assertTrue(synth["is_synthetic_fixture"])
+        self.assertFalse(common.is_eligible_for_ranking(synth))
         common.validate_result_record(synth)
 
-        bad = dict(synth)
+        bad = copy.deepcopy(synth)
         bad["raw_timing_ns"] = []
         with self.assertRaises(Exception):
             common.validate_result_record(bad)
 
-        bad2 = dict(synth)
+        bad2 = copy.deepcopy(synth)
         bad2["extra_untracked_field"] = 123
         with self.assertRaises(Exception):
             common.validate_result_record(bad2)
@@ -199,6 +244,228 @@ class BenchmarkInfrastructureTests(unittest.TestCase):
         )
         expected = json.loads((REPO_ROOT / "validation" / "expected.json").read_text(encoding="utf-8"))
         self.assertEqual(ref, expected)
+
+    # ---- M8C.1R regression tests ----
+
+    def test_reproduced_negative_timing_and_empty_accuracy_rejected(self) -> None:
+        bad = _load_synthetic()
+        bad["raw_timing_ns"] = [-1]
+        bad["accuracy_metrics"] = {}
+        with self.assertRaises(Exception):
+            common.validate_result_record(bad)
+
+    def test_missing_jsonschema_dependency_fails_closed(self) -> None:
+        real_import = builtins.__import__
+
+        def block_jsonschema(name, *args, **kwargs):
+            if name == "jsonschema" or name.startswith("jsonschema."):
+                raise ImportError("simulated missing jsonschema")
+            return real_import(name, *args, **kwargs)
+
+        builtins.__import__ = block_jsonschema
+        try:
+            with self.assertRaises(common.MissingValidationDependencyError):
+                common.validate_result_record(_load_synthetic())
+        finally:
+            builtins.__import__ = real_import
+
+    def test_schema_rejects_missing_required_and_bad_types_including_bool(self) -> None:
+        rec = _make_valid_real_record()
+        common.validate_result_record(rec)
+        self.assertTrue(common.is_eligible_for_ranking(rec))
+
+        missing = copy.deepcopy(rec)
+        del missing["dataset_sha256"]
+        with self.assertRaises(Exception):
+            common.validate_result_record(missing)
+
+        bool_as_int = copy.deepcopy(rec)
+        bool_as_int["thread_count"] = True
+        with self.assertRaises(Exception):
+            common.validate_result_record(bool_as_int)
+
+        bool_as_num = copy.deepcopy(rec)
+        bool_as_num["raw_timing_ns"] = [True, False]
+        with self.assertRaises(Exception):
+            common.validate_result_record(bool_as_num)
+
+        bad_nested = copy.deepcopy(rec)
+        bad_nested["hardware_profile"]["unexpected"] = "x"
+        with self.assertRaises(Exception):
+            common.validate_result_record(bad_nested)
+
+        bad_cov_obj = copy.deepcopy(rec)
+        bad_cov_obj["accuracy_metrics"]["coverage"]["unknown"] = 1
+        with self.assertRaises(Exception):
+            common.validate_result_record(bad_cov_obj)
+
+    def test_non_finite_json_and_in_memory_floats_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            for token in ("NaN", "Infinity", "-Infinity"):
+                p = Path(tmp) / f"bad_{token}.json"
+                raw = (common.FIXTURES_DIR / "synthetic_result.fixture.json").read_text(encoding="utf-8")
+                p.write_text(raw.replace('"raw_timing_ns": [0]', f'"raw_timing_ns": [{token}]'), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    common.load_and_validate_result_file(p)
+
+        for val in (math.nan, math.inf, -math.inf):
+            bad = _make_valid_real_record(raw_timing_ns=[val, 1.0])
+            with self.assertRaises(ValueError):
+                common.validate_result_record(bad)
+
+    def test_invalid_hashes_and_sample_count_mismatch_rejected(self) -> None:
+        bad_sha = _make_valid_real_record(dataset_sha256="XYZ" + "0" * 61)
+        with self.assertRaises(Exception):
+            common.validate_result_record(bad_sha)
+
+        bad_fnv = _make_valid_real_record(result_checksum="1234")
+        with self.assertRaises(Exception):
+            common.validate_result_record(bad_fnv)
+
+        mismatch = _make_valid_real_record(repetitions=3, raw_timing_ns=[10.0, 11.0])
+        with self.assertRaises(ValueError):
+            common.validate_result_record(mismatch)
+
+    def test_stratified_coverage_validation(self) -> None:
+        valid_spot = _make_valid_real_record()
+        valid_spot["accuracy_metrics"]["verification_scope"] = "stratified_spot_check"
+        valid_spot["accuracy_metrics"]["coverage"] = {
+            "target": "alternative_rows",
+            "checked_count": 3,
+            "total_count": 10,
+            "checked_indices": [],
+            "checked_rows": [0, 4, 9],
+            "checked_columns": [],
+            "by_object": None,
+        }
+        common.validate_result_record(valid_spot)
+
+        oob = copy.deepcopy(valid_spot)
+        oob["accuracy_metrics"]["coverage"]["checked_rows"] = [0, 4, 10]
+        with self.assertRaises(ValueError):
+            common.validate_result_record(oob)
+
+        dup = copy.deepcopy(valid_spot)
+        dup["accuracy_metrics"]["coverage"]["checked_rows"] = [0, 4, 4]
+        with self.assertRaises(Exception):
+            common.validate_result_record(dup)
+
+        bad_cnt = copy.deepcopy(valid_spot)
+        bad_cnt["accuracy_metrics"]["coverage"]["checked_count"] = 2
+        with self.assertRaises(ValueError):
+            common.validate_result_record(bad_cnt)
+
+        empty_spot = copy.deepcopy(valid_spot)
+        empty_spot["accuracy_metrics"]["coverage"]["checked_rows"] = []
+        with self.assertRaises(ValueError):
+            common.validate_result_record(empty_spot)
+
+        gt_total = copy.deepcopy(valid_spot)
+        gt_total["accuracy_metrics"]["coverage"]["checked_count"] = 11
+        with self.assertRaises(ValueError):
+            common.validate_result_record(gt_total)
+
+    def test_timeout_skipped_and_validation_failure_states(self) -> None:
+        valid_timeout = _make_valid_real_record(
+            execution_status="TIMEOUT",
+            validation_status="NOT_APPLICABLE",
+            repetitions=0,
+            raw_timing_ns=None,
+            result_checksum=None,
+            accuracy_metrics=None,
+            timeout_limit_ns=30_000_000_000,
+            elapsed_ns=30_050_000_000,
+            error_type="TimeoutError",
+            failure_reason="Exceeded 30s single-execution timeout.",
+        )
+        common.validate_result_record(valid_timeout)
+        self.assertFalse(common.is_eligible_for_ranking(valid_timeout))
+
+        bad_timeout = copy.deepcopy(valid_timeout)
+        bad_timeout["raw_timing_ns"] = [100.0]
+        with self.assertRaises(Exception):
+            common.validate_result_record(bad_timeout)
+
+        bad_timeout2 = copy.deepcopy(valid_timeout)
+        bad_timeout2["elapsed_ns"] = None
+        with self.assertRaises(Exception):
+            common.validate_result_record(bad_timeout2)
+
+        valid_skipped = _make_valid_real_record(
+            execution_status="SKIPPED",
+            validation_status="SKIPPED",
+            repetitions=0,
+            raw_timing_ns=None,
+            result_checksum=None,
+            accuracy_metrics=None,
+            error_type="PolicySkip",
+            failure_reason="Host memory below threshold for 10M-element matrix.",
+        )
+        common.validate_result_record(valid_skipped)
+        self.assertFalse(common.is_eligible_for_ranking(valid_skipped))
+
+        val_fail = _make_valid_real_record(
+            execution_status="FAIL",
+            validation_status="FAIL",
+            error_type="ValidationError",
+            failure_reason="Rank mismatch on tie boundary.",
+        )
+        common.validate_result_record(val_fail)
+        self.assertFalse(common.is_eligible_for_ranking(val_fail))
+
+        illegal_pass = _make_valid_real_record(execution_status="PASS", validation_status="FAIL")
+        with self.assertRaises(Exception):
+            common.validate_result_record(illegal_pass)
+
+    def test_synthetic_misuse_rejected(self) -> None:
+        bad_track = _make_valid_real_record(track="synthetic_only")
+        with self.assertRaises(Exception):
+            common.validate_result_record(bad_track)
+
+        bad_scope = _make_valid_real_record()
+        bad_scope["accuracy_metrics"]["verification_scope"] = "synthetic_only"
+        with self.assertRaises(ValueError):
+            common.validate_result_record(bad_scope)
+
+        bad_status = _make_valid_real_record(execution_status="SYNTHETIC")
+        with self.assertRaises(Exception):
+            common.validate_result_record(bad_status)
+
+    def test_workload_and_measurement_scope_applicability(self) -> None:
+        norm_ok = _make_valid_real_record(workload="normalize")
+        norm_ok["accuracy_metrics"]["weight_sum_abs_error"] = None
+        norm_ok["accuracy_metrics"]["rank_exact_match"] = None
+        common.validate_result_record(norm_ok)
+
+        norm_bad_rank = copy.deepcopy(norm_ok)
+        norm_bad_rank["accuracy_metrics"]["rank_exact_match"] = True
+        with self.assertRaises(ValueError):
+            common.validate_result_record(norm_bad_rank)
+
+        ew_bad_rank = _make_valid_real_record(workload="entropy_weights")
+        ew_bad_rank["accuracy_metrics"]["rank_exact_match"] = True
+        with self.assertRaises(ValueError):
+            common.validate_result_record(ew_bad_rank)
+
+        compile_ok = _make_valid_real_record(
+            measurement_scope="compile",
+            workload=None,
+            dataset_id=None,
+            dataset_sha256=None,
+            rows=None,
+            cols=None,
+            distribution=None,
+            accuracy_metrics=None,
+            result_checksum=None,
+            validation_status="NOT_APPLICABLE",
+        )
+        common.validate_result_record(compile_ok)
+        self.assertFalse(common.is_eligible_for_ranking(compile_ok))
+
+        compile_bad = copy.deepcopy(compile_ok)
+        compile_bad["validation_status"] = "PASS"
+        with self.assertRaises(ValueError):
+            common.validate_result_record(compile_bad)
 
 
 if __name__ == "__main__":

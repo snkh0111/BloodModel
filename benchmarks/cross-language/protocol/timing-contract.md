@@ -4,40 +4,66 @@
 
 These eight phases must **never** be merged into a single unexplained number:
 
-| Scope ID | What Is Included | Notes |
-|---|---|---|
-| `compile` | Toolchain compilation / build time | Cold build, reported separately |
-| `startup` | Process launch (`exec` to `main`) | Empty or no-op benchmark harness |
-| `runtime_init` | Interpreter / VM / library import initialization | e.g., `import numpy` |
-| `dataset_load` | Reading `.bin` file from disk & SHA-256 verification | Excluded from compute kernel timing |
-| `validation` | Input bounds/shape/finiteness checking alone | Reported separately when separable |
-| `core_kernel` | Pure computation on already-loaded, in-memory data | Primary algorithmic compute metric |
-| `end_to_end` | Validation + normalization + entropy + TOPSIS + ranking (no disk I/O) | Primary library API call metric |
-| `serialization` | Formatting / writing results to JSON/CSV/stdout | Excluded from compute kernel timing |
+| Scope ID | What Is Included | `accuracy_metrics` Required? | `result_checksum` Required on `PASS`? |
+|---|---|---|---|
+| `compile` | Toolchain compilation / build time | No (`null`, `validation_status: "NOT_APPLICABLE"`) | No (`null`) |
+| `startup` | Process launch (`exec` to `main`) | No (`null`, `validation_status: "NOT_APPLICABLE"`) | No (`null`) |
+| `runtime_init` | Interpreter / VM / library import initialization (e.g. `import numpy`) | No (`null`, `validation_status: "NOT_APPLICABLE"`) | No (`null`) |
+| `dataset_load` | Reading `.bmb` file from disk & SHA-256 verification | Optional (`null` allowed) | Optional (`null` allowed) |
+| `validation` | Input bounds/shape/finiteness checking alone | Optional (`null` allowed) | Optional (`null` allowed) |
+| `core_kernel` | Pure computation on already-loaded, in-memory data | **Yes** (`validation_status: "PASS"`) | **Yes** |
+| `end_to_end` | Validation + normalization + entropy + TOPSIS + ranking (no disk I/O) | **Yes** (`validation_status: "PASS"`) | **Yes** |
+| `serialization` | Formatting / writing results to JSON/CSV/stdout | No (`null`, `validation_status: "NOT_APPLICABLE"`) | Optional (`null` allowed) |
 
-## 2. Sampling, Warmup & Timer Rules
+## 2. Sampling, Warmup, Units & Sample Semantics
 
 - **Clock:** Monotonic high-resolution clock only (`std::time::Instant` / `CLOCK_MONOTONIC` / `time.perf_counter_ns` / Blood monotonic bench timer). Never use wall-clock UTC time for durations.
-- **Units:** Raw samples in `results-schema.json` are strictly **nanoseconds (`ns`, integer or float)** inside `raw_timing_ns`. Conversions to µs/ms/s happen only at presentation time.
-- **Minimum timed window:** For small matrices (`XS`, `S`), batch iterations inside one sample until elapsed time `>= 10 ms` (or use the harness loop dividing by `batch_iters`, recorded explicitly).
-- **Warmup:** Excluded from recorded samples — `>= 100 ms` or `>= 5` full executions (whichever is greater for large shapes; `>= 3` for `10M`-element shapes if runtime exceeds 1 s per iteration).
-- **Sample counts (target minimums for M8C.3):**
+- **Units:** Raw samples are strictly **nanoseconds** (`timing_unit: "ns"`, `raw_timing_ns`); memory values are strictly **bytes** (`memory_unit: "bytes"`).
+- **Sample semantics:** `raw_timing_ns[i]` is the elapsed time for `batch_iterations_per_sample` iterations; `per_iteration_ns = raw_timing_ns[i] / batch_iterations_per_sample`. For `execution_status: "PASS"`, `len(raw_timing_ns) == repetitions` and `repetitions >= 1`.
+- **Minimum timed window:** For small matrices (`XS`, `S`), batch iterations inside one sample until elapsed time `>= 10 ms`.
+- **Warmup:** Excluded from recorded samples — `>= 100 ms` or `>= 5` full executions (whichever is greater; `>= 3` for `10M`-element shapes if runtime exceeds 1 s per iteration).
+- **Target sample counts (M8C.3):**
   - `XS`, `S`, `M`, `W1`: `>= 30` independent samples
   - `L`, `W2`: `>= 20` independent samples
   - `XL`, `XXL`, `ISO3`, `W3` (`10M` elements): `>= 10` independent samples
-- **Cold vs. hot start:** Clearly label `cold` (fresh process per measurement) vs. `warm` (repeated inside one resident process).
+- **Cold vs. hot start:** Explicitly label `start_mode` as `cold` (fresh process) or `warm` (resident process loop).
 
-## 3. Execution Controls
+## 3. Dead-Code Elimination (DCE) & Checksum Scope
 
-- **Threads:** Primary matrix is strictly **single-threaded (`threads = 1`)**. Explicitly set `OMP_NUM_THREADS=1`, `OPENBLAS_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, `NUMEXPR_NUM_THREADS=1`, `VECLIB_MAXIMUM_THREADS=1`, and Blood/Rust single-thread modes. Multi-threaded runs belong in a separate table.
-- **CPU affinity:** Pin to one physical core when supported (`taskset -c` on Linux, `ProcessorAffinity` on Windows); disclose when unpinned (e.g., cloud CI).
+Reading only the final iteration's output after a timed loop is **insufficient** to prevent optimizing compilers from hoisting or collapsing invariant loop iterations. Every implementation must satisfy all of the following:
+
+1. **Per-iteration observable sink:** Every timed iteration must pass its computed result (or a lightweight sink value such as a representative element/pointer) through a verified compiler barrier (`std::hint::black_box` in Rust, Blood `black_box`, or an equivalent opaque volatile/external sink) **or** vary an un-hoistable input barrier without changing the workload math.
+2. **Prevent loop-invariant hoisting:** Verify in M8C.2/M8C.3 that elapsed time scales linearly with `batch_iterations_per_sample` (e.g., 10× batch takes ~10× time, not ~1×).
+3. **Decouple digest from iteration count:** Compute the full **FNV-1a 64-bit checksum** once outside the hot timed loop (never inside one language's hot loop if other languages omit it, and never accumulated across auto-tuned iteration counts).
+4. **Checksum scope (`checksum_scope: "same_implementation_determinism_only"`):**
+   - Identical repeated runs of the **same** implementation should produce matching FNV-1a checksums to detect nondeterminism or corruption.
+   - **Do NOT require identical raw binary FNV-1a checksums across different languages.** Legitimate FMA contraction, summation order, and IEEE-754 rounding differences produce different bit patterns while remaining mathematically equivalent. Cross-language correctness is governed strictly by `numerical-contract.md`.
+
+## 4. Timeout Policy (Frozen Before Formal Runs)
+
+Initial single-execution timeout policy (may be adjusted **uniformly** after pilot runs and frozen before formal M8C.3 collection—never selectively tuned per language):
+
+| Matrix Scale Group | Single-Run Timeout |
+|---|---|
+| `XS`, `S`, `M` | `30 s` (`30_000_000_000 ns`) |
+| `L`, `W1`, `W2` | `60 s` (`60_000_000_000 ns`) |
+| `10M`-element shapes (`XL`, `XXL`, `ISO3`, `W3`) | `120 s` (`120_000_000_000 ns`) |
+
+When a timeout occurs:
+- Record `execution_status: "TIMEOUT"`, `validation_status: "NOT_APPLICABLE"` (or `"SKIPPED"`), `error_type: "TimeoutError"`, non-empty `failure_reason`, `timeout_limit_ns`, and actual `elapsed_ns`.
+- Set `raw_timing_ns: null` and `result_checksum: null` — never fabricate timing samples or checksums.
+- Exclude `TIMEOUT`, `FAIL`, `SKIPPED`, `OUT_OF_MEMORY`, `UNSUPPORTED`, and `SYNTHETIC` records from performance statistics and speedup ratios.
+
+## 5. Execution Controls & Host Separation
+
+- **Threads:** Primary matrix is strictly **single-threaded (`threads = 1`)** with `OMP_NUM_THREADS=1`, `OPENBLAS_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, `NUMEXPR_NUM_THREADS=1`, `VECLIB_MAXIMUM_THREADS=1`, `RAYON_NUM_THREADS=1`. Multi-threaded runs belong in a separate table.
+- **CPU affinity:** Pin to one physical core when supported (`taskset -c` on Linux, `ProcessorAffinity` on Windows); disclose when unpinned.
 - **GC handling:** For Python, record whether cyclic GC is active or disabled during `core_kernel`; do not silently disable GC for `end_to_end`.
-- **Dead-code elimination (DCE) prevention:** Every run must consume the full output via a deterministic **FNV-1a 64-bit checksum** over the returned arrays (`weights`, `entropy`, `scores`, `ranks`, etc.) computed **once after** the timed loop or stored into a language `black_box` sink—never accumulated across auto-tuned iteration counts.
-- **Process isolation & interleaving:** Run implementations in isolated processes and **interleave/randomize** execution order across rounds to reduce thermal drift and background OS bias.
-- **Memory (Peak RSS):** Measure process Peak RSS separately (e.g., `/usr/bin/time -v` / `getrusage` on Linux, `GetProcessMemoryInfo` / `PeakWorkingSetSize` on Windows) so allocator instrumentation never perturbs `core_kernel` timing.
-- **Outliers & throttling:** Never silently drop outliers. Retain **all** raw samples in `raw_timing_ns`, report median, IQR (p25–p75), p95, min/max, bootstrap 95% CI, and note any detected thermal throttling or unusual system load.
-
-## 4. Host Comparison Rules
-
-- Never combine absolute timings from different physical machines (e.g., Windows host vs. Linux host) into a single cross-language speed ranking.
-- GitHub Actions runners are shared, noisy virtualized machines suitable **only** for functional smoke tests and CI checks—not publishable performance rankings.
+- **Process isolation & interleaving:** Run implementations in isolated processes and interleave/randomize run order across rounds.
+- **Memory (Peak RSS):** Measure Peak RSS separately (`getrusage` / `/usr/bin/time -v` on Linux, `GetProcessMemoryInfo` on Windows) so instrumentation never perturbs `core_kernel`.
+- **Outliers & throttling:** Retain all raw samples; never silently drop outliers.
+- **Platform roles (approved M8C.1R decisions):**
+  - **Windows local host:** Primary platform for the first complete M8C.3 study.
+  - **Linux (`snkh`):** Subsequent independent reproduction platform.
+  - **GitHub Actions:** Functional, numerical parity, and small smoke tests **only** (never publishable performance rankings).
+  - Never merge absolute timings from different physical machines into a single ranking table.

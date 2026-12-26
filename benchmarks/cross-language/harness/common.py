@@ -1,4 +1,4 @@
-"""Shared constants, BMDS0001 binary I/O, SplitMix64 PRNG, and schema helpers."""
+"""Shared constants, BMDS0001 binary I/O, SplitMix64 PRNG, and strict schema validation."""
 from __future__ import annotations
 
 import hashlib
@@ -15,6 +15,7 @@ FIXTURES_DIR = DATASETS_DIR / "fixtures"
 GENERATED_DIR = DATASETS_DIR / "generated"
 MANIFEST_PATH = DATASETS_DIR / "manifest.json"
 RESULTS_SCHEMA_PATH = PROTOCOL_DIR / "results-schema.json"
+RESULTS_SCHEMA_VERSION = "2.0.0"
 
 MAGIC = b"BMDS0001"
 FORMAT_VERSION = 1
@@ -38,6 +39,9 @@ VALID_DISTRIBUTIONS = (
     "correlated_criteria",
 )
 
+MATH_SCOPES = frozenset({"core_kernel", "end_to_end"})
+NON_ALGORITHMIC_SCOPES = frozenset({"compile", "startup", "runtime_init", "dataset_load", "serialization"})
+
 SHAPE_SPECS: dict[str, tuple[int, int, str]] = {
     "XS": (10, 5, "overhead_dispatch"),
     "S": (100, 10, "l1_cache"),
@@ -50,6 +54,10 @@ SHAPE_SPECS: dict[str, tuple[int, int, str]] = {
     "ISO3": (10000, 1000, "balanced_wide_iso_element_3"),
     "W3": (1000, 10000, "ultra_wide_iso_element_4"),
 }
+
+
+class MissingValidationDependencyError(RuntimeError):
+    """Raised when required JSON Schema validation dependency is unavailable."""
 
 
 class SplitMix64:
@@ -213,21 +221,222 @@ def read_bmds(path: Path, *, require_valid_dataset: bool = True) -> dict[str, An
     }
 
 
-def validate_result_record(record: dict[str, Any], schema_path: Path = RESULTS_SCHEMA_PATH) -> None:
-    """Validate a result JSON record against results-schema.json."""
-    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+def _reject_json_constant(token: str) -> Any:
+    raise ValueError(f"Non-finite JSON constant rejected: {token!r}")
+
+
+def _assert_no_non_finite_floats(obj: Any, path: str = "$") -> None:
+    if isinstance(obj, float):
+        if not math.isfinite(obj):
+            raise ValueError(f"Non-finite float at {path}: {obj!r}")
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            _assert_no_non_finite_floats(v, f"{path}.{k}")
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            _assert_no_non_finite_floats(v, f"{path}[{i}]")
+
+
+def _is_strict_int(val: Any) -> bool:
+    return isinstance(val, int) and not isinstance(val, bool)
+
+
+def load_json_strict(path: Path) -> Any:
+    """Parse JSON while strictly rejecting NaN, Infinity, and -Infinity."""
+    return json.loads(path.read_text(encoding="utf-8"), parse_constant=_reject_json_constant)
+
+
+def _require_draft202012_validator() -> Any:
     try:
-        import jsonschema  # type: ignore[import-untyped]
-    except ImportError:
-        missing = [k for k in schema["required"] if k not in record]
-        if missing:
-            raise ValueError(f"missing required keys: {missing}")
-        extra = [k for k in record if k not in schema["properties"]]
-        if extra:
-            raise ValueError(f"unexpected keys: {extra}")
-        if record["schema_version"] != "1.0.0":
-            raise ValueError(f"invalid schema_version: {record['schema_version']!r}")
-        if not isinstance(record["raw_timing_ns"], list) or not record["raw_timing_ns"]:
-            raise ValueError("raw_timing_ns must be a non-empty list")
-        return
-    jsonschema.validate(instance=record, schema=schema)
+        from jsonschema import Draft202012Validator  # type: ignore[import-untyped]
+    except ImportError as exc:
+        raise MissingValidationDependencyError(
+            "Missing required dependency 'jsonschema' (Draft 2020-12 validator). "
+            "Install benchmarks/cross-language/requirements-validation.txt before "
+            "validating benchmark result records; silent fallback is prohibited."
+        ) from exc
+    return Draft202012Validator
+
+
+def _expected_object_total(target: str, rows: int | None, cols: int | None) -> int | None:
+    if rows is None or cols is None:
+        return None
+    if target == "matrix_elements":
+        return rows * cols
+    if target in ("criteria_columns", "weights"):
+        return cols
+    if target in ("alternative_rows", "scores", "ranks"):
+        return rows
+    return None
+
+
+def _validate_coverage_semantics(
+    accuracy: dict[str, Any],
+    rows: int | None,
+    cols: int | None,
+    is_synthetic: bool,
+) -> None:
+    cov = accuracy["coverage"]
+    checked_count = cov["checked_count"]
+    total_count = cov["total_count"]
+    target = cov["target"]
+    if not _is_strict_int(checked_count) or not _is_strict_int(total_count):
+        raise ValueError("coverage counts must be strict integers (not bool)")
+    if checked_count > total_count:
+        raise ValueError(f"coverage.checked_count ({checked_count}) > total_count ({total_count})")
+
+    expected_total = _expected_object_total(target, rows, cols)
+    if expected_total is not None and total_count != expected_total:
+        raise ValueError(
+            f"coverage.total_count ({total_count}) != expected {expected_total} for target={target!r}"
+        )
+
+    for key in ("checked_indices", "checked_rows", "checked_columns"):
+        items = cov[key]
+        if any(not _is_strict_int(x) or x < 0 for x in items):
+            raise ValueError(f"coverage.{key} entries must be non-negative strict integers")
+        if len(set(items)) != len(items):
+            raise ValueError(f"coverage.{key} contains duplicate indices")
+
+    if expected_total is not None:
+        for idx in cov["checked_indices"]:
+            if idx >= expected_total:
+                raise ValueError(f"coverage.checked_indices entry {idx} out of bounds [0, {expected_total})")
+    if rows is not None:
+        for r in cov["checked_rows"]:
+            if r >= rows:
+                raise ValueError(f"coverage.checked_rows entry {r} out of bounds [0, {rows})")
+    if cols is not None:
+        for c in cov["checked_columns"]:
+            if c >= cols:
+                raise ValueError(f"coverage.checked_columns entry {c} out of bounds [0, {cols})")
+
+    scope = accuracy["verification_scope"]
+    if not is_synthetic and scope == "synthetic_only":
+        raise ValueError("Non-synthetic record must not use verification_scope='synthetic_only'")
+
+    if scope == "stratified_spot_check":
+        if not (cov["checked_indices"] or cov["checked_rows"] or cov["checked_columns"]):
+            raise ValueError(
+                "stratified_spot_check requires non-empty checked_indices, checked_rows, or checked_columns"
+            )
+        if target != "multiple" and cov["checked_indices"] and checked_count != len(cov["checked_indices"]):
+            raise ValueError(
+                f"coverage.checked_count ({checked_count}) != len(checked_indices) ({len(cov['checked_indices'])})"
+            )
+        if target == "alternative_rows" and cov["checked_rows"] and not cov["checked_indices"]:
+            if checked_count != len(cov["checked_rows"]):
+                raise ValueError(
+                    f"coverage.checked_count ({checked_count}) != len(checked_rows) ({len(cov['checked_rows'])})"
+                )
+        if target == "criteria_columns" and cov["checked_columns"] and not cov["checked_indices"]:
+            if checked_count != len(cov["checked_columns"]):
+                raise ValueError(
+                    f"coverage.checked_count ({checked_count}) != len(checked_columns) ({len(cov['checked_columns'])})"
+                )
+
+    by_obj = cov["by_object"]
+    if by_obj is not None:
+        for obj_name, obj_cov in by_obj.items():
+            cc = obj_cov["checked_count"]
+            tc = obj_cov["total_count"]
+            if cc > tc:
+                raise ValueError(f"coverage.by_object.{obj_name}: checked_count ({cc}) > total_count ({tc})")
+            exp = _expected_object_total(obj_name, rows, cols)
+            if exp is not None and tc != exp:
+                raise ValueError(f"coverage.by_object.{obj_name}: total_count ({tc}) != expected {exp}")
+
+
+def _validate_cross_field_semantics(record: dict[str, Any]) -> None:
+    exec_status = record["execution_status"]
+    val_status = record["validation_status"]
+    scope = record["measurement_scope"]
+    workload = record["workload"]
+    is_synthetic = record["is_synthetic_fixture"]
+    raw_timing = record["raw_timing_ns"]
+    repetitions = record["repetitions"]
+    accuracy = record["accuracy_metrics"]
+
+    # Strict bool-as-int guard on numeric counters
+    for key in ("thread_count", "warmup_iterations", "repetitions", "batch_iterations_per_sample"):
+        if not _is_strict_int(record[key]):
+            raise ValueError(f"{key} must be a strict integer (not bool)")
+
+    if exec_status == "PASS":
+        if raw_timing is None or len(raw_timing) != repetitions:
+            actual_len = None if raw_timing is None else len(raw_timing)
+            raise ValueError(
+                f"PASS record requires len(raw_timing_ns) ({actual_len}) == repetitions ({repetitions})"
+            )
+
+    if exec_status == "TIMEOUT":
+        if record["timeout_limit_ns"] is None or record["elapsed_ns"] is None:
+            raise ValueError("TIMEOUT record requires non-null timeout_limit_ns and elapsed_ns")
+
+    # Workload-specific metric applicability
+    if accuracy is not None:
+        _validate_coverage_semantics(accuracy, record["rows"], record["cols"], is_synthetic)
+        if not is_synthetic and scope in MATH_SCOPES:
+            if workload == "normalize":
+                if accuracy["rank_exact_match"] is not None:
+                    raise ValueError("normalize workload must set rank_exact_match=null")
+                if accuracy["weight_sum_abs_error"] is not None:
+                    raise ValueError("normalize workload must set weight_sum_abs_error=null")
+            elif workload == "entropy_weights":
+                if accuracy["rank_exact_match"] is not None:
+                    raise ValueError("entropy_weights workload must set rank_exact_match=null")
+            elif workload in ("topsis", "entropy_topsis") and val_status == "PASS":
+                if accuracy["rank_exact_match"] is not True:
+                    raise ValueError(f"{workload} with validation_status=PASS requires rank_exact_match=true")
+
+    # Non-algorithmic scopes should not claim mathematical accuracy validation unless synthetic
+    if not is_synthetic and scope in NON_ALGORITHMIC_SCOPES and scope != "serialization":
+        if accuracy is not None:
+            raise ValueError(f"Non-algorithmic measurement_scope={scope!r} must set accuracy_metrics=null")
+        if val_status not in ("NOT_APPLICABLE", "SKIPPED"):
+            raise ValueError(
+                f"Non-algorithmic measurement_scope={scope!r} requires validation_status='NOT_APPLICABLE' or 'SKIPPED'"
+            )
+
+    # Validation failure must never claim execution PASS on mathematical scopes
+    if val_status == "FAIL" and scope in MATH_SCOPES and exec_status == "PASS":
+        raise ValueError("Mathematical scope cannot report execution_status='PASS' when validation_status='FAIL'")
+
+
+def validate_result_record(record: dict[str, Any], schema_path: Path = RESULTS_SCHEMA_PATH) -> None:
+    """Strictly validate a result record against Draft 2020-12 schema and semantic rules.
+
+    Never falls back silently when ``jsonschema`` is missing.
+    """
+    validator_cls = _require_draft202012_validator()
+    _assert_no_non_finite_floats(record)
+    schema = load_json_strict(schema_path)
+    validator_cls.check_schema(schema)
+    validator = validator_cls(schema)
+    validator.validate(record)
+    _validate_cross_field_semantics(record)
+
+
+def load_and_validate_result_file(path: Path, schema_path: Path = RESULTS_SCHEMA_PATH) -> dict[str, Any]:
+    """Load a result JSON file strictly (rejecting NaN/Infinity) and validate it."""
+    record = load_json_strict(path)
+    if not isinstance(record, dict):
+        raise ValueError(f"{path}: result record must be a JSON object")
+    validate_result_record(record, schema_path=schema_path)
+    return record
+
+
+def is_eligible_for_ranking(record: dict[str, Any]) -> bool:
+    """Return True iff record is a validated, non-synthetic PASS measurement."""
+    try:
+        validate_result_record(record)
+    except (ValueError, MissingValidationDependencyError):
+        return False
+    except Exception:
+        return False
+    return (
+        record["is_synthetic_fixture"] is False
+        and record["execution_status"] == "PASS"
+        and record["validation_status"] == "PASS"
+        and record["measurement_scope"] in MATH_SCOPES
+    )

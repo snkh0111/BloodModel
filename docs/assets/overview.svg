@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 356" width="920" height="356" role="img" aria-labelledby="bm-title bm-desc">
+  <title id="bm-title">BloodModel v0.1.0 — Entropy-TOPSIS Decision Workflow and Equipment Example</title>
+  <desc id="bm-desc">Computed comparison on validation/case.csv (3 devices: A, B, C; performance (benefit), cost (cost)). Equal weights [0.5000, 0.5000] tie A and C at rank 1 (score 0.5000). Shannon entropy weights [0.4358, 0.5642] place A first (0.5642), C second (0.4358), and B third (0.3529).</desc>
+  <defs>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#e05252"/>
+      <stop offset="100%" stop-color="#58a6ff"/>
+    </linearGradient>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; }
+    </style>
+  </defs>
+
+  <!-- Outer card -->
+  <rect x="1" y="1" width="918" height="354" rx="12" fill="#0d1117" stroke="#30363d" stroke-width="1.5"/>
+  <rect x="1" y="1" width="918" height="4" rx="2" fill="url(#accent)"/>
+
+  <!-- Header -->
+  <text x="32" y="42" fill="#f0f6fc" font-size="22" font-weight="700" letter-spacing="-0.3">BloodModel</text>
+  <rect x="166" y="25" width="52" height="20" rx="10" fill="#21262d" stroke="#30363d"/>
+  <text x="192" y="39" fill="#c9d1d9" font-size="11" font-weight="600" text-anchor="middle" class="mono">v0.1.0</text>
+  <text x="32" y="63" fill="#8b949e" font-size="12.5">Native Blood MCDM library · Min-max normalization · Shannon entropy weighting · TOPSIS</text>
+  <text x="888" y="40" fill="#8b949e" font-size="11" text-anchor="end" class="mono">Blood 0.0.23 · zero runtime deps</text>
+  <text x="888" y="59" fill="#ff7b72" font-size="11" text-anchor="end" class="mono">301 cases · 147,964 checks · 58 tests</text>
+
+  <!-- Pipeline strip -->
+  <line x1="32" y1="80" x2="888" y2="80" stroke="#21262d" stroke-width="1"/>
+  <g font-size="11.5" font-weight="600" text-anchor="middle">
+    <rect x="32" y="92" width="176" height="26" rx="6" fill="#161b22" stroke="#30363d"/>
+    <text x="120" y="109" fill="#c9d1d9" class="mono">1. DecisionMatrix</text>
+    <text x="224" y="109" fill="#6e7681">→</text>
+    <rect x="240" y="92" width="184" height="26" rx="6" fill="#161b22" stroke="#30363d"/>
+    <text x="332" y="109" fill="#c9d1d9" class="mono">2. normalize()</text>
+    <text x="440" y="109" fill="#6e7681">→</text>
+    <rect x="456" y="92" width="206" height="26" rx="6" fill="#161b22" stroke="#30363d"/>
+    <text x="559" y="109" fill="#c9d1d9" class="mono">3. entropy_weights()</text>
+    <text x="678" y="109" fill="#6e7681">→</text>
+    <rect x="694" y="92" width="194" height="26" rx="6" fill="#1e1417" stroke="#e05252" stroke-opacity="0.7"/>
+    <text x="791" y="109" fill="#ff7b72" class="mono">4. topsis() &amp; ranks</text>
+  </g>
+
+  <!-- Left panel: Criterion weights -->
+  <rect x="32" y="130" width="420" height="190" rx="8" fill="#161b22" stroke="#30363d"/>
+  <text x="50" y="154" fill="#f0f6fc" font-size="13" font-weight="600">Criterion weights (validation/case.csv)</text>
+  <text x="50" y="171" fill="#8b949e" font-size="10.5">Sample dispersion shifts weight from performance (+) to cost (−)</text>
+
+  <!-- Legend -->
+  <rect x="50" y="186" width="10" height="10" rx="2" fill="#58a6ff" fill-opacity="0.82"/>
+  <text x="65" y="195" fill="#c9d1d9" font-size="11">Performance (+)</text>
+  <rect x="164" y="186" width="10" height="10" rx="2" fill="#e05252"/>
+  <text x="179" y="195" fill="#c9d1d9" font-size="11">Cost (−)</text>
+
+  <!-- Equal weight bar -->
+  <text x="50" y="220" fill="#8b949e" font-size="11">Equal</text>
+  <rect x="128" y="208" width="145.0" height="18" rx="3" fill="#58a6ff" fill-opacity="0.82"/>
+  <rect x="275.00" y="208" width="143.00" height="18" rx="3" fill="#e05252" fill-opacity="0.88"/>
+  <text x="200.5" y="221" fill="#0d1117" font-size="10.5" font-weight="700" text-anchor="middle">50.0%</text>
+  <text x="345.5" y="221" fill="#0d1117" font-size="10.5" font-weight="700" text-anchor="middle">50.0%</text>
+
+  <!-- Entropy weight bar -->
+  <text x="50" y="256" fill="#e6edf3" font-size="11" font-weight="600">Entropy</text>
+  <rect x="128" y="244" width="126.39" height="18" rx="3" fill="#58a6ff" fill-opacity="0.82"/>
+  <rect x="256.39" y="244" width="161.61" height="18" rx="3" fill="#e05252"/>
+  <text x="191.2" y="257" fill="#0d1117" font-size="10.5" font-weight="700" text-anchor="middle">43.58%</text>
+  <text x="336.2" y="257" fill="#0d1117" font-size="10.5" font-weight="700" text-anchor="middle">56.42%</text>
+
+  <!-- Entropy note -->
+  <text x="50" y="287" fill="#8b949e" font-size="10.5" class="mono">H(perf) = 0.579380   H(cost) = 0.455486</text>
+  <text x="50" y="305" fill="#6e7681" font-size="10">Entropy weights reflect sample dispersion, not stakeholder preference.</text>
+
+  <!-- Right panel: Scores & ranks -->
+  <rect x="468" y="130" width="420" height="190" rx="8" fill="#161b22" stroke="#30363d"/>
+  <text x="488" y="146" fill="#f0f6fc" font-size="12.5" font-weight="600" dy="0">Alternative scores &amp; ranks</text>
+  <rect x="708" y="137" width="8" height="8" rx="2" fill="#58a6ff" fill-opacity="0.82"/>
+  <text x="720" y="145" fill="#8b949e" font-size="10">Equal</text>
+  <rect x="762" y="137" width="8" height="8" rx="2" fill="#e05252"/>
+  <text x="774" y="145" fill="#8b949e" font-size="10">Entropy (#1 red)</text>
+  
+    <text x="488" y="166" fill="#e6edf3" font-size="14" font-weight="600">A</text>
+    <text x="488" y="182" fill="#8b949e" font-size="10.5">60 / 100</text>
+    <rect x="556" y="154" width="248" height="12" rx="3" fill="#21262d"/>
+    <rect x="556" y="154" width="124.0" height="12" rx="3" fill="#58a6ff" fill-opacity="0.82"/>
+    <text x="687.0" y="164" fill="#8b949e" font-size="10.5">0.5000  #1</text>
+    <rect x="556" y="171" width="248" height="12" rx="3" fill="#21262d"/>
+    <rect x="556" y="171" width="139.92" height="12" rx="3" fill="#e05252"/>
+    <text x="702.9" y="181" fill="#e6edf3" font-size="10.5" font-weight="600">0.5642</text>
+    <rect x="854" y="167" width="32" height="19" rx="9" fill="#3d1d22" stroke="#e05252" stroke-width="1"/>
+    <text x="870" y="180" fill="#ff7b72" font-size="10.5" font-weight="600" text-anchor="middle">#1</text>
+    <text x="488" y="222" fill="#e6edf3" font-size="14" font-weight="600">B</text>
+    <text x="488" y="238" fill="#8b949e" font-size="10.5">75 / 130</text>
+    <rect x="556" y="210" width="248" height="12" rx="3" fill="#21262d"/>
+    <rect x="556" y="210" width="94.93" height="12" rx="3" fill="#58a6ff" fill-opacity="0.82"/>
+    <text x="657.9" y="220" fill="#8b949e" font-size="10.5">0.3828  #3</text>
+    <rect x="556" y="227" width="248" height="12" rx="3" fill="#21262d"/>
+    <rect x="556" y="227" width="87.52" height="12" rx="3" fill="#9aa5b1"/>
+    <text x="650.5" y="237" fill="#e6edf3" font-size="10.5" font-weight="600">0.3529</text>
+    <rect x="854" y="223" width="32" height="19" rx="9" fill="#21262d" stroke="#30363d" stroke-width="1"/>
+    <text x="870" y="236" fill="#c9d1d9" font-size="10.5" font-weight="600" text-anchor="middle">#3</text>
+    <text x="488" y="278" fill="#e6edf3" font-size="14" font-weight="600">C</text>
+    <text x="488" y="294" fill="#8b949e" font-size="10.5">90 / 140</text>
+    <rect x="556" y="266" width="248" height="12" rx="3" fill="#21262d"/>
+    <rect x="556" y="266" width="124.0" height="12" rx="3" fill="#58a6ff" fill-opacity="0.82"/>
+    <text x="687.0" y="276" fill="#8b949e" font-size="10.5">0.5000  #1</text>
+    <rect x="556" y="283" width="248" height="12" rx="3" fill="#21262d"/>
+    <rect x="556" y="283" width="108.08" height="12" rx="3" fill="#9aa5b1"/>
+    <text x="671.1" y="293" fill="#e6edf3" font-size="10.5" font-weight="600">0.4358</text>
+    <rect x="854" y="279" width="32" height="19" rx="9" fill="#21262d" stroke="#30363d" stroke-width="1"/>
+    <text x="870" y="292" fill="#c9d1d9" font-size="10.5" font-weight="600" text-anchor="middle">#2</text>
+
+  <!-- Footer -->
+  <text x="32" y="340" fill="#6e7681" font-size="10.5" class="mono">Source: validation/case.csv + validation/expected.json (50-digit Python Decimal) · Regenerate: python3 docs/assets/generate_overview_svg.py</text>
+</svg>

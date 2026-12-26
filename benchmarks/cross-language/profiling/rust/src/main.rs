@@ -455,7 +455,16 @@ fn main() {
                     let t0 = Instant::now();
                     xs.sort_by(|a, b| if a > b { Ordering::Less } else if a < b { Ordering::Greater } else { Ordering::Equal });
                     let dt = t0.elapsed().as_nanos() as u64;
-                    let ok = xs.windows(2).all(|w| w[0] >= w[1]);
+                    let mut s1 = 0u64; let mut x1 = 0u64; let mut h1 = 0u64;
+                    let mut s2 = 0u64; let mut x2 = 0u64; let mut h2 = 0u64;
+                    let mut ok = xs.len() == n;
+                    for k in 0..n {
+                        if k > 0 && xs[k - 1] < xs[k] { ok = false; }
+                        let b1 = scores[k].to_bits(); let b2 = xs[k].to_bits();
+                        s1 = s1.wrapping_add(b1); x1 ^= b1; h1 = h1.wrapping_add(b1.wrapping_mul(b1 ^ 0x9e3779b97f4a7c15));
+                        s2 = s2.wrapping_add(b2); x2 ^= b2; h2 = h2.wrapping_add(b2.wrapping_mul(b2 ^ 0x9e3779b97f4a7c15));
+                    }
+                    ok &= s1 == s2 && x1 == x2 && h1 == h2;
                     (dt, black_box(xs[0].to_bits() ^ xs[n - 1].to_bits()), ok)
                 }
                 "index" => {
@@ -467,7 +476,13 @@ fn main() {
                         if sa > sb { Ordering::Less } else if sa < sb { Ordering::Greater } else { Ordering::Equal }
                     });
                     let dt = t0.elapsed().as_nanos() as u64;
-                    let ok = order.windows(2).all(|w| scores[w[0] as usize] >= scores[w[1] as usize]);
+                    let mut seen = vec![false; n];
+                    let mut ok = order.len() == n;
+                    for k in 0..n {
+                        let idx = order[k] as usize;
+                        if idx >= n || seen[idx] { ok = false; } else { seen[idx] = true; }
+                        if k > 0 && scores[order[k - 1] as usize] < scores[idx] { ok = false; }
+                    }
                     (dt, black_box(order[0] ^ order[n - 1]), ok)
                 }
                 "record" => {
@@ -475,7 +490,13 @@ fn main() {
                     let t0 = Instant::now();
                     recs.sort_by(|a, b| if a.score > b.score { Ordering::Less } else if a.score < b.score { Ordering::Greater } else { Ordering::Equal });
                     let dt = t0.elapsed().as_nanos() as u64;
-                    let ok = recs.windows(2).all(|w| w[0].score >= w[1].score);
+                    let mut seen = vec![false; n];
+                    let mut ok = recs.len() == n;
+                    for k in 0..n {
+                        let idx = recs[k].idx as usize;
+                        if idx >= n || seen[idx] || scores[idx] != recs[k].score { ok = false; } else { seen[idx] = true; }
+                        if k > 0 && recs[k - 1].score < recs[k].score { ok = false; }
+                    }
                     (dt, black_box(recs[0].idx ^ recs[n - 1].idx), ok)
                 }
                 "rank_scan" => {

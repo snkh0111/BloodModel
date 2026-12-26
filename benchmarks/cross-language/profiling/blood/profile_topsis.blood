@@ -1,5 +1,10 @@
 namespace bm_profile_blood
 
+// NOTE: This profiling harness assumes ALREADY-VALIDATED finite [0, 1] inputs
+// (not a replacement for production error-enum handling on malformed inputs).
+// Any out-of-range/non-finite value sets bounds_ok=false explicitly rather than
+// being silently ignored.
+
 @derive(Copy)
 priv struct CompSum { hi: f64, lo: f64 }
 
@@ -151,14 +156,18 @@ priv fn topsis_uninstrumented(m: Normalized) -> TopsisOut {
     // Phase A: checked_bounds (faithful mirror of packages/mcdm/topsis.blood)
     let lo = Vec.filled<f64>(cols, 1.0)
     let hi = Vec.filled<f64>(cols, 0.0)
+    let ok = true
+    let bounds_ok = true
     for i in 0..rows {
         for j in 0..cols {
             let x = m.values[i * cols + j]
-            if !std.f64.is_finite(x) || x < 0.0 || x > 1.0 { break }
+            if !std.f64.is_finite(x) || x < 0.0 || x > 1.0 { bounds_ok = false; break }
             if x < lo[j] { lo[j] = x }
             if x > hi[j] { hi[j] = x }
         }
     }
+    let _ = bounds_ok.black_box()
+    let _ = ok.black_box()
     // Phase B: effective_weights
     let peak = 0.0
     for j in 0..cols {
@@ -245,14 +254,18 @@ priv fn run_topsis_phases(path: str, warmup: u64) -> str needs { std.sys.Fs } {
     let ta0 = std.perf.now_ns()
     let lo = Vec.filled<f64>(cols, 1.0)
     let hi = Vec.filled<f64>(cols, 0.0)
+    let ok = true
+    let bounds_ok = true
     for i in 0..rows {
         for j in 0..cols {
             let x = m.values[i * cols + j]
-            if !std.f64.is_finite(x) || x < 0.0 || x > 1.0 { break }
+            if !std.f64.is_finite(x) || x < 0.0 || x > 1.0 { bounds_ok = false; break }
             if x < lo[j] { lo[j] = x }
             if x > hi[j] { hi[j] = x }
         }
     }
+    let _ = bounds_ok.black_box()
+    let _ = ok.black_box()
     let dt_a = std.perf.now_ns() - ta0
 
     let tb0 = std.perf.now_ns()
@@ -396,6 +409,37 @@ priv fn run_rank_only(path: str, warmup: u64) -> str needs { std.sys.Fs } {
     "{\"impl\":\"bloodmodel_b\",\"mode\":\"rank-only\",\"n\":$n,\"phase_d_index_alloc_ns\":$dt_d,\"phase_e_sort_ns\":$dt_e,\"phase_f_rank_fill_ns\":$dt_f,\"total_ns\":$tot,\"monotonic_ok\":$m_s,\"perm_ok\":$p_s,\"rank_checksum_u64\":\"$rh_hex\",\"sink_guard\":\"$sk_hex\",\"status\":\"ok\"}\n"
 }
 
+priv fn verify_index_perm(scores: Vec<f64>, order: Vec<u64>) -> bool {
+    let n = scores.len()
+    if order.len() != n { return false }
+    let seen = Vec.filled<bool>(n, false)
+    for k in 0..n {
+        let idx = order[k]
+        if idx >= n || seen[idx] { return false }
+        seen[idx] = true
+        if k > 0 && scores[order[k - 1]] < scores[idx] { return false }
+    }
+    true
+}
+
+priv fn verify_f64_multiset(orig: Vec<f64>, sorted_xs: Vec<f64>, desc: bool) -> bool {
+    let n = orig.len()
+    if sorted_xs.len() != n { return false }
+    let s1 = 0u64; let x1 = 0u64; let h1 = 0u64
+    let s2 = 0u64; let x2 = 0u64; let h2 = 0u64
+    for k in 0..n {
+        if k > 0 {
+            if desc && sorted_xs[k - 1] < sorted_xs[k] { return false }
+            if !desc && sorted_xs[k - 1] > sorted_xs[k] { return false }
+        }
+        let b1 = std.f64.to_bits(orig[k])
+        let b2 = std.f64.to_bits(sorted_xs[k])
+        s1 = s1.wrapping_add(b1); x1 = x1 ^ b1; h1 = h1.wrapping_add(b1.wrapping_mul(b1 ^ 11400714819323198485u64))
+        s2 = s2.wrapping_add(b2); x2 = x2 ^ b2; h2 = h2.wrapping_add(b2.wrapping_mul(b2 ^ 11400714819323198485u64))
+    }
+    s1 == s2 && x1 == x2 && h1 == h2
+}
+
 priv fn sort_scaling_once(scores: Vec<f64>, variant: str) -> (u64, u64, bool) {
     let n = scores.len()
     if variant == "direct" {
@@ -407,8 +451,7 @@ priv fn sort_scaling_once(scores: Vec<f64>, variant: str) -> (u64, u64, bool) {
             else { .Equal }
         }
         let dt = std.perf.now_ns() - t0
-        let ok = true
-        for k in 1..n { if xs[k - 1] < xs[k] { ok = false } }
+        let ok = verify_f64_multiset(scores, xs, true)
         return (dt, std.f64.to_bits(xs[0]).black_box() ^ std.f64.to_bits(xs[n - 1]).black_box(), ok)
     }
     if variant == "direct_asc_builtin" {
@@ -416,8 +459,7 @@ priv fn sort_scaling_once(scores: Vec<f64>, variant: str) -> (u64, u64, bool) {
         let t0 = std.perf.now_ns()
         std.slice.sort_f64_stable(mut xs.items.slice_mut(0, n))
         let dt = std.perf.now_ns() - t0
-        let ok = true
-        for k in 1..n { if xs[k - 1] > xs[k] { ok = false } }
+        let ok = verify_f64_multiset(scores, xs, false)
         return (dt, std.f64.to_bits(xs[0]).black_box() ^ std.f64.to_bits(xs[n - 1]).black_box(), ok)
     }
     if variant == "index" {
@@ -430,8 +472,7 @@ priv fn sort_scaling_once(scores: Vec<f64>, variant: str) -> (u64, u64, bool) {
             else { .Equal }
         }
         let dt = std.perf.now_ns() - t0
-        let ok = true
-        for k in 1..n { if scores[order[k - 1]] < scores[order[k]] { ok = false } }
+        let ok = verify_index_perm(scores, order)
         return (dt, order[0].black_box() ^ order[n - 1].black_box(), ok)
     }
     if variant == "index_unstable" {
@@ -444,8 +485,7 @@ priv fn sort_scaling_once(scores: Vec<f64>, variant: str) -> (u64, u64, bool) {
             else { .Equal }
         }
         let dt = std.perf.now_ns() - t0
-        let ok = true
-        for k in 1..n { if scores[order[k - 1]] < scores[order[k]] { ok = false } }
+        let ok = verify_index_perm(scores, order)
         return (dt, order[0].black_box() ^ order[n - 1].black_box(), ok)
     }
     if variant == "record" {
@@ -458,8 +498,14 @@ priv fn sort_scaling_once(scores: Vec<f64>, variant: str) -> (u64, u64, bool) {
             else { .Equal }
         }
         let dt = std.perf.now_ns() - t0
-        let ok = true
-        for k in 1..n { if recs[k - 1].score < recs[k].score { ok = false } }
+        let ok = recs.len() == n
+        let seen = Vec.filled<bool>(n, false)
+        for k in 0..n {
+            let idx = recs[k].idx
+            if idx >= n || seen[idx] || scores[idx] != recs[k].score { ok = false }
+            else { seen[idx] = true }
+            if k > 0 && recs[k - 1].score < recs[k].score { ok = false }
+        }
         return (dt, recs[0].idx.black_box() ^ recs[n - 1].idx.black_box(), ok)
     }
     if variant == "rank_scan" {

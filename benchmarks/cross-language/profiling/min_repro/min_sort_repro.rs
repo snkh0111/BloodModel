@@ -55,7 +55,13 @@ fn main() {
         if sa > sb { Ordering::Less } else if sa < sb { Ordering::Greater } else { Ordering::Equal }
     });
     let dt = t0.elapsed().as_nanos() as u64;
-    let ok = order.windows(2).all(|w| scores[w[0] as usize] >= scores[w[1] as usize]);
+    let mut seen = vec![false; n];
+    let mut ok = order.len() == n;
+    for k in 0..order.len() {
+        let idx = order[k] as usize;
+        if idx >= n || seen[idx] { ok = false; } else { seen[idx] = true; }
+        if k > 0 && scores[order[k - 1] as usize] < scores[idx] { ok = false; }
+    }
     black_box(sink);
     println!("{{\"lang\":\"rust\",\"n\":{n},\"sort_ns\":{dt},\"ok\":{ok},\"first_idx\":{},\"last_idx\":{}}}", order[0], order[n - 1]);
 }

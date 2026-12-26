@@ -64,9 +64,13 @@ pub fn main() fails { std.sys.IoError } {
             else { .Equal }
         }
         let dt = std.perf.now_ns() - t0
-        let ok = true
-        for k in 1..n {
-            if scores[order[k - 1]] < scores[order[k]] { ok = false }
+        let ok = order.len() == n
+        let seen = Vec.filled<bool>(n, false)
+        for k in 0..n {
+            let idx = order[k]
+            if idx >= n || seen[idx] { ok = false }
+            else { seen[idx] = true }
+            if k > 0 && scores[order[k - 1]] < scores[idx] { ok = false }
         }
         let ok_s = if ok { "true" } else { "false" }
         let first_idx = order[0]

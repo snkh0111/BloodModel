@@ -1,0 +1,133 @@
+namespace mcdm
+
+// Independent O(n^2) competition-rank reference: never calls sort_by/sort_unstable_by.
+// Matches exact descending value order + non-chaining leader rule (gap > 1e-12).
+priv fn ref_competition_ranks_quad(scores: Vec<f64>) -> Vec<u64> {
+    let n = scores.len()
+    let used = Vec.filled<bool>(n, false)
+    let order = Vec.with_capacity<u64>(n)
+    for _ in 0..n {
+        let best = 0u64
+        let found = false
+        for i in 0..n {
+            if !used[i] {
+                if !found || scores[i] > scores[best] {
+                    best = i
+                    found = true
+                }
+            }
+        }
+        used[best] = true
+        order.push(best)
+    }
+    let ranks = Vec.filled<u64>(n, 0)
+    let leader = 0u64
+    for k in 0..n {
+        if scores[order[leader]] - scores[order[k]] > 1e-12 { leader = k }
+        ranks[order[k]] = leader + 1
+    }
+    move ranks
+}
+
+priv fn assert_ranks_match_quad(scores: Vec<f64>) {
+    assert competition_ranks(scores) == ref_competition_ranks_quad(scores)
+}
+
+priv fn lcg_next(mut state: u64) -> (u64, u64) {
+    state = state.wrapping_mul(6364136223846793005u64).wrapping_add(1442695040888963407u64)
+    (state, state >> 11)
+}
+
+test "ranking regression: core small shapes and ties" {
+    assert_ranks_match_quad([0.2, 0.8])
+    assert_ranks_match_quad([0.8, 0.2])
+    assert_ranks_match_quad([0.1, 0.1, 0.9, 0.1])
+    assert_ranks_match_quad([0.5, 0.5, 0.5, 0.5, 0.5])
+    assert_ranks_match_quad([0.8, 0.3, 0.8, 0.3, 0.8])
+    assert_ranks_match_quad([0.9, 0.5, 0.9, 0.1, 0.5, 0.5, 0.1, 0.7])
+    let dups = Vec.with_capacity<f64>(80)
+    let st = 12345u64
+    for _ in 0..80u64 {
+        let (ns, z) = lcg_next(mut st); st = ns
+        dups.push((z % 5u64).to_f64() * 0.25)
+    }
+    assert_ranks_match_quad(dups)
+}
+
+test "ranking regression: ordered, reversed, nearly ordered, random" {
+    let n = 64u64
+    let desc = Vec.with_capacity<f64>(n)
+    let asc = Vec.with_capacity<f64>(n)
+    for i in 0..n {
+        desc.push(1.0 - i.to_f64() / n.to_f64())
+        asc.push(i.to_f64() / n.to_f64())
+    }
+    assert_ranks_match_quad(desc)
+    assert_ranks_match_quad(asc)
+
+    let near_desc = desc.clone()
+    near_desc[3] = desc[4]; near_desc[4] = desc[3]
+    near_desc[40] = desc[41]; near_desc[41] = desc[40]
+    assert_ranks_match_quad(near_desc)
+
+    let near_asc = asc.clone()
+    near_asc[5] = asc[6]; near_asc[6] = asc[5]
+    near_asc[50] = asc[51]; near_asc[51] = asc[50]
+    assert_ranks_match_quad(near_asc)
+
+    let rnd = Vec.with_capacity<f64>(100)
+    let st = 2026122608u64
+    for _ in 0..100u64 {
+        let (ns, z) = lcg_next(mut st); st = ns
+        rnd.push(z.to_f64() / 9007199254740992.0)
+    }
+    assert_ranks_match_quad(rnd)
+}
+
+test "ranking regression: signed zeros, bounds, and 1e-12 tie edges" {
+    let pz = 0.0
+    let nz = -0.0
+    assert competition_ranks([pz, nz, 1.0, pz, nz]) == [2, 2, 1, 2, 2]
+    assert_ranks_match_quad([pz, nz, 1.0, pz, nz])
+    assert competition_ranks([0.5, 0.9, 0.5, 0.5, 0.1]) == [2, 1, 2, 2, 5]
+    assert competition_ranks([0.0, 1.0, 0.0, 1.0]) == [3, 1, 3, 1]
+    assert competition_ranks([1.0, 1.0 - 9.99e-13, 1.0 - 1.001e-12]) == [1, 1, 3]
+    assert_ranks_match_quad([1.0, 1.0 - 9.99e-13, 1.0 - 1.001e-12])
+    let base = 0.5
+    assert_ranks_match_quad([base - 1.1e-12, base, base - 9e-13, base - 1e-12])
+    // Non-chaining counterexample: adjacent gaps < 1e-12, leader gap > 1e-12
+    assert competition_ranks([1.0, 1.0 - 8e-13, 1.0 - 1.6e-12, 1.0 - 2.4e-12]) == [1, 1, 3, 3]
+    assert_ranks_match_quad([1.0, 1.0 - 8e-13, 1.0 - 1.6e-12, 1.0 - 2.4e-12])
+}
+
+test "ranking regression: row permutation equivariance" {
+    let base: Vec<f64> = [0.9, 0.5, 0.5 - 8e-13, 0.5 - 1.6e-12, 0.2, 0.9, 0.0]
+    let base_r = competition_ranks(base)
+    let perm: Vec<u64> = [4, 0, 6, 2, 1, 5, 3]
+    let p_scores = Vec.with_capacity<f64>(perm.len())
+    for i in 0..perm.len() { p_scores.push(base[perm[i]]) }
+    let p_r = competition_ranks(p_scores)
+    for i in 0..perm.len() {
+        assert p_r[i] == base_r[perm[i]]
+    }
+}
+
+test "ranking regression: scrambled buckets exact closed-form ranks" {
+    // 1000 elements: 50 distinct buckets of 20 ties each, scrambled via coprime stride 997
+    let n = 1000u64
+    let scores = Vec.with_capacity<f64>(n)
+    let stride = 997u64
+    for i in 0..n {
+        let orig = (i * stride) % n
+        let bucket = orig / 20u64
+        scores.push(bucket.to_f64() / 50.0)
+    }
+    let ranks = competition_ranks(scores)
+    assert ranks.len() == n
+    for i in 0..n {
+        let orig = (i * stride) % n
+        let bucket = orig / 20u64
+        let expected = (49u64 - bucket) * 20u64 + 1u64
+        assert ranks[i] == expected
+    }
+}

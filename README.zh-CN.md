@@ -8,6 +8,8 @@
 
 使用 [Blood](https://github.com/anomalyco/blood) 原生编写的数学建模与多准则决策（MCDM）算法库，核心库零外部运行时依赖，并通过独立高精度 Python `Decimal` 参考实现校验。
 
+BloodModel 由 **snkh0111** 发起并维护，致力于在 Blood 生态中构建可靠、可复现的数学建模工具。
+
 ![BloodModel v0.1.0 概览：Entropy-TOPSIS 计算流程与 validation/case.csv 实测结果](docs/assets/overview.svg)
 
 ## 快速安装
@@ -284,12 +286,12 @@ examples/equipment/    内置与 CSV 设备选型 CLI 示例
 examples/supplier/     合成供应商评价示例与 Decimal 核对脚本
 examples/sustainability/ 合成城市可持续发展示例与 Decimal 核对脚本
 bench/mcdm_bench/      blood bench 套件（迭代无关 FNV-1a 摘要）
+benchmarks/cross-language/ 跨语言数据协议、四语言运行器、数值对照与计时框架
 validation/            固定 Python Decimal 基准与 301 用例跨语言对照
 docs/algorithms/       数学规格、复杂度与参考文献
 docs/assets/           概览 SVG 与可复现生成脚本
 docs/research/         生态快照与跨语言基准研究方案
 docs/releases/         正式发布说明
-docs/reports/          各阶段评审报告
 ```
 
 ## 参与贡献与许可证

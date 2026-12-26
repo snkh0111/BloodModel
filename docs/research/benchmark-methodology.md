@@ -1,21 +1,17 @@
-# Cross-Language Scientific Benchmark Methodology (M8C Design)
+# Cross-Language Scientific Benchmark Methodology
 
-> **Status:** Authoritative protocols and infrastructure now live in [`benchmarks/cross-language/`](../../benchmarks/cross-language/README.md) (built in M8C.1). No M8C cross-language implementations (M8C.2), performance measurements (M8C.3), or statistical conclusions (M8C.4) have been executed yet.
+> **Status:** Authoritative protocols and infrastructure live in [`benchmarks/cross-language/`](../../benchmarks/cross-language/README.md). Formal performance measurements and statistical conclusions are pending.
 
-## M8C Sub-Stages & Links
+## Protocol Index
 
-- **M8C.1 — Benchmark Infrastructure & Dataset Specification (implemented, pending review):**
+- **Infrastructure & Protocols:**
   - [Overview](../../benchmarks/cross-language/README.md)
   - [Methodology](../../benchmarks/cross-language/protocol/methodology.md)
   - [BMDS0001 Dataset Specification](../../benchmarks/cross-language/protocol/dataset-spec.md)
   - [Numerical Equivalence Contract](../../benchmarks/cross-language/protocol/numerical-contract.md)
   - [Timing & Measurement Contract](../../benchmarks/cross-language/protocol/timing-contract.md)
   - [Result Record JSON Schema](../../benchmarks/cross-language/protocol/results-schema.json)
-- **M8C.2:** Cross-Language Implementations & Numerical Parity *(not authorized)*
-- **M8C.3:** Performance & Memory Measurements *(not authorized)*
-- **M8C.4:** Statistical Analysis & Research Findings *(not authorized)*
-
-The original M8A design outline is retained below for historical continuity.
+See `benchmarks/cross-language/` for current runner implementations, parity verification, and timing harnesses. The initial design outline is retained below for reference.
 
 ---
 
@@ -33,7 +29,7 @@ This is an open empirical question, **not** a thesis to prove. Results will be r
 | **Pure Python** | Interpreted baseline | Idiomatic CPython `3.11+` loops using `math`; identical formulas and validation steps. Clearly labeled as interpreted baseline, **not** used to claim Blood beats "Python" as a scientific ecosystem. |
 | **Python + NumPy** | Vectorized scientific baseline | Properly vectorized NumPy (`float64`, contiguous C-order arrays), avoiding Python row/column loops. Note BLAS/OpenMP thread counts and temporary array allocation behavior. |
 | **Rust (optimized)** | Compiled systems baseline | `cargo build --release` (with explicit note on overflow checks vs. wrapping/unchecked builds); idiomatic slice/iterator code using identical Neumaier compensation and divergence formula. |
-| **C++ (optional)** | Reference systems baseline | Evaluated in M8C if compiler parity (Clang `-O3`) adds clarity without duplicating Rust unnecessarily. |
+| **C++ (optional)** | Reference systems baseline | Evaluated in the benchmark suite if compiler parity (Clang `-O3`) adds clarity without duplicating Rust unnecessarily. |
 
 Whenever implementations differ in input validation, bounds checking, overflow checks, sorting stability, tie handling, or compensation arithmetic, **those differences must be disclosed and measured separately** (e.g., core kernel vs. validated end-to-end).
 
@@ -56,7 +52,7 @@ Whenever implementations differ in input validation, bounds checking, overflow c
 | `100,000 × 100` | 10,000,000 | 80 MiB | DRAM-bandwidth regime |
 | `1,000,000 × 10` | 10,000,000 | 80 MiB | Tall-matrix & sorting-heavy regime |
 
-Final included sizes will be confirmed in M8C against available host RAM and runtime budget (allowing multiple normalized/temporary buffers without swapping).
+Final included sizes will be confirmed in the benchmark suite against available host RAM and runtime budget (allowing multiple normalized/temporary buffers without swapping).
 
 ## 5. Equivalence & Correctness Gate
 

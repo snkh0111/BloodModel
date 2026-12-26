@@ -84,4 +84,4 @@ All four runners accept the same uniform CLI flags:
 --track <a|b>        (optional; defaults to a)
 --dataset-id <id>    (optional; defaults to input file stem)
 ```
-For `entropy_weights` and `topsis`, runners automatically read the raw `.bmb` and execute the prerequisite `normalize` step **inside** the runner (never taking pre-normalized hidden inputs from another language), or accept a pre-validated normalized `.bmb` only when explicitly invoked under a future kernel-only harness in M8C.3. In M8C.2 parity verification, every runner starts from the identical raw `.bmb` file so no intermediate state is hidden or shared!
+For `entropy_weights` and `topsis`, runners automatically read the raw `.bmb` and execute the prerequisite `normalize` step **inside** the runner (never taking pre-normalized hidden inputs from another language), or accept a pre-validated normalized `.bmb` only when explicitly invoked under a future kernel-only harness during formal kernel-only benchmarking. In parity verification, every runner starts from the identical raw `.bmb` file so no intermediate state is hidden or shared!

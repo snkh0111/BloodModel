@@ -64,7 +64,7 @@ Readers **must** verify `magic`, `version`, `flags`, exact byte length, overflow
 | `ISO3` | `10,000 × 1,000` | 10,000,000 | 76.29 MiB | ~250–900 MiB | Balanced-wide / iso-element pair 3 |
 | `W3` | `1,000 × 10,000` | 10,000,000 | 76.29 MiB | ~250–900 MiB | Ultra-wide / iso-element pair 4 |
 
-*\*Conservative rough planning estimate accounting for raw matrix, normalized matrix, temporary NumPy arrays (3–6× raw), and runtime overhead. Exact Peak RSS will be measured in M8C.3. Hosts with < 4 GiB free RAM should skip `10M`-element shapes.*
+*\*Conservative rough planning estimate accounting for raw matrix, normalized matrix, temporary NumPy arrays (3–6× raw), and runtime overhead. Exact Peak RSS will be measured during formal runs. Hosts with < 4 GiB free RAM should skip `10M`-element shapes.*
 
 ### Storage Hygiene
 

@@ -53,7 +53,7 @@ jobs:
           "$RUNNER_TEMP/bm-venv/bin/python" benchmarks/cross-language/datasets/generate.py --verify-fixtures
           "$RUNNER_TEMP/bm-venv/bin/python" benchmarks/cross-language/harness/validate_dataset.py --fixtures-only
           "$RUNNER_TEMP/bm-venv/bin/python" -m unittest discover -s benchmarks/cross-language/tests -v
-      - name: Build and smoke-verify M8C.2 cross-language parity
+      - name: Build and smoke-verify cross-language parity
         run: |
           set -euo pipefail
           cargo --version && rustc --version
@@ -255,7 +255,7 @@ jobs:
           Invoke-Checked 'benchmark generate --verify-fixtures' { & $bmPy benchmarks/cross-language/datasets/generate.py --verify-fixtures }
           Invoke-Checked 'benchmark validate_dataset --fixtures-only' { & $bmPy benchmarks/cross-language/harness/validate_dataset.py --fixtures-only }
           Invoke-Checked 'benchmark infrastructure unittest' { & $bmPy -m unittest discover -s benchmarks/cross-language/tests -v }
-      - name: Build and smoke-verify M8C.2 cross-language parity
+      - name: Build and smoke-verify cross-language parity
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'

@@ -1,6 +1,6 @@
 # BloodModel Cross-Language Scientific Benchmark Infrastructure
 
-> **Stage:** M8C.3A (Timing Infrastructure & Pilot Study Only). Benchmark result schema version is **`2.2.0`** (independent of BloodModel library version `v0.1.0`). No formal performance rankings (M8C.3B / M8C.4) are published here; `PILOT` data stays gitignored under `results/raw/`.
+> **Status:** Benchmark infrastructure, cross-language numerical verification, and pilot timing harnesses are implemented. Benchmark result schema version is **`2.2.0`** (independent of BloodModel library version `v0.1.0`). Formal performance rankings are not published yet; raw `PILOT` outputs stay gitignored under `results/raw/`.
 
 ## Research Question
 
@@ -15,7 +15,7 @@ benchmarks/cross-language/
 ├── README.md
 ├── requirements-validation.txt # Isolated Python dependency (jsonschema>=4.20,<5) for result validation
 ├── protocol/
-│   ├── methodology.md          # Experimental matrix, threats to validity, M8C.1–M8C.4 plan
+│   ├── methodology.md          # Experimental matrix and threats to validity
 │   ├── dataset-spec.md         # BMDS0001 binary format, SplitMix64 RNG, shapes, distributions
 │   ├── numerical-contract.md   # Exact BloodModel v0.1.0 semantics, Track A/B, error gates
 │   ├── timing-contract.md      # Measurement scopes, warmup, threads, DCE, timeout policy

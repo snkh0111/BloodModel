@@ -2,7 +2,7 @@
 
 Uses contiguous C-order float64 arrays, broadcasting, and vectorized reductions.
 Only the non-chaining competition-rank leader pass after argsort uses a short
-linear scan (disclosed in protocol/methodology.md and docs/reports/M8C.2.md).
+linear scan (disclosed in protocol/methodology.md).
 """
 from __future__ import annotations
 

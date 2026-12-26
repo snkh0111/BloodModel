@@ -8,6 +8,8 @@
 
 Native mathematical modeling and multi-criteria decision making (MCDM) library written in [Blood](https://github.com/anomalyco/blood), with zero runtime external dependencies and independent Python `Decimal` verification.
 
+BloodModel was created and is maintained by **snkh0111** to explore reliable, reproducible mathematical modeling in Blood.
+
 ![BloodModel v0.1.0 overview showing the Entropy-TOPSIS pipeline and real computed results on validation/case.csv](docs/assets/overview.svg)
 
 ## Quick Installation
@@ -284,12 +286,12 @@ examples/equipment/    built-in and CSV device-selection CLI example
 examples/supplier/     synthetic supplier evaluation example + Decimal checker
 examples/sustainability/ synthetic urban sustainability example + Decimal checker
 bench/mcdm_bench/      blood bench suite with iteration-independent FNV-1a digests
+benchmarks/cross-language/ cross-language dataset spec, runners, parity & timing harnesses
 validation/            fixed Python Decimal fixture and 301-case cross-language suite
 docs/algorithms/       mathematical specifications, complexity, and references
 docs/assets/           overview SVG and reproducible generator script
-docs/research/         ecosystem snapshot and cross-language benchmark design
+docs/research/         ecosystem snapshot and cross-language benchmark methodology
 docs/releases/         release notes
-docs/reports/          per-stage review reports
 ```
 
 ## Contributing and License

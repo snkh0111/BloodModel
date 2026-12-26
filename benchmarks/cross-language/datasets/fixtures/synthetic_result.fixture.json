@@ -1,0 +1,53 @@
+{
+  "schema_version": "1.0.0",
+  "is_synthetic_fixture": true,
+  "experiment_id": "synthetic-schema-check-001",
+  "timestamp_utc": "2026-12-26T00:00:00Z",
+  "git_commit_sha": "0000000000000000000000000000000000000000",
+  "track": "synthetic_only",
+  "implementation": "synthetic",
+  "language": "synthetic",
+  "compiler_version": null,
+  "runtime_version": null,
+  "optimization_flags": [],
+  "hardware_profile": {
+    "cpu_model": "SYNTHETIC_FIXTURE_NOT_A_MEASUREMENT",
+    "physical_cores": null,
+    "logical_threads": null,
+    "memory_total_bytes": null,
+    "affinity_pinned": false,
+    "notes": "Synthetic fixture strictly for results-schema.json validation."
+  },
+  "operating_system": {
+    "family": "other",
+    "version": "synthetic",
+    "arch": "synthetic"
+  },
+  "thread_count": 1,
+  "dataset_id": "xs_10x5_uniform",
+  "dataset_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "rows": 10,
+  "cols": 5,
+  "distribution": "uniform",
+  "workload": "entropy_topsis",
+  "measurement_scope": "core_kernel",
+  "start_mode": "warm",
+  "warmup_iterations": 0,
+  "repetitions": 1,
+  "batch_iterations_per_sample": 1,
+  "raw_timing_ns": [0],
+  "peak_rss_bytes": null,
+  "accuracy_metrics": {
+    "max_abs_error": null,
+    "max_rel_error": null,
+    "max_ulp_distance": null,
+    "weight_sum_abs_error": null,
+    "non_finite_count": 0,
+    "constant_column_match": true,
+    "rank_exact_match": true,
+    "verification_scope": "synthetic_only"
+  },
+  "result_checksum": "0000000000000000",
+  "validation_status": "synthetic",
+  "failure_reason": null
+}

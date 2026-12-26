@@ -1,0 +1,414 @@
+{
+  "schema_version": "1.0.0",
+  "format": "BMDS0001",
+  "endianness": "little",
+  "dtype": "ieee754_binary64",
+  "layout": "row_major_contiguous",
+  "rng": "splitmix64-v1",
+  "base_seed": 20261226,
+  "generator": "benchmarks/cross-language/datasets/generate.py",
+  "shapes": {
+    "XS": {
+      "rows": 10,
+      "cols": 5,
+      "elements": 50,
+      "raw_values_bytes": 400,
+      "role": "overhead_dispatch",
+      "committed": true
+    },
+    "S": {
+      "rows": 100,
+      "cols": 10,
+      "elements": 1000,
+      "raw_values_bytes": 8000,
+      "role": "l1_cache",
+      "committed": false
+    },
+    "M": {
+      "rows": 1000,
+      "cols": 20,
+      "elements": 20000,
+      "raw_values_bytes": 160000,
+      "role": "l2_cache",
+      "committed": false
+    },
+    "L": {
+      "rows": 10000,
+      "cols": 50,
+      "elements": 500000,
+      "raw_values_bytes": 4000000,
+      "role": "l3_mid_scale",
+      "committed": false
+    },
+    "XL": {
+      "rows": 100000,
+      "cols": 100,
+      "elements": 10000000,
+      "raw_values_bytes": 80000000,
+      "role": "dram_iso_element_2",
+      "committed": false
+    },
+    "XXL": {
+      "rows": 1000000,
+      "cols": 10,
+      "elements": 10000000,
+      "raw_values_bytes": 80000000,
+      "role": "tall_sort_heavy_iso_element_1",
+      "committed": false
+    },
+    "W1": {
+      "rows": 100,
+      "cols": 1000,
+      "elements": 100000,
+      "raw_values_bytes": 800000,
+      "role": "wide_small",
+      "committed": false
+    },
+    "W2": {
+      "rows": 1000,
+      "cols": 1000,
+      "elements": 1000000,
+      "raw_values_bytes": 8000000,
+      "role": "wide_square_mid",
+      "committed": false
+    },
+    "ISO3": {
+      "rows": 10000,
+      "cols": 1000,
+      "elements": 10000000,
+      "raw_values_bytes": 80000000,
+      "role": "balanced_wide_iso_element_3",
+      "committed": false
+    },
+    "W3": {
+      "rows": 1000,
+      "cols": 10000,
+      "elements": 10000000,
+      "raw_values_bytes": 80000000,
+      "role": "ultra_wide_iso_element_4",
+      "committed": false
+    }
+  },
+  "iso_element_10m_group": [
+    "XXL",
+    "XL",
+    "ISO3",
+    "W3"
+  ],
+  "committed_fixtures": [
+    {
+      "dataset_id": "xs_10x5_uniform",
+      "dataset_class": "performance",
+      "shape_id": "XS",
+      "role": "overhead_dispatch",
+      "rows": 10,
+      "cols": 5,
+      "distribution": "uniform",
+      "rng": "splitmix64-v1",
+      "seed": 5994484002992822936,
+      "file": "xs_10x5_uniform.bmb",
+      "csv_preview": "xs_10x5_uniform.csv",
+      "byte_size": 493,
+      "file_sha256": "a497304e8a3cee2e732697fcbed1b59b054007a9667a1238d7c47a53d110cdff",
+      "values_sha256": "75390d13832ac35b7cc05ba18111d1e6db70d5355c7f7357ee11a979c2cd1e69",
+      "raw_values_bytes": 400
+    },
+    {
+      "dataset_id": "xs_10x5_near_uniform",
+      "dataset_class": "numerical_stress",
+      "shape_id": "XS",
+      "role": "overhead_dispatch",
+      "rows": 10,
+      "cols": 5,
+      "distribution": "near_uniform",
+      "rng": "splitmix64-v1",
+      "seed": 5076879765454514226,
+      "file": "xs_10x5_near_uniform.bmb",
+      "csv_preview": null,
+      "byte_size": 493,
+      "file_sha256": "dc63cd8af3727220a3da8bae35a7b1aafc40124422266dfe475453b3f4bf679f",
+      "values_sha256": "c1c163242f6e4a0e665af9d71130f8943e887480f239638f6ffb414e0ab5f9f6",
+      "raw_values_bytes": 400
+    },
+    {
+      "dataset_id": "xs_10x5_partial_constant_cols",
+      "dataset_class": "numerical_stress",
+      "shape_id": "XS",
+      "role": "overhead_dispatch",
+      "rows": 10,
+      "cols": 5,
+      "distribution": "partial_constant_cols",
+      "rng": "splitmix64-v1",
+      "seed": 14781158333370466303,
+      "file": "xs_10x5_partial_constant_cols.bmb",
+      "csv_preview": null,
+      "byte_size": 493,
+      "file_sha256": "d5cc55cb183e1131b36b8980ca31466f2536c00defc4c374c032a88145302ab6",
+      "values_sha256": "bcbbb3d2d7a82eca761891c94da64158bf1af09fb22b24aed7b81766dbba2d0a",
+      "raw_values_bytes": 400
+    },
+    {
+      "dataset_id": "xs_10x5_repeated_rows",
+      "dataset_class": "numerical_stress",
+      "shape_id": "XS",
+      "role": "overhead_dispatch",
+      "rows": 10,
+      "cols": 5,
+      "distribution": "repeated_rows",
+      "rng": "splitmix64-v1",
+      "seed": 8821953276848244451,
+      "file": "xs_10x5_repeated_rows.bmb",
+      "csv_preview": null,
+      "byte_size": 493,
+      "file_sha256": "c855de10230b34f5daf1a6dc20040a9eca6292cb134dda00aeb67bf23cc24b95",
+      "values_sha256": "b9db47689c65de18414403c73ee46e8badf0b8b3ad49749cfdc8e5f299fcbba7",
+      "raw_values_bytes": 400
+    }
+  ],
+  "invalid_boundary_fixtures": [
+    {
+      "dataset_id": "invalid_nan_value",
+      "dataset_class": "invalid_boundary",
+      "expected_error": "NonFinite",
+      "rows": 2,
+      "cols": 2,
+      "file": "invalid_nan_value.bmb",
+      "byte_size": 98,
+      "file_sha256": "c926601705fb86e804ce0cef679399ccbbd34163b623bd7699f9da19a741e397",
+      "values_sha256": "83027934db5e30a378ede58756c3177df1bfcc214d4eab23af8458f532ad33cc"
+    },
+    {
+      "dataset_id": "invalid_inf_value",
+      "dataset_class": "invalid_boundary",
+      "expected_error": "NonFinite",
+      "rows": 2,
+      "cols": 2,
+      "file": "invalid_inf_value.bmb",
+      "byte_size": 98,
+      "file_sha256": "0ab4ec61e3401f3a5d30043b32177dea1df42f5fb330398dd0183bb446fffe4b",
+      "values_sha256": "8388be22bc83295c361e6ab4ba206f18e2e722814e2b98f60dccf2d776c8366f"
+    },
+    {
+      "dataset_id": "invalid_all_constant",
+      "dataset_class": "invalid_boundary",
+      "expected_error": "NoVariation",
+      "rows": 3,
+      "cols": 2,
+      "file": "invalid_all_constant.bmb",
+      "byte_size": 114,
+      "file_sha256": "5d00a375fcc439d7ba39bd6f4cc58e88c6a70c464d353d312fe0dc58b2691afa",
+      "values_sha256": "e95b98f8f619ba825fc0f3b04b809c697cd62216d2d4f39b12439760085e733b"
+    },
+    {
+      "dataset_id": "invalid_zero_weights",
+      "dataset_class": "invalid_boundary",
+      "expected_error": "InvalidWeights",
+      "rows": 3,
+      "cols": 2,
+      "file": "invalid_zero_weights.bmb",
+      "byte_size": 114,
+      "file_sha256": "a4d565828be1dfa7b98ee631dd2ac0d571fb859b99cd1466df04ab942babcc02",
+      "values_sha256": "d73f023a3f852bf2e5c6d836cd36cd930d0091dcba7f778161c707e1c58222b0"
+    },
+    {
+      "dataset_id": "invalid_too_few_rows",
+      "dataset_class": "invalid_boundary",
+      "expected_error": "TooFewRows",
+      "rows": 1,
+      "cols": 2,
+      "file": "invalid_too_few_rows.bmb",
+      "byte_size": 82,
+      "file_sha256": "c402ffa98ec195c82a9fad2c5c7ce31d237113b6e467b4c4da791de27fd33847",
+      "values_sha256": "dc91ce9a50ddc828740aa26743716897fdb2bb64f1db662fe263a59be56145ae"
+    }
+  ],
+  "planned_core_performance_matrix": [
+    {
+      "shape_id": "XS",
+      "distribution": "uniform",
+      "seed": 5994484002992822936
+    },
+    {
+      "shape_id": "S",
+      "distribution": "uniform",
+      "seed": 17830939756603062287
+    },
+    {
+      "shape_id": "M",
+      "distribution": "uniform",
+      "seed": 6307643826829756560
+    },
+    {
+      "shape_id": "L",
+      "distribution": "uniform",
+      "seed": 18044873925280470023
+    },
+    {
+      "shape_id": "XL",
+      "distribution": "uniform",
+      "seed": 10139895999822543606
+    },
+    {
+      "shape_id": "XXL",
+      "distribution": "uniform",
+      "seed": 14480205817022273971
+    },
+    {
+      "shape_id": "W1",
+      "distribution": "uniform",
+      "seed": 13451837230279157828
+    },
+    {
+      "shape_id": "W2",
+      "distribution": "uniform",
+      "seed": 12748381716767297085
+    },
+    {
+      "shape_id": "ISO3",
+      "distribution": "uniform",
+      "seed": 17770696405961737015
+    },
+    {
+      "shape_id": "W3",
+      "distribution": "uniform",
+      "seed": 8892684934980385924
+    }
+  ],
+  "planned_extended_matrix": [
+    {
+      "shape_id": "S",
+      "distribution": "normal",
+      "seed": 11230015678013336607
+    },
+    {
+      "shape_id": "S",
+      "distribution": "log_normal",
+      "seed": 17071170240050399639
+    },
+    {
+      "shape_id": "S",
+      "distribution": "mixed_benefit_cost",
+      "seed": 240626074215625303
+    },
+    {
+      "shape_id": "S",
+      "distribution": "correlated_criteria",
+      "seed": 13608702920097475262
+    },
+    {
+      "shape_id": "S",
+      "distribution": "near_uniform",
+      "seed": 13135445751915859880
+    },
+    {
+      "shape_id": "S",
+      "distribution": "sparse_zero",
+      "seed": 14921312829310598845
+    },
+    {
+      "shape_id": "S",
+      "distribution": "repeated_rows",
+      "seed": 18361441060036793159
+    },
+    {
+      "shape_id": "S",
+      "distribution": "high_dynamic_range",
+      "seed": 12076598025075709314
+    },
+    {
+      "shape_id": "S",
+      "distribution": "partial_constant_cols",
+      "seed": 2688427250235683032
+    },
+    {
+      "shape_id": "M",
+      "distribution": "normal",
+      "seed": 5860326608421973498
+    },
+    {
+      "shape_id": "M",
+      "distribution": "log_normal",
+      "seed": 11373774317431894846
+    },
+    {
+      "shape_id": "M",
+      "distribution": "mixed_benefit_cost",
+      "seed": 8932514276300317043
+    },
+    {
+      "shape_id": "M",
+      "distribution": "correlated_criteria",
+      "seed": 3916888128208626205
+    },
+    {
+      "shape_id": "M",
+      "distribution": "near_uniform",
+      "seed": 10471782660153487005
+    },
+    {
+      "shape_id": "M",
+      "distribution": "sparse_zero",
+      "seed": 13666588445715689375
+    },
+    {
+      "shape_id": "M",
+      "distribution": "repeated_rows",
+      "seed": 2608619535657851024
+    },
+    {
+      "shape_id": "M",
+      "distribution": "high_dynamic_range",
+      "seed": 16172106222656490568
+    },
+    {
+      "shape_id": "M",
+      "distribution": "partial_constant_cols",
+      "seed": 13742105777433535190
+    },
+    {
+      "shape_id": "L",
+      "distribution": "normal",
+      "seed": 17223638219062813570
+    },
+    {
+      "shape_id": "L",
+      "distribution": "log_normal",
+      "seed": 29865335866664117
+    },
+    {
+      "shape_id": "L",
+      "distribution": "mixed_benefit_cost",
+      "seed": 8435551485108934615
+    },
+    {
+      "shape_id": "L",
+      "distribution": "correlated_criteria",
+      "seed": 956270573922387495
+    },
+    {
+      "shape_id": "L",
+      "distribution": "near_uniform",
+      "seed": 8160274580448501575
+    },
+    {
+      "shape_id": "L",
+      "distribution": "sparse_zero",
+      "seed": 16520713794594052752
+    },
+    {
+      "shape_id": "L",
+      "distribution": "repeated_rows",
+      "seed": 1289166241222599024
+    },
+    {
+      "shape_id": "L",
+      "distribution": "high_dynamic_range",
+      "seed": 16048990762915690190
+    },
+    {
+      "shape_id": "L",
+      "distribution": "partial_constant_cols",
+      "seed": 9370547556951036363
+    }
+  ]
+}

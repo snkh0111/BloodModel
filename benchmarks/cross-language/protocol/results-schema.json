@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/snkh0111/BloodModel/benchmarks/cross-language/protocol/results-schema.json",
+  "title": "BloodModel Cross-Language Benchmark Result Record",
+  "description": "Machine-readable schema for a single cross-language benchmark measurement series. All timing values are strictly in nanoseconds (ns) and memory values strictly in bytes.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "is_synthetic_fixture",
+    "experiment_id",
+    "timestamp_utc",
+    "git_commit_sha",
+    "track",
+    "implementation",
+    "language",
+    "compiler_version",
+    "runtime_version",
+    "optimization_flags",
+    "hardware_profile",
+    "operating_system",
+    "thread_count",
+    "dataset_id",
+    "dataset_sha256",
+    "rows",
+    "cols",
+    "distribution",
+    "workload",
+    "measurement_scope",
+    "start_mode",
+    "warmup_iterations",
+    "repetitions",
+    "batch_iterations_per_sample",
+    "raw_timing_ns",
+    "peak_rss_bytes",
+    "accuracy_metrics",
+    "result_checksum",
+    "validation_status",
+    "failure_reason"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "is_synthetic_fixture": {
+      "type": "boolean",
+      "description": "Must be true for test/schema fixtures and false for real measured runs."
+    },
+    "experiment_id": { "type": "string", "minLength": 1 },
+    "timestamp_utc": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
+    },
+    "git_commit_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "track": {
+      "type": "string",
+      "enum": ["track_a_math_equiv", "track_b_numerically_matched", "synthetic_only"]
+    },
+    "implementation": {
+      "type": "string",
+      "enum": ["bloodmodel", "python_pure", "python_numpy", "rust", "cpp", "synthetic"]
+    },
+    "language": {
+      "type": "string",
+      "enum": ["blood", "python", "rust", "cpp", "synthetic"]
+    },
+    "compiler_version": { "type": ["string", "null"] },
+    "runtime_version": { "type": ["string", "null"] },
+    "optimization_flags": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "hardware_profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cpu_model", "physical_cores", "logical_threads", "memory_total_bytes", "affinity_pinned"],
+      "properties": {
+        "cpu_model": { "type": "string" },
+        "physical_cores": { "type": ["integer", "null"], "minimum": 1 },
+        "logical_threads": { "type": ["integer", "null"], "minimum": 1 },
+        "memory_total_bytes": { "type": ["integer", "null"], "minimum": 1 },
+        "affinity_pinned": { "type": "boolean" },
+        "notes": { "type": "string" }
+      }
+    },
+    "operating_system": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["family", "version", "arch"],
+      "properties": {
+        "family": { "type": "string", "enum": ["windows", "linux", "macos", "other"] },
+        "version": { "type": "string" },
+        "arch": { "type": "string" }
+      }
+    },
+    "thread_count": { "type": "integer", "minimum": 1 },
+    "dataset_id": { "type": "string", "minLength": 1 },
+    "dataset_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "rows": { "type": "integer", "minimum": 2 },
+    "cols": { "type": "integer", "minimum": 1 },
+    "distribution": {
+      "type": "string",
+      "enum": [
+        "uniform",
+        "normal",
+        "log_normal",
+        "near_uniform",
+        "sparse_zero",
+        "repeated_rows",
+        "high_dynamic_range",
+        "mixed_benefit_cost",
+        "partial_constant_cols",
+        "correlated_criteria"
+      ]
+    },
+    "workload": {
+      "type": "string",
+      "enum": ["normalize", "entropy_weights", "topsis", "entropy_topsis"]
+    },
+    "measurement_scope": {
+      "type": "string",
+      "enum": [
+        "compile",
+        "startup",
+        "runtime_init",
+        "dataset_load",
+        "validation",
+        "core_kernel",
+        "end_to_end",
+        "serialization"
+      ]
+    },
+    "start_mode": {
+      "type": "string",
+      "enum": ["cold", "warm"]
+    },
+    "warmup_iterations": { "type": "integer", "minimum": 0 },
+    "repetitions": { "type": "integer", "minimum": 1 },
+    "batch_iterations_per_sample": { "type": "integer", "minimum": 1 },
+    "raw_timing_ns": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "number", "minimum": 0 }
+    },
+    "peak_rss_bytes": { "type": ["integer", "null"], "minimum": 0 },
+    "accuracy_metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_abs_error",
+        "max_rel_error",
+        "max_ulp_distance",
+        "weight_sum_abs_error",
+        "non_finite_count",
+        "constant_column_match",
+        "rank_exact_match",
+        "verification_scope"
+      ],
+      "properties": {
+        "max_abs_error": { "type": ["number", "null"], "minimum": 0 },
+        "max_rel_error": { "type": ["number", "null"], "minimum": 0 },
+        "max_ulp_distance": { "type": ["integer", "null"], "minimum": 0 },
+        "weight_sum_abs_error": { "type": ["number", "null"], "minimum": 0 },
+        "non_finite_count": { "type": "integer", "minimum": 0 },
+        "constant_column_match": { "type": "boolean" },
+        "rank_exact_match": { "type": "boolean" },
+        "verification_scope": {
+          "type": "string",
+          "enum": ["full_decimal", "full_cross_language", "stratified_spot_check", "synthetic_only"]
+        }
+      }
+    },
+    "result_checksum": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+    "validation_status": {
+      "type": "string",
+      "enum": ["pass", "fail", "skipped", "synthetic"]
+    },
+    "failure_reason": { "type": ["string", "null"] }
+  }
+}

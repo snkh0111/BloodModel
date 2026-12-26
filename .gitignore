@@ -22,6 +22,11 @@ validation/m4_failures.json
 *.profraw
 *.profdata
 
+# Cross-language benchmark generated data and raw/local outputs
+benchmarks/cross-language/datasets/generated/
+benchmarks/cross-language/results/raw/
+benchmarks/cross-language/environment/*.local.json
+
 # OS and editor metadata
 .DS_Store
 Thumbs.db

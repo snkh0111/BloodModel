@@ -1,0 +1,47 @@
+# BloodModel Cross-Language Scientific Benchmark Infrastructure
+
+> **Stage:** M8C.1 (Infrastructure & Protocol Only). No cross-language benchmark implementations (M8C.2), performance measurements (M8C.3), or statistical analyses/claims (M8C.4) are included yet.
+
+## Research Question
+
+> **How does Blood perform in dense scientific decision-making workloads compared with pure Python, NumPy, and Rust?**
+
+This study is strictly neutral. It does not assume Blood is faster, does not selectively exclude unfavorable regimes, and does not generalize the performance of one library implementation into universal claims about an entire programming language.
+
+## Directory Layout
+
+```text
+benchmarks/cross-language/
+├── README.md
+├── protocol/
+│   ├── methodology.md          # Experimental matrix, threats to validity, M8C.1–M8C.4 plan
+│   ├── dataset-spec.md         # BMDS0001 binary format, SplitMix64 RNG, shapes, distributions
+│   ├── numerical-contract.md   # Exact BloodModel v0.1.0 semantics, Track A/B, error gates
+│   ├── timing-contract.md      # Measurement scopes, warmup, threads, DCE, isolation
+│   └── results-schema.json     # Machine-readable JSON Schema (Draft 2020-12)
+├── datasets/
+│   ├── generate.py             # Deterministic single-source generator (pure Python stdlib)
+│   ├── manifest.json           # Registered dataset specs, memory budgets, fixture hashes
+│   └── fixtures/               # Small committed fixtures + synthetic schema fixture only
+├── environment/
+│   ├── inspect_env.py          # Safe read-only, privacy-scrubbed environment collector
+│   └── README.md               # Allowed vs. excluded fields and usage
+├── harness/
+│   ├── common.py               # Shared constants, BMDS0001 reader, SHA-256, schema check
+│   └── validate_dataset.py     # Standalone dataset & fixture validator
+└── tests/
+    └── test_infrastructure.py  # Automated unit & integrity tests (stdlib unittest)
+```
+
+Generated large matrices (`datasets/generated/`), raw benchmark run logs (`results/raw/`), and local environment snapshots (`environment/*.local.json`) are excluded by `.gitignore` and must never be committed.
+
+## Quick Verification
+
+```sh
+python3 benchmarks/cross-language/datasets/generate.py --verify-fixtures
+python3 benchmarks/cross-language/harness/validate_dataset.py --fixtures-only
+python3 benchmarks/cross-language/environment/inspect_env.py
+python3 -m unittest discover -s benchmarks/cross-language/tests -v
+```
+
+*(Note: This directory is independent of the existing single-language `bench/mcdm_bench/` package, which remains unchanged.)*

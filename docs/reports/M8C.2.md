@@ -84,3 +84,12 @@ Upgraded `protocol/results-schema.json` from `2.0.0` to `2.1.0` (benchmark proto
 - `ISO3 (10,000×1,000)` and `W3 (1,000×10,000)` were not yet executed in M8C.2 and should be parity-checked at the start of M8C.3 before timing.
 - Rust `release` defaults to `overflow-checks = false` whereas Blood `0.0.23` enables integer overflow checks; M8C.3 must disclose this explicitly (and optionally add an overflow-checked Rust Track B build).
 - **Next proposed stage (not authorized):** M8C.3 — Controlled single-threaded performance and Peak RSS measurements on the approved Windows local host.
+
+---
+
+## Erratum (M8C.2R)
+
+An independent review of M8C.2 identified two issues in `verification/verify_parity.py`, both fixed in M8C.2R (see `docs/reports/M8C.2R.md`):
+
+1. **`entropy_weights` constant-column admission conflict:** `compare_outputs("entropy_weights", ...)` previously returned `constant_column_match = None`, which `common.is_eligible_for_ranking()` rejected. Fixed by verifying constant columns (`entropy[j] == 1.0` and `weights[j] == 0.0`) directly against the independent reference `constant_mask`.
+2. **`entropy_topsis` double-counting of `weights`:** `weights` was previously compared in both the `entropy_weights` and `topsis` branches, inflating `count` by `cols` (e.g., `95` instead of `90` on `10×5`). Fixed so each mathematical array is compared strictly once and `expected_float_count(workload, rows, cols)` is asserted. Original error/ULP/rank conclusions were unaffected (`0` violations, `0` rank mismatches).

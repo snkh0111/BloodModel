@@ -45,6 +45,12 @@ jobs:
         run: |
           set -euo pipefail
           python3 validation/compare.py
+      - name: Verify cross-language benchmark infrastructure
+        run: |
+          set -euo pipefail
+          python3 benchmarks/cross-language/datasets/generate.py --verify-fixtures
+          python3 benchmarks/cross-language/harness/validate_dataset.py --fixtures-only
+          python3 -m unittest discover -s benchmarks/cross-language/tests -v
       - name: Verify benchmark checksum stability
         run: |
           set -euo pipefail
@@ -216,6 +222,25 @@ jobs:
             }
           }
           Invoke-Checked 'validation/compare.py' { python validation/compare.py }
+      - name: Verify cross-language benchmark infrastructure
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) {
+            $PSNativeCommandUseErrorActionPreference = $true
+          }
+          function Invoke-Checked([string]$Label, [scriptblock]$Command) {
+            $global:LASTEXITCODE = 0
+            & $Command
+            $code = $LASTEXITCODE
+            if ($code -ne 0) {
+              Write-Output "$Label failed with exit code $code"
+              exit $code
+            }
+          }
+          Invoke-Checked 'benchmark generate --verify-fixtures' { python benchmarks/cross-language/datasets/generate.py --verify-fixtures }
+          Invoke-Checked 'benchmark validate_dataset --fixtures-only' { python benchmarks/cross-language/harness/validate_dataset.py --fixtures-only }
+          Invoke-Checked 'benchmark infrastructure unittest' { python -m unittest discover -s benchmarks/cross-language/tests -v }
       - name: Verify benchmark checksum stability
         shell: pwsh
         run: |

@@ -89,6 +89,12 @@ class TestPublicReporting(unittest.TestCase):
 
     def test_markdown_links_and_images_resolve(self) -> None:
         md_files = [
+            REPO_ROOT / "README.md",
+            REPO_ROOT / "README.zh-CN.md",
+            REPO_ROOT / "ROADMAP.md",
+            REPO_ROOT / "docs" / "getting-started.md",
+            REPO_ROOT / "docs" / "api.md",
+            REPO_ROOT / "docs" / "validation.md",
             RESEARCH_DIR / "README.md",
             RESEARCH_DIR / "adaptive-ranking.md",
             RESEARCH_DIR / "adaptive-ranking.zh-CN.md",
@@ -96,6 +102,7 @@ class TestPublicReporting(unittest.TestCase):
             DATA_DIR / "README.md",
             REPORTING_DIR / "README.md",
         ]
+        srcset_re = re.compile(r'srcset="([^"]+)"|src="([^"]+)"')
         for md in md_files:
             txt = md.read_text(encoding="utf-8")
             for target in LINK_RE.findall(txt):
@@ -106,6 +113,33 @@ class TestPublicReporting(unittest.TestCase):
                     continue
                 resolved = (md.parent / rel).resolve()
                 self.assertTrue(resolved.exists(), f"Broken link in {md.name}: {target} -> {resolved}")
+            for m1, m2 in srcset_re.findall(txt):
+                target = m1 or m2
+                if target.startswith(("http://", "https://")):
+                    continue
+                resolved = (md.parent / target).resolve()
+                self.assertTrue(resolved.exists(), f"Broken HTML image in {md.name}: {target} -> {resolved}")
+
+    def test_brand_svgs_are_safe_and_self_contained(self) -> None:
+        brand_dir = REPO_ROOT / "docs" / "assets" / "brand"
+        expected = [
+            "bloodmodel-icon.svg",
+            "bloodmodel-logo.svg",
+            "bloodmodel-banner-light.svg",
+            "bloodmodel-banner-dark.svg",
+            "bloodmodel-social-preview.svg",
+        ]
+        for name in expected:
+            p = brand_dir / name
+            self.assertTrue(p.exists(), f"Missing brand asset {name}")
+            txt = p.read_text(encoding="utf-8")
+            self.assertNotIn("<script", txt.lower())
+            self.assertNotIn("@import", txt.lower())
+            self.assertNotIn("http://fonts", txt.lower())
+            self.assertNotIn("https://fonts", txt.lower())
+            self.assertNotIn("file:///", txt.lower())
+            for label, rx in FORBIDDEN_REGEXES:
+                self.assertIsNone(rx.search(txt), f"Forbidden token ({label}) in {name}")
 
     def test_no_private_or_internal_tokens_in_public_research_assets(self) -> None:
         targets = (

@@ -141,7 +141,7 @@ def fig02_phase_breakdown(pb: list[dict[str, str]], out_dir: Path) -> None:
     ax.set_title("Figure 2. Where Does TOPSIS Spend Its Time? (Instrumented Phase Profiling)", fontweight="bold")
     ax.legend(loc="upper right", ncol=2, fontsize=8.3)
     ax.set_axisbelow(True)
-    fig.text(0.5, -0.02, "Instrumented profiling (separate from uninstrumented benchmarks). On XXL (1M×10), BloodModel B sort_by accounts for 100.5% of the net gap vs Rust B.", ha="center", fontsize=7.8, color="#475569")
+    fig.text(0.5, -0.02, "Instrumented profiling (separate from uninstrumented benchmarks). On XXL (1M×10), sort_by adds +281.6 ms vs. a +280.3 ms difference in sums of phase medians (bounds and rank fill are slightly faster in Blood).", ha="center", fontsize=7.6, color="#475569")
     fig.tight_layout()
     save_fig(fig, out_dir, "02_topsis_phase_breakdown")
 

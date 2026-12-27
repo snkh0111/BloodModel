@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="BloodModel — Native mathematical modeling and multi-criteria decision making in Blood">
+  <defs>
+    <pattern id="bmGridDark" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M 36 0 L 0 0 0 36" fill="none" stroke="#2B313D" stroke-width="0.9"/></pattern>
+  </defs>
+  <rect x="0.5" y="0.5" width="1199" height="299" rx="18" fill="#17191F" stroke="#2B313D" stroke-width="1.2"/>
+  <rect x="1" y="1" width="1198" height="298" rx="18" fill="url(#bmGridDark)" opacity="0.45"/>
+  <!-- Left accent rail -->
+  <rect x="0" y="34" width="6" height="232" rx="3" fill="#D94356"/>
+
+  <g transform="translate(62,68) scale(1.35)">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#20242D" stroke="#343B4A" stroke-width="2"/>
+  <!-- Minimal mathematical matrix grid -->
+  <line x1="22" y1="14" x2="22" y2="50" stroke="#3A4252" stroke-width="1.2"/>
+  <line x1="42" y1="14" x2="42" y2="50" stroke="#3A4252" stroke-width="1.2"/>
+  <line x1="14" y1="22" x2="50" y2="22" stroke="#3A4252" stroke-width="1.2"/>
+  <line x1="14" y1="42" x2="50" y2="42" stroke="#3A4252" stroke-width="1.2"/>
+  <!-- Subtle matrix bracket hints -->
+  <path d="M14,15 H11 V49 H14" fill="none" stroke="#6E7789" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M50,15 H53 V49 H50" fill="none" stroke="#6E7789" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Background matrix entries -->
+  <circle cx="22" cy="22" r="2.8" fill="#6E7789" opacity="0.55"/>
+  <circle cx="32" cy="22" r="2.8" fill="#6E7789" opacity="0.45"/>
+  <circle cx="22" cy="32" r="2.8" fill="#6E7789" opacity="0.70"/>
+  <circle cx="42" cy="32" r="2.8" fill="#6E7789" opacity="0.55"/>
+  <circle cx="32" cy="42" r="2.8" fill="#6E7789" opacity="0.55"/>
+  <circle cx="42" cy="42" r="2.8" fill="#6E7789" opacity="0.45"/>
+  <!-- Rising rank trajectory connecting rank 3 -> 2 -> 1 -->
+  <path d="M22,42 L32,32 L42,22" fill="none" stroke="#D94356" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Ranked nodes -->
+  <circle cx="22" cy="42" r="3.9" fill="#CBD5E1"/>
+  <circle cx="32" cy="32" r="4.2" fill="#FFFFFF"/>
+  <circle cx="42" cy="22" r="5.1" fill="#D94356"/>
+  <circle cx="42" cy="22" r="2.0" fill="#FFFFFF"/>
+</g>
+
+  <text x="172" y="128" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Liberation Sans', sans-serif" font-size="60" font-weight="700" letter-spacing="-1.6" fill="#F8FAFC">Blood<tspan fill="#D94356">Model</tspan></text>
+  <text x="174" y="172" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Liberation Sans', sans-serif" font-size="22" font-weight="500" fill="#94A3B8">Mathematical modeling &amp; MCDM library in Blood</text>
+
+  <!-- Minimal capability pills -->
+  <g font-family="ui-monospace, SFMono-Regular, 'Cascadia Mono', Consolas, monospace" font-size="13.5" font-weight="500" fill="#CBD5E1">
+    <rect x="174" y="200" width="142" height="30" rx="7" fill="#232833" stroke="#2B313D"/>
+    <text x="245" y="220" text-anchor="middle">Entropy-TOPSIS</text>
+
+    <rect x="328" y="200" width="152" height="30" rx="7" fill="#232833" stroke="#2B313D"/>
+    <text x="404" y="220" text-anchor="middle">Adaptive Ranking</text>
+
+    <rect x="492" y="200" width="158" height="30" rx="7" fill="#232833" stroke="#2B313D"/>
+    <text x="571" y="220" text-anchor="middle">Zero Runtime Deps</text>
+  </g>
+
+  <g>
+    <!-- Matrix card -->
+    <rect x="798" y="64" width="168" height="168" rx="14" fill="#1E222B" stroke="#303643" stroke-width="1.3"/>
+    <path d="M816,80 H810 V216 H816" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" opacity="0.65"/>
+    <path d="M948,80 H954 V216 H948" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" opacity="0.65"/>
+    <circle cx="834" cy="96" r="3.4" fill="#64748B" opacity="0.32"/>
+    <circle cx="866" cy="96" r="3.4" fill="#64748B" opacity="0.32"/>
+    <circle cx="898" cy="96" r="3.4" fill="#64748B" opacity="0.32"/>
+    <circle cx="834" cy="128" r="3.4" fill="#64748B" opacity="0.32"/>
+    <circle cx="866" cy="128" r="3.4" fill="#64748B" opacity="0.32"/>
+    <circle cx="930" cy="128" r="3.4" fill="#64748B" opacity="0.32"/>
+    <circle cx="834" cy="160" r="3.4" fill="#64748B" opacity="0.32"/>
+    <circle cx="898" cy="160" r="3.4" fill="#64748B" opacity="0.32"/>
+    <circle cx="930" cy="160" r="3.4" fill="#64748B" opacity="0.32"/>
+    <circle cx="866" cy="192" r="3.4" fill="#64748B" opacity="0.32"/>
+    <circle cx="898" cy="192" r="3.4" fill="#64748B" opacity="0.32"/>
+    <circle cx="930" cy="192" r="3.4" fill="#64748B" opacity="0.32"/>
+    <path d="M834,192 L866,160 L898,128 L930,96" fill="none" stroke="#D94356" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="834" cy="192" r="4.4" fill="#64748B"/>
+    <circle cx="866" cy="160" r="4.8" fill="#E2E8F0" opacity="0.72"/>
+    <circle cx="898" cy="128" r="5.1" fill="#E2E8F0" opacity="0.9"/>
+    <circle cx="930" cy="96" r="6.2" fill="#D94356"/>
+    <circle cx="930" cy="96" r="2.3" fill="#FFFFFF"/>
+
+    <!-- Three adaptive dispatch paths (abstract vector motif, no noisy labels) -->
+    <path d="M966,148 C1006,148 1012,92 1062,92" fill="none" stroke="#2A9D8F" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M966,148 L1062,148" fill="none" stroke="#64748B" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M966,148 C1006,148 1012,204 1062,204" fill="none" stroke="#D94356" stroke-width="2.8" stroke-linecap="round"/>
+
+    <!-- Rank output bars -->
+    <rect x="1072" y="80" width="66" height="24" rx="6" fill="#2A9D8F" opacity="0.20" stroke="#2A9D8F" stroke-width="1.2"/>
+    <rect x="1082" y="89" width="32" height="6" rx="3" fill="#2A9D8F"/>
+
+    <rect x="1072" y="136" width="66" height="24" rx="6" fill="#1E222B" stroke="#303643" stroke-width="1.2"/>
+    <rect x="1082" y="145" width="44" height="6" rx="3" fill="#64748B"/>
+
+    <rect x="1072" y="192" width="66" height="24" rx="6" fill="#D94356" opacity="0.16" stroke="#D94356" stroke-width="1.3"/>
+    <rect x="1082" y="201" width="48" height="6" rx="3" fill="#D94356"/>
+
+    <!-- Tiny subtle index marks -->
+    <circle cx="1062" cy="92" r="3.2" fill="#2A9D8F"/>
+    <circle cx="1062" cy="148" r="3.2" fill="#64748B"/>
+    <circle cx="1062" cy="204" r="3.6" fill="#D94356"/>
+    <line x1="994" y1="74" x2="994" y2="222" stroke="#2B313D" stroke-width="1" stroke-dasharray="3,4" opacity="0.7"/>
+  </g>
+</svg>

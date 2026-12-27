@@ -12,7 +12,7 @@
 
 BloodModel was initiated by `snkh0111` to explore mathematical modeling and scientific computing in [Blood](https://github.com/anomalyco/blood). This technical report documents an empirical, single-threaded Windows 11 study of dense, numerically stabilized multi-criteria decision analysis (Entropy-TOPSIS) at 10 million matrix elements across four aspect ratios (`XL 100k×100`, `XXL 1M×10`, `ISO3 10k×1k`, `W3 1k×10k`).
 
-On wide and balanced 10M shapes (`ISO3`, `W3`), the original BloodModel implementation tracks a numerically matched Rust baseline (`Rust B`, compiled with `overflow-checks=false`) within `1.04–1.08×` end-to-end. On the tall `XXL` (`1,000,000×10`) matrix, however, `TOPSIS` ran **`4.778×`** slower than `Rust B` in controlled replication. Instrumented phase profiling traced **`100.5%`** of the net runtime gap to a single call: `order.sort_by` (`312.4 ms` vs. `30.8 ms`), which exhibits a sharp rise in normalized cost $T(n)/(n\log_2 n)$ above $n = 250{,}000$.
+On wide and balanced 10M shapes (`ISO3`, `W3`), the original BloodModel implementation tracks a numerically matched Rust baseline (`Rust B`, compiled with `overflow-checks=false`) within `1.04–1.08×` end-to-end. On the tall `XXL` (`1,000,000×10`) matrix, however, `TOPSIS` ran **`4.778×`** slower than `Rust B` in controlled replication. Sorting dominated the observed runtime gap, accounting for approximately **`282 ms`** of additional execution time in the instrumented comparison (`312.4 ms` vs. `30.8 ms`), with normalized cost $T(n)/(n\log_2 n)$ rising sharply above $n = 250{,}000$.
 
 Replacing `order.sort_by` with `order.sort_unstable_by` sped up random `XXL TOPSIS` by `2.88×` in initial evaluation, but introduced reproducible `>10%` regressions on nearly descending inputs (and `1.56–1.79×` regressions on shuffled descending blocks). We therefore implemented and validated a lightweight `O(1)`-space adjacent-violation dispatcher (`classify_sort_mode`, early exit at `1/20 = 5%`, skip-sort fast path when `V = 0`) that preserves exact IEEE-754 comparison order and non-chaining `1e-12` competition-ranking semantics. On confirmation runs (`n = 10` interleaved isolated-process rounds per cell), `XXL TOPSIS` median runtime dropped from **`295.50 ms` to `113.23 ms`** (paired geometric speedup **`2.671×`, 95% t-CI `[2.493, 2.862]`**), `XXL Entropy-TOPSIS` dropped from **`634.32 ms` to `421.04 ms`** (**`1.495×`, `[1.440, 1.553]`**), and no statistically supported `>10%` regression was observed across key confirmation scenarios (two `100k` nearly descending cells remain statistically inconclusive due to interval width crossing `1.10×`). All **301** high-precision Decimal cases (`147,964` checks), **66** automated Blood tests, and **34/34** byte-for-byte `BMOUT001` output comparisons pass with zero failures.
 
@@ -107,9 +107,11 @@ On `XXL (1,000,000×10)` (`n = 10` rounds, median ms):
 | B: effective weights | 0.001 | 0.003 | -0.001 | 0.0% |
 | C: distances + scores | 23.557 | 23.526 | +0.031 | 0.0% |
 | D: index alloc | 1.694 | 1.420 | +0.274 | 0.1% |
-| **E: `order.sort_by`** | **312.419** | **30.811** | **+281.608** | **100.5%** |
-| F: rank fill | 7.949 | 8.949 | -1.000 | -0.4% |
-| G: result struct | 0.0003 | 0.0001 | +0.0002 | 0.0% |
+| **E: `order.sort_by`** | **312.419** | **30.811** | **+281.608** | **100.48%** |
+| F: rank fill | 7.949 | 8.949 | -1.000 | -0.36% |
+| G: result struct | 0.0003 | 0.0001 | +0.0002 | 0.00% |
+
+*Denominator note:* The table above uses the **difference of sums of phase medians** (`360.912 − 80.649 = 280.264 ms`); `order.sort_by` exceeds `100%` because BloodModel B was slightly faster than Rust B on bounds checking (`-0.649 ms`) and rank fill (`-1.000 ms`). Using the **median of per-round phase sums** (`362.550 − 82.974 = 279.576 ms` from [`data/phase_breakdown.csv`](data/phase_breakdown.csv)) gives `100.73%`. The two denominators differ slightly because the median of a sum does not necessarily equal the sum of medians.
 
 Every non-sorting phase in BloodModel B matched Rust B closely (`distances + scores` was `1.00×`). On `XL` (`100k` rows), `sort_by` represented `24.1%`; on `ISO3` (`10k`), `2.2%`; on `W3` (`1k`), `0.2%`. Input matrix cloning in the benchmark runner occurs strictly outside the timed region.
 

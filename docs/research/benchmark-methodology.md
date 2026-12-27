@@ -1,6 +1,6 @@
 # Cross-Language Scientific Benchmark Methodology
 
-> **Status:** Authoritative protocols and infrastructure live in [`benchmarks/cross-language/`](../../benchmarks/cross-language/README.md). Formal performance measurements and statistical conclusions are pending.
+> **Status:** Authoritative protocols and infrastructure live in [`benchmarks/cross-language/`](../../benchmarks/cross-language/README.md). Aggregate single-threaded Windows 11 results and 10 reproducible figures are published in [`adaptive-ranking.md`](adaptive-ranking.md); raw per-round logs remain private, and dedicated bare-metal Linux performance reproduction remains pending.
 
 ## Protocol Index
 

@@ -4,7 +4,7 @@
 
 **项目：** [BloodModel](https://github.com/snkh0111/BloodModel) · **项目发起人与维护者：** `snkh0111` · **实测工具链：** Blood `0.0.23`、Clang `20.1.8`、Rust `1.97.1`、Python `3.13.5`、NumPy `2.4.4`
 
-> **版本说明：** 正式发布版本 [`v0.1.0`](https://github.com/snkh0111/BloodModel/tree/45169009a8621cb0f5e6fd3a2489d9fc7e165047) 仍使用原始稳定排序 `order.sort_by`。本文所述的自适应排名策略已合入 `main` 分支（提交 [`5f88bf9`](https://github.com/snkh0111/BloodModel/commit/5f88bf9df28b0a29daaca09e4400ca0bddfde627)），**不包含**在 `v0.1.0` 发布标签中。
+> **版本说明：** 本文所述的自适应排名策略最初合入提交 [`5f88bf9`](https://github.com/snkh0111/BloodModel/commit/5f88bf9df28b0a29daaca09e4400ca0bddfde627)，现已随正式版本 [`v0.2.0`](https://github.com/snkh0111/BloodModel/releases/tag/v0.2.0)（提交 [`e50eb1d`](https://github.com/snkh0111/BloodModel/commit/e50eb1d342b4f04104dd5a31c28002d33af5f588)）发布。更早的 [`v0.1.0`](https://github.com/snkh0111/BloodModel/tree/45169009a8621cb0f5e6fd3a2489d9fc7e165047) 标签使用原始稳定排序 `order.sort_by`，**不包含**自适应排名。
 
 ---
 

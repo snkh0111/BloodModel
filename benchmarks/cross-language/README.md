@@ -1,6 +1,6 @@
 # BloodModel Cross-Language Scientific Benchmark Infrastructure
 
-> **Status:** Benchmark infrastructure, cross-language numerical verification, timing harnesses, integrity auditing, and round-level statistical analysis tools are implemented. Benchmark result schema version is **`2.2.0`** (independent of BloodModel library version `v0.1.0`). Formal performance results and rankings are not published yet; raw outputs stay gitignored under `results/raw/`.
+> **Status:** Benchmark infrastructure, cross-language numerical verification, timing harnesses, integrity auditing, and round-level statistical analysis tools are implemented. Benchmark result schema version is **`2.2.0`** (independent of BloodModel library version `v0.2.0`). Public aggregate research summaries, methodology, and 10 reproducible figures are published under [`docs/research/`](../../docs/research/README.md); historical per-round raw logs and checkpoints stay private (gitignored under `results/raw/`). Dedicated bare-metal Linux performance reproduction remains pending.
 
 ## Research Question
 
@@ -22,7 +22,7 @@ benchmarks/cross-language/
 │   ├── output-spec.md          # BMOUT001 lossless binary output + input-read proof spec
 │   └── results-schema.json     # Strict Draft 2020-12 JSON Schema (v2.2.0)
 ├── impl/
-│   ├── blood/                  # Native Blood runner (pinned to v0.1.0 via package.lock)
+│   ├── blood/                  # Native Blood runner (pinned to v0.2.0 via package.lock; historical runs used prior tags)
 │   ├── python/                 # Pure Python stdlib runner (Track A & Track B)
 │   ├── numpy/                  # Vectorized NumPy runner (Track A)
 │   └── rust/                   # Zero-dep, zero-unsafe Cargo runner (Track A & Track B)

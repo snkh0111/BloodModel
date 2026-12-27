@@ -32,7 +32,7 @@ python3 validation/compare.py
 python3 -m unittest discover -s benchmarks/cross-language/tests -v
 ```
 
-- Automated Blood tests on `main`: **66** (`55` in `packages/mcdm`, `5` in `examples/equipment`, `3` in `examples/supplier`, `3` in `examples/sustainability`).
+- Automated Blood tests (`v0.2.0`): **66** (`55` in `packages/mcdm`, `5` in `examples/equipment`, `3` in `examples/supplier`, `3` in `examples/sustainability`).
 - Cross-language verification: **301** fixed-seed cases (`147,964` field checks against 80-digit Python `Decimal`, `276/276` exact ranks, `47` property pairs).
 
 ## 4. Source Revisions & Candidate Reconstruction
@@ -45,6 +45,7 @@ python3 -m unittest discover -s benchmarks/cross-language/tests -v
 | Profiling harness & minimal repro | [`bb453af`](https://github.com/snkh0111/BloodModel/commit/bb453af96a1d2b1bd9e48bf670bbef231b78c0e1) | `order.sort_by` (baseline stable) |
 | Pre-adaptive regression baseline | [`7c5c5be`](https://github.com/snkh0111/BloodModel/commit/7c5c5be834f9aa56991b39f270c8f0031679d567) | `order.sort_by` (baseline stable) |
 | Adaptive ranking production merge | [`5f88bf9`](https://github.com/snkh0111/BloodModel/commit/5f88bf9df28b0a29daaca09e4400ca0bddfde627) | `classify_sort_mode` + adaptive `1/20` (`5%`) |
+| Release `v0.2.0` | [`e50eb1d`](https://github.com/snkh0111/BloodModel/commit/e50eb1d342b4f04104dd5a31c28002d33af5f588) | `classify_sort_mode` + adaptive `1/20` (`5%`) |
 
 ### Reconstructing the Simple Unstable Candidate
 

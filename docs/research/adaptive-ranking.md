@@ -4,7 +4,7 @@
 
 **Project:** [BloodModel](https://github.com/snkh0111/BloodModel) · **Project lead and maintainer:** `snkh0111` · **Toolchain studied:** Blood `0.0.23`, Clang `20.1.8`, Rust `1.97.1`, Python `3.13.5`, NumPy `2.4.4`
 
-> **Release note:** The released tag [`v0.1.0`](https://github.com/snkh0111/BloodModel/tree/45169009a8621cb0f5e6fd3a2489d9fc7e165047) uses Blood's original stable `order.sort_by`. The adaptive ranking strategy described here lives on `main` as of commit [`5f88bf9`](https://github.com/snkh0111/BloodModel/commit/5f88bf9df28b0a29daaca09e4400ca0bddfde627) and is **not** part of `v0.1.0`.
+> **Release note:** The adaptive ranking strategy described here was originally merged in commit [`5f88bf9`](https://github.com/snkh0111/BloodModel/commit/5f88bf9df28b0a29daaca09e4400ca0bddfde627) and shipped in [`v0.2.0`](https://github.com/snkh0111/BloodModel/releases/tag/v0.2.0) (commit [`e50eb1d`](https://github.com/snkh0111/BloodModel/commit/e50eb1d342b4f04104dd5a31c28002d33af5f588)). The earlier [`v0.1.0`](https://github.com/snkh0111/BloodModel/tree/45169009a8621cb0f5e6fd3a2489d9fc7e165047) tag used Blood's original stable `order.sort_by` and does **not** include adaptive ranking.
 
 ---
 

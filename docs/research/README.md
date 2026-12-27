@@ -18,5 +18,5 @@ Technical reports, reproducible visualizations, and desensitized summary dataset
 
 ## Version Mapping
 
-- **Latest released version:** [`v0.1.0`](https://github.com/snkh0111/BloodModel/tree/45169009a8621cb0f5e6fd3a2489d9fc7e165047) — uses `order.sort_by` (stable descending index sort).
-- **Current `main` branch:** [`5f88bf9`](https://github.com/snkh0111/BloodModel/commit/5f88bf9df28b0a29daaca09e4400ca0bddfde627) — includes the validated `O(1)`-space adaptive exact-order ranking dispatcher (`classify_sort_mode`). This change is **not** included in the `v0.1.0` release tag.
+- **Latest released version:** [`v0.2.0`](https://github.com/snkh0111/BloodModel/releases/tag/v0.2.0) (commit [`e50eb1d`](https://github.com/snkh0111/BloodModel/commit/e50eb1d342b4f04104dd5a31c28002d33af5f588)) — includes the validated `O(1)`-space adaptive exact-order ranking dispatcher (`classify_sort_mode`, originally merged in [`5f88bf9`](https://github.com/snkh0111/BloodModel/commit/5f88bf9df28b0a29daaca09e4400ca0bddfde627)).
+- **Historical study baseline:** [`v0.1.0`](https://github.com/snkh0111/BloodModel/tree/45169009a8621cb0f5e6fd3a2489d9fc7e165047) — used `order.sort_by` (stable descending index sort); adaptive ranking is **not** part of `v0.1.0`.

@@ -53,7 +53,7 @@ function options(node, labels, value) {
   node.value = value;
 }
 
-let zh = false;
+let zh = new URLSearchParams(location.search).get('lang') === 'zh';
 const t = key => strings[key]?.[Number(zh)] ?? key;
 let theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 try { theme = localStorage.getItem('bm-color-scheme') || theme; } catch { /* Storage is optional. */ }
@@ -530,6 +530,7 @@ function paintTheme() {
 }
 function render() {
   document.documentElement.lang = zh ? 'zh-CN' : 'en';
+  $('home').href = 'https://snkh0111.github.io/BloodModel/' + (zh ? 'zh/' : '');
   document.querySelectorAll('[data-t]').forEach(node => {
     node.textContent = t(node.dataset.t);
     if (node.dataset.icon) node.prepend(icon(node.dataset.icon));

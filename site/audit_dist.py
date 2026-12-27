@@ -12,6 +12,9 @@ import zlib
 from pathlib import Path
 from typing import Any
 
+from build import CANONICAL_ORIGIN
+from playground_assets import is_link, published_files, read_tree
+
 SITE_ROOT = Path(__file__).resolve().parent
 REPO_ROOT = SITE_ROOT.parent
 DEFAULT_DIST = SITE_ROOT / "dist"
@@ -37,7 +40,7 @@ FORBIDDEN_CONTENT_PATTERNS = list(_BASE_FORBIDDEN_REGEXES) + [
     ("analytics_tracker", re.compile(r"(?:google-analytics\.com|googletagmanager\.com|plausible\.io|hotjar\.com|doubleclick\.net)", re.IGNORECASE)),
 ]
 
-TEXT_EXTS = {".html", ".css", ".js", ".svg", ".json", ".xml", ".txt"}
+TEXT_EXTS = {".html", ".css", ".js", ".mjs", ".svg", ".json", ".xml", ".txt"}
 
 
 def extract_png_text_chunks(data: bytes) -> list[str]:
@@ -111,7 +114,7 @@ def _check_csv_parity(dist_dir: Path, issues: list[str]) -> None:
             issues.append(f"Memory delta mismatch for {key} {row['strategy']}")
 
 
-def audit_dist(dist_dir: Path, base_path: str) -> dict[str, Any]:
+def audit_dist(dist_dir: Path, base_path: str, playground_dir: Path | None = None) -> dict[str, Any]:
     issues: list[str] = []
     base = base_path.rstrip("/")
     files_checked = 0
@@ -120,7 +123,20 @@ def audit_dist(dist_dir: Path, base_path: str) -> dict[str, Any]:
     if not dist_dir.exists():
         return {"status": "FAIL", "files_checked": 0, "issues": [f"Missing dist directory: {dist_dir}"]}
 
+    target_dir = dist_dir / "playground"
+    if playground_dir is not None:
+        try:
+            if read_tree(target_dir) != published_files(playground_dir, base, CANONICAL_ORIGIN):
+                issues.append("Playground output differs from the expected build")
+        except (OSError, ValueError) as error:
+            issues.append(f"Invalid Playground build: {error}")
+    elif target_dir.exists():
+        issues.append("Playground requires --playground-dir for verification")
+
     for path in sorted(dist_dir.rglob("*")):
+        if is_link(path):
+            issues.append(f"Unexpected link in dist: {path.name}")
+            continue
         if not path.is_file():
             continue
         files_checked += 1
@@ -176,6 +192,12 @@ def audit_dist(dist_dir: Path, base_path: str) -> dict[str, Any]:
                     if not target.exists():
                         issues.append(f"Broken internal reference {url!r} -> {target.relative_to(dist_dir).as_posix()} in {rel}")
 
+        elif ext == ".wasm":
+            binary = path.read_bytes().decode("latin-1")
+            for label, rx in FORBIDDEN_CONTENT_PATTERNS:
+                if rx.search(binary):
+                    issues.append(f"Forbidden WASM content ({label}) in {rel}")
+
         elif ext == ".png":
             raw = path.read_bytes()
             for chunk_txt in extract_png_text_chunks(raw):
@@ -204,8 +226,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Audit built BloodModel static site output.")
     parser.add_argument("--dist-dir", type=Path, default=DEFAULT_DIST)
     parser.add_argument("--base-path", default="/BloodModel")
+    parser.add_argument("--playground-dir", type=Path, help="Standalone BloodModel/playground build directory")
     args = parser.parse_args()
-    result = audit_dist(args.dist_dir, args.base_path)
+    result = audit_dist(args.dist_dir, args.base_path, args.playground_dir)
     print(json.dumps(result, indent=2, ensure_ascii=False))
     if result["status"] != "PASS":
         sys.exit(1)

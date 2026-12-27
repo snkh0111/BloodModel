@@ -17,6 +17,7 @@ nav, main { width: min(1280px, 94%); margin: auto; }
 header { background: var(--surface); border-bottom: 1px solid var(--line); }
 nav, nav strong, .intro, .runtime, .heading, h2, small, .actions, .tools, #tabs, footer, button, .pages, .pages span, #ranking div, #summary > div:not(.scroll), #summary > span { display: flex; align-items: center; gap: 8px; }
 nav { height: 62px; gap: 22px; }
+#home { display: block; color: inherit; }
 nav strong { font-size: 19px; letter-spacing: -.6px; }
 nav b { margin-right: auto; color: var(--red); border-left: 1px solid var(--line); padding-left: 20px; }
 a, small, label, h3, footer, th, #summary { color: var(--muted); }

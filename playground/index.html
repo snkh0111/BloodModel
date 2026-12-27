@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <title>BloodModel Playground</title>
   <link rel="icon" href="icon.svg">
   <link rel="stylesheet" href="styles.css">
@@ -12,7 +13,7 @@
 </head>
 <body data-state="INITIALIZING">
 <header><nav>
-  <strong><img src="icon.svg" width="32" height="32" alt="">BloodModel</strong><b>Playground</b>
+  <a id="home" href="https://snkh0111.github.io/BloodModel/"><strong><img src="icon.svg" width="32" height="32" alt="">BloodModel</strong></a><b>Playground</b>
   <a href="https://github.com/snkh0111/BloodModel/tree/main/docs/research" data-t="research"></a>
   <a href="https://github.com/snkh0111/BloodModel/tree/main/docs/algorithms" data-t="docs"></a>
   <a href="https://github.com/snkh0111/BloodModel">GitHub ↗</a>
@@ -79,6 +80,7 @@
   </div>
   <p id="code-limit" hidden></p>
   <div id="code-panel">
+    <p data-t="saveTogether"></p>
     <div class="output-actions"><button id="show-main">main.blood</button><button id="show-package">package.blood</button><button id="show-readme" data-t="runHelp"></button></div>
     <pre id="source" tabindex="0"></pre>
     <div class="output-actions"><button id="download-code"></button><button id="copy-code" data-t="copyFile"></button></div>

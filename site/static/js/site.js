@@ -80,7 +80,7 @@
     }
 
     // Keep popover closed when resizing to desktop width
-    const mq = window.matchMedia('(min-width: 1021px)');
+    const mq = window.matchMedia('(min-width: 1152px)');
     const syncNav = () => {
       if (mq.matches) {
         menuList.classList.remove('is-open');

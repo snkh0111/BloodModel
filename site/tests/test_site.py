@@ -13,6 +13,7 @@ sys.path.insert(0, str(SITE_ROOT))
 
 import audit_dist  # noqa: E402
 import build  # noqa: E402
+from playground_assets import ASSETS, MODULE  # noqa: E402
 
 
 class TestBloodModelSite(unittest.TestCase):
@@ -30,6 +31,33 @@ class TestBloodModelSite(unittest.TestCase):
         res = audit_dist.audit_dist(self.dist_dir, "/BloodModel")
         self.assertEqual(res["status"], "PASS", msg=f"Audit issues: {res['issues']}")
         self.assertGreaterEqual(res["html_checked"], 17)
+
+    def test_playground_publication(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            src, dist = Path(tmp) / "preview", Path(tmp) / "public"
+            for name, source in ASSETS.items():
+                asset = src / name
+                asset.parent.mkdir(parents=True, exist_ok=True)
+                asset.write_bytes(source.read_bytes())
+            # Empty WASM module for packaging tests only. Pages runs the compiled module.
+            (src / MODULE).write_bytes(b"\0asm\x01\0\0\0")
+            build.build_site(dist, "/BloodModel", src)
+            audit = audit_dist.audit_dist(dist, "/BloodModel", src)
+            self.assertEqual(audit["issues"], [])
+            for page, query in [("index.html", ""), ("zh/index.html", "?lang=zh")]:
+                doc = (dist / page).read_text(encoding="utf-8")
+                self.assertEqual(doc.count(f'href="/BloodModel/playground/{query}"'), 2)
+
+            target = dist / "playground"
+            doc = (target / "index.html").read_text(encoding="utf-8")
+            version = re.search(r'/playground/([0-9a-f]{64})/src/app\.mjs', doc).group(1)
+            for name in (ASSETS.keys() | {MODULE}) - {"index.html"}:
+                self.assertEqual((target / version / name).read_bytes(), (src / name).read_bytes())
+            (target / version / MODULE).write_bytes(b"changed")
+            self.assertEqual(audit_dist.audit_dist(dist, "/BloodModel", src)["status"], "FAIL")
+            (src / ".hidden").touch()
+            with self.assertRaisesRegex(ValueError, "Unexpected"):
+                build.build_site(dist, "/BloodModel", src)
 
     def test_bilingual_route_parity(self) -> None:
         en_routes = {r for r in self.routes if not r.startswith("/zh/")}

@@ -355,7 +355,7 @@ img, svg {
   anchor-name: --menu-button;
 }
 
-@media (max-width: 1020px) {
+@media (max-width: 1151px) {
   .menu-button {
     display: inline-flex;
   }

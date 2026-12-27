@@ -18,6 +18,8 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+from playground_assets import published_files
+
 SITE_ROOT = Path(__file__).resolve().parent
 REPO_ROOT = SITE_ROOT.parent
 DEFAULT_OUT = SITE_ROOT / "dist"
@@ -596,6 +598,7 @@ def page_shell(
     title: str,
     description: str,
     body_html: str,
+    playground: bool = False,
     og_type: str = "website",
     extra_scripts: list[str] | None = None,
     json_ld: dict[str, Any] | None = None,
@@ -616,6 +619,10 @@ def page_shell(
     for nid, nlabel, nhref in nav_items(lang, base):
         cur = ' aria-current="page"' if nid == nav_id else ""
         nav_li.append(f'<li><a href="{nhref}"{cur}>{html.escape(nlabel)}</a></li>')
+
+    if playground:
+        label = "在线体验" if is_zh else "Playground"
+        nav_li.insert(1, f'<li><a href="{playground_url(base, lang)}">{label}</a></li>')
 
     ld_script = ""
     if json_ld:
@@ -779,7 +786,15 @@ QUICK_EXAMPLE_OUTPUT = """Equal weights   [0.500000, 0.500000]  ->  A 0.500000 (
 Entropy weights [0.435815, 0.564185]  ->  A 0.564185 (#1), B 0.352908 (#3), C 0.435815 (#2)"""
 
 
-def build_home_body(base: str, lang: str) -> str:
+def playground_url(base: str, lang: str) -> str:
+    return f"{base}/playground/" + ("?lang=zh" if lang == "zh" else "")
+
+
+def build_home_body(base: str, lang: str, playground: bool = False) -> str:
+    launch = ""
+    if playground:
+        label = "在线体验" if lang == "zh" else "Launch Playground"
+        launch = f'<a class="btn btn-primary" href="{playground_url(base, lang)}">{label}</a>'
     is_zh = lang == "zh"
     prefix = f"{base}/zh" if is_zh else base
 
@@ -796,7 +811,8 @@ def build_home_body(base: str, lang: str) -> str:
             {"面向可复现科学计算与多准则决策分析（MCDM）的纯原生 Blood 算法库。零运行时外部依赖，对照 80 位 Python Decimal 独立验证，并提供可审计的性能基准研究。" if is_zh else "Native mathematical modeling and multi-criteria decision making in Blood. Dependency-free at runtime, cross-verified against an 80-digit Python Decimal reference, and backed by reproducible performance studies."}
           </p>
           <div class="cta-row">
-            <a class="btn btn-primary" href="{prefix}/getting-started/">{"快速开始" if is_zh else "Get Started"}</a>
+            {launch}
+            <a class="btn {"btn-secondary" if playground else "btn-primary"}" href="{prefix}/getting-started/">{"快速开始" if is_zh else "Get Started"}</a>
             <a class="btn btn-secondary" href="{prefix}/research/">{"探索性能研究" if is_zh else "Explore Research"}</a>
             <a class="btn btn-ghost" href="{REPO_URL}" target="_blank" rel="noopener noreferrer">{"查看 GitHub 仓库" if is_zh else "View on GitHub"}</a>
           </div>
@@ -1365,11 +1381,18 @@ def write_page(out_dir: Path, rel_path: str, content: str) -> None:
     target.write_text(content, encoding="utf-8", newline="\n")
 
 
-def build_site(out_dir: Path, base_path: str) -> list[str]:
+def build_site(out_dir: Path, base_path: str, playground_dir: Path | None = None) -> list[str]:
     base = base_path.rstrip("/")
     if out_dir.exists():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    playground = playground_dir is not None
+    if playground_dir is not None:
+        for name, data in published_files(playground_dir, base, CANONICAL_ORIGIN).items():
+            dest = out_dir / "playground" / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
 
     # 1. Copy static CSS/JS
     shutil.copytree(SITE_ROOT / "static" / "css", out_dir / "assets" / "css")
@@ -1443,7 +1466,7 @@ def build_site(out_dir: Path, base_path: str) -> list[str]:
         ("index.html", "en", "home", "/", "/zh/",
          "BloodModel — Mathematical Modeling in Native Blood",
          "Native mathematical modeling and multi-criteria decision making (MCDM) library in Blood. Numerically verified against 80-digit Python Decimal with reproducible performance research.",
-         build_home_body(base, "en"), "website", ["perf-explorer.js"], software_ld),
+         build_home_body(base, "en", playground), "website", ["perf-explorer.js"], software_ld),
         ("getting-started/index.html", "en", "getting-started", "/getting-started/", "/zh/getting-started/",
          "Getting Started — BloodModel",
          "Install BloodModel v0.2.0 in Blood 0.0.23, configure package.blood, and run automated tests and Decimal validation.",
@@ -1478,7 +1501,7 @@ def build_site(out_dir: Path, base_path: str) -> list[str]:
         ("zh/index.html", "zh", "home", "/zh/", "/",
          "BloodModel — 原生 Blood 数学建模与多准则决策库",
          "使用 Blood 原生编写的数学建模与多准则决策（MCDM）算法库，经 80 位 Python Decimal 独立校验并附可复现性能研究。",
-         build_home_body(base, "zh"), "website", ["perf-explorer.js"], software_ld),
+         build_home_body(base, "zh", playground), "website", ["perf-explorer.js"], software_ld),
         ("zh/getting-started/index.html", "zh", "getting-started", "/zh/getting-started/", "/getting-started/",
          "快速开始 — BloodModel",
          "在 Blood 0.0.23 中安装 BloodModel v0.2.0、配置 package.blood 并运行测试与 Decimal 数值验证。",
@@ -1516,6 +1539,7 @@ def build_site(out_dir: Path, base_path: str) -> list[str]:
             base=base,
             lang=lang,
             nav_id=nid,
+            playground=playground,
             page_path=path,
             alt_path=alt,
             title=ttl,
@@ -1593,8 +1617,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Build the BloodModel static website.")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT, help="Output directory")
     parser.add_argument("--base-path", default="/BloodModel", help="Subpath prefix for GitHub Pages (default: /BloodModel)")
+    parser.add_argument("--playground-dir", type=Path, help="Standalone BloodModel/playground build directory")
     args = parser.parse_args()
-    routes = build_site(args.out_dir, args.base_path)
+    routes = build_site(args.out_dir, args.base_path, args.playground_dir)
     print(f"Built {len(routes)} routes into {args.out_dir} (base_path={args.base_path!r})")
 
 

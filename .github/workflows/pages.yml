@@ -5,6 +5,11 @@ on:
     branches: ["main"]
     paths:
       - "site/**"
+      - "playground/**"
+      - "bindings/wasm/**"
+      - "packages/mcdm/**"
+      - "validation/**"
+      - "benchmarks/cross-language/reporting/**"
       - "docs/research/sorting-data/**"
       - "docs/research/sorting-figures/**"
       - "docs/research/figures/**"
@@ -27,11 +32,43 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install and check WebAssembly build and test tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y clang lld
+          clang --version
+          clang --print-targets | grep -w wasm32
+          command -v lld
+          ld.lld --version
+          wasm-ld --version
+          python3 -m pip install playwright==1.66.0
+          python3 -m playwright install --with-deps chromium
+
+      - name: Install Blood 0.0.23
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-linux-x86_64.tar.gz -o blood.tar.gz
+          echo '22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a  blood.tar.gz' | sha256sum -c -
+          mkdir blood-sdk
+          tar xzf blood.tar.gz -C blood-sdk
+          compiler=$(find "$RUNNER_TEMP/blood-sdk" -type f -name blood -executable -print -quit)
+          test -x "$compiler"
+          "$compiler" --version | grep -F 'blood 0.0.23 '
+          dirname "$compiler" >> "$GITHUB_PATH"
 
       - name: Validate public summary datasets
         run: |
@@ -42,17 +79,38 @@ jobs:
       - name: Build static website
         run: |
           set -euo pipefail
-          python3 site/build.py --out-dir site/dist --base-path /BloodModel
+          python3 -I playground/build.py "$RUNNER_TEMP/preview"
+          python3 site/build.py --out-dir site/dist --base-path /BloodModel \
+            --playground-dir "$RUNNER_TEMP/preview/BloodModel/playground"
 
       - name: Audit static build artifact for privacy, links, and data parity
         run: |
           set -euo pipefail
-          python3 site/audit_dist.py --dist-dir site/dist --base-path /BloodModel
+          python3 site/audit_dist.py --dist-dir site/dist --base-path /BloodModel \
+            --playground-dir "$RUNNER_TEMP/preview/BloodModel/playground"
 
       - name: Run website unit tests
         run: |
           set -euo pipefail
           python3 -m unittest discover -s site/tests -v
+
+      - name: Verify packaged ABI and numerical parity with native Blood and Decimal
+        run: |
+          set -euo pipefail
+          module=(site/dist/playground/*/wasm/model.wasm)
+          test "${#module[@]}" -eq 1
+          sha256sum "${module[0]}"
+          out="$RUNNER_TEMP/parity"
+          python3 bindings/wasm/parity.py prepare "$out"
+          node bindings/wasm/faults.mjs "${module[0]}"
+          node bindings/wasm/suite.mjs "${module[0]}" "$out"
+          python3 bindings/wasm/parity.py compare "$out" "$out/node.json"
+
+      - name: Test Playground and exercise the packaged SDK and Worker in Chromium
+        run: |
+          set -euo pipefail
+          node --test playground/tests/*.test.mjs
+          python3 playground/tests/pages_smoke.py site/dist
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

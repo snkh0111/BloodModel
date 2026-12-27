@@ -1,4 +1,6 @@
 export const strings = {
+  saveTogether: ['Download each file in turn. Save main.blood, package.blood and README.md in the same new folder.',
+    '请依次下载 main.blood、package.blood 和 README.md，将三个文件保存在同一个新文件夹中。'],
   exportResults: ['Export Results', '导出结果'], generateCode: ['Generate Blood Code', '生成 Blood 代码'],
   dismiss: ['Close', '关闭'], chooseTable: ['Table', '选择表格'],
   originalTable: ['Original decision matrix', '原始决策矩阵'], normalizedTable: ['Normalized matrix', '标准化矩阵'],

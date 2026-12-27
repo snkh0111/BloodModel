@@ -67,7 +67,6 @@ export function renderAnalysis({ m, result, op, row, col, rowName, colName, zh, 
   }
   const constant = lo === hi;
   const manual = op === 'topsis';
-  const weightLabel = manual ? t('Effective manual weight', '手动有效权重') : t('Entropy weight', '熵权');
   const selected = `${name} · ${criterion}`;
   const p = text => el('p', text);
   const example = text => el('div', el('strong', text));
@@ -204,7 +203,10 @@ export function renderAnalysis({ m, result, op, row, col, rowName, colName, zh, 
   const insights = [];
   if (ranks) {
     const leaders = matches(ranks, 1, rowName);
-    insights.push(`${leaders.count > 1 ? t('Tied for first', '并列第一') : t('First place', '第一名')} · ${leaders.text}`);
+    const best = f(scores[ranks.indexOf(1)]);
+    insights.push(leaders.count > 1 ?
+      t(`${leaders.text} are tied for first place.`, `${leaders.text} 并列第一名。`) :
+      t(`First place goes to ${leaders.text} with a score of ${best}.`, `${leaders.text} 综合排名第一名，得分为 ${best}。`));
   } else {
     insights.push(entropy ? t('This method returns weights, not scores or ranks.', '本方法仅赋权，不计算得分或排名。') :
       t('Normalization compares individual criteria, not overall scores or ranks.', '标准化只便于逐项比较，不计算综合得分或排名。'));
@@ -212,18 +214,20 @@ export function renderAnalysis({ m, result, op, row, col, rowName, colName, zh, 
   if (weights) {
     const max = weights.reduce((a, b) => Math.max(a, b));
     const top = matches(weights, max, colName);
-    const heading = top.count === width && width > 1 ? t('Equal weights', '等权') :
-      top.count > 1 ? t('Joint highest', '并列最高') : t('Highest', '最高');
-    insights.push(`${weightLabel} · ${heading} · ${top.text} ≈ ${f(max)}. ` + (manual ?
-      t('These reflect the supplied weights after normalization.', '反映手动输入经过归一化后的权重。') :
-      t('Entropy weights reflect sample dispersion, not preference.', '熵权反映样本离散程度，不代表主观偏好。')));
+    const share = full || max < 0.00005 ? f(max) : `${(max * 100).toFixed(2)}%`;
+    const summary = top.count === width && width > 1 ?
+      t(`All criteria have the same weight (${share} each).`, `各指标权重相同，均为 ${share}。`) :
+      top.count > 1 ? t(`${top.text} share the highest weight at ${share} each.`, `${top.text} 的权重并列最高，均为 ${share}。`) :
+        t(`${top.text} has the highest weight at ${share}.`, `${top.text} 的权重最高，为 ${share}。`);
+    insights.push(summary + (manual ?
+      t(' Effective weights reflect the normalized manual inputs.', '这里显示的是手动赋权归一化后的有效权重。') :
+      t(' Entropy weights reflect sample dispersion, not preference.', '熵权反映样本离散程度，不代表主观偏好。')));
   }
-  const position = constant ? t('Constant: no comparison is possible.', '常量列，不能区分方案。') :
-    z === 1 ? t('At the observed best.', '达到样本最优值。') : z === 0 ? t('At the observed worst.', '处于样本最差值。') :
-      t('Between the observed extremes.', '介于样本最优与最差值之间。');
-  const scope = weights?.[col] === 0 ? t('Its effective weight is zero, so it has no influence.', '该指标有效权重为零，不参与加权。') :
-    t('This comparison depends on the current sample range.', '比较仅基于当前样本范围。');
-  insights.push(`${selected} · ${direction} · z ≈ ${f(z)}. ${position} ${scope}`);
-  if (scores) insights.push(`${name} · ${rowStats()}`);
+  const position = constant ? t('This criterion is constant and cannot distinguish alternatives.', '这是常量列，不能区分方案。') :
+    cost ? t('Lower values are better.', '该指标越小越好。') : t('Higher values are better.', '该指标越大越好。');
+  const scope = weights?.[col] === 0 ? t(' Its weight is zero, so it does not contribute.', '该指标有效权重为零，不参与加权。') : '';
+  insights.push(t(`For ${name}, the normalized value of ${criterion} is ${f(z)}. ${position}`, `${name} 在“${criterion}”上的标准化值为 ${f(z)}。${position}`) + scope);
+  if (scores) insights.push(t(`${name} ranks ${ranks[row]} with a score of ${f(scores[row])}. Its distances are D+ = ${f(d_plus[row])} and D− = ${f(d_minus[row])}.`,
+    `${name} 排名第 ${ranks[row]}，得分为 ${f(scores[row])}。到正、负理想解的距离分别为 ${f(d_plus[row])} 和 ${f(d_minus[row])}。`));
   interpretation.replaceChildren(el('ul', ...insights.map(text => el('li', text))));
 }

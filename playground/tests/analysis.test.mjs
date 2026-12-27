@@ -51,7 +51,7 @@ test('fixture substitutions use row-major SDK values; navigation survives precis
   assert.deepEqual(current(), ['standardization']);
   assert.match(steps.textContent, /140.000000 − 130.000000.*140.000000 − 100.000000.*0.250000/);
   assert.equal(steps.find('mfrac').length, 2);
-  assert.match(interpretation.textContent, /First place · A.*Price.*0.564185.*B · Price.*Rank 3/);
+  assert.match(interpretation.textContent, /First place goes to A.*Price.*56.42%.*For B,.*Price.*B ranks 3/);
   click('entropy');
   assert.match(steps.textContent, /0.250000 \/ \(1.000000 \+ 0.250000 \+ 0.000000\).*0.455486.*0.564185/);
   assert.ok(steps.find('munderover').length);
@@ -87,7 +87,7 @@ test('ties use returned ranks, not score equality; effective manual weights and 
   const { entropy, ...manual } = result;
   render({ op: 'topsis', rowName: i => `<b>${i}</b>`, result: { ...manual, weights: [.5, .5], ranks: [1, 1, 3], scores: [.6, .5999999999995, .2] } });
   assert.deepEqual(keys(), ['standardization', 'topsis', 'ranking']);
-  assert.match(interpretation.textContent, /Tied for first · <b>0<\/b> \/ <b>1<\/b>.*manual weight.*Equal weights/);
+  assert.match(interpretation.textContent, /<b>0<\/b> \/ <b>1<\/b> are tied for first.*same weight.*manual inputs/);
   assert.equal(interpretation.find('b').length, 0);
   click('topsis');
   assert.match(steps.textContent, /u ≈ 2.000000 → w ≈ 0.500000/);

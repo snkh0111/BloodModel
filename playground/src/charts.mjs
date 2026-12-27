@@ -1,6 +1,6 @@
 // Distances are already computed by Blood. Both axes start at zero.
 export function project({ d_plus, d_minus }, width, height) {
-  const xMax = Math.max(...d_plus) || 1, yMax = Math.max(...d_minus) || 1;
+  const xMax = Math.max(...d_plus) * 1.08 || 1, yMax = Math.max(...d_minus) * 1.08 || 1;
   const points = Array.from(d_plus, (d, i) => [
     54 + (width - 78) * (d / xMax), height - 42 - (height - 66) * (d_minus[i] / yMax),
   ]);
@@ -20,7 +20,7 @@ export function nearest(points, x, y) {
   return hits;
 }
 
-export function drawMap(canvas, info, { result, row, rowName, t, select, previewPoint }) {
+export function drawMap(canvas, info, { result, row, rowName, t, select, previewPoint, format }) {
   const width = canvas.clientWidth, height = canvas.clientHeight;
   if (!width || !height) return;
   const { xMax, yMax, points } = project(result, width, height);
@@ -63,7 +63,7 @@ export function drawMap(canvas, info, { result, row, rowName, t, select, preview
   ctx.strokeStyle = color('ink');
   dot(row, 9, true);
   function describe(i, count) {
-    info.textContent = `${i + 1} · ${rowName(i)} · ${t('rank')} ${result.ranks[i]} · ${t('score')} ${result.scores[i]} · D+ ${result.d_plus[i]} · D− ${result.d_minus[i]}` +
+    info.textContent = `${i + 1} · ${rowName(i)} · ${t('rank')} ${result.ranks[i]} · ${t('score')} ${format(result.scores[i])} · D+ ${format(result.d_plus[i])} · D− ${format(result.d_minus[i])}` +
       (count > 1 ? ` · ${count} ${t('cycle')}` : '');
   }
   const selected = nearest(points, ...points[row]);

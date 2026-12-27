@@ -14,6 +14,11 @@ APP = '**/src/app.mjs'
 
 def state(page, expected):
     expect(page.locator('body')).to_have_attribute('data-state', expected, timeout=10000)
+    for selector in ('#export-results', '#generate-code'):
+        if expected == 'SUCCESS':
+            expect(page.locator(selector)).to_be_enabled()
+        else:
+            expect(page.locator(selector)).to_be_disabled()
 
 
 def failure(page, expected, message):

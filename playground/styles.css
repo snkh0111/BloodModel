@@ -214,3 +214,26 @@ footer { padding: 18px 0; flex-wrap: wrap; }
   #details table { table-layout: auto; }
   #details :is(th, td) { min-width: 94px; padding: 8px; }
 }
+
+.editor .actions { position: sticky; bottom: 0; background: var(--surface); z-index: 2; flex-wrap: wrap; }
+#method { color: var(--red); background: var(--tint); border-color: currentColor; font-weight: 600; max-width: 100%; }
+.output-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.output-actions button { flex: auto; min-height: 39px; }
+#export-results, #download-csv, #download-code, #output [aria-pressed=true] { color: var(--red); background: var(--tint); border-color: currentColor; }
+#output { color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 8px 22px 12px; width: min(550px, 94vw); max-height: 92dvh; overflow-wrap: anywhere; }
+#output:has(#code-panel:not([hidden])) { width: min(860px, 94vw); }
+#output::backdrop { background: rgb(10 23 34 / 55%); }
+#output p { color: var(--muted); margin: 0 0 16px; line-height: 1.6; }
+#output #copy-status { color: var(--green); margin-bottom: 0; }
+#table-kind, #copy-fallback { width: 100%; margin: 6px 0 12px; }
+#source, #copy-fallback, #filename { font: 13px/1.6 ui-monospace, Consolas, monospace; }
+#source, #copy-fallback { background: var(--soft); color: var(--ink); padding: 14px; border: 1px solid var(--line); border-radius: 8px; overflow: auto; }
+#source { max-height: 46dvh; white-space: pre; }
+#copy-fallback { height: 110px; white-space: pre; }
+@media (max-width: 600px) {
+  #output { padding: 4px 12px 10px; }
+  .output-actions { gap: 6px; }
+  .output-actions button, #close-output, #table-kind { min-height: 42px; }
+  #output .heading { justify-content: space-between; }
+  #source { max-height: 36dvh; padding: 9px; }
+}

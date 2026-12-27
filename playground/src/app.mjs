@@ -1,3 +1,4 @@
+import { setupOutput } from './output.mjs';
 import { openImport } from './import.mjs';
 import { renderAnalysis } from './analysis.mjs';
 import { drawMap } from './charts.mjs';
@@ -56,7 +57,8 @@ let zh = false;
 const t = key => strings[key]?.[Number(zh)] ?? key;
 let theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 try { theme = localStorage.getItem('bm-color-scheme') || theme; } catch { /* Storage is optional. */ }
-let m, client, result, failure, order, defaultNames;
+const updateOutput = setupOutput(t);
+let snapshot, m, client, result, failure, order, defaultNames;
 let revision = 0, example = 0, op = 'entropy_topsis', tab = 'normalized', full = false;
 let row = 0, col = 0, pickerModel;
 const page = { heatRows: 0, heatCols: 0, rows: 0, cols: 0, ranking: 0, weights: 0, data: 0, fields: 0 };
@@ -77,6 +79,8 @@ function load(index) {
   page.rows = page.cols = 0;
 }
 function setState(next, error) {
+  if (next !== 'SUCCESS') snapshot = null;
+  updateOutput(snapshot);
   failure = error;
   document.body.dataset.state = next;
   $('state').textContent = t(next);
@@ -129,6 +133,9 @@ async function calculate(initial = false) {
     setState('COMPUTING');
     const output = await client.run(input);
     if (id !== revision) return;
+    // request() detached the numeric arrays from the editable strings before the run.
+    snapshot = { input, result: output, alternatives: m.rows.map((_, i) => rowName(i)),
+      criteria: m.cols.map((_, i) => colName(i)), version: '0.2.0', compiler: '0.0.23', abi: 1 };
     result = output;
     order = output.ranks?.map((_, i) => i).sort((a, b) => output.ranks[a] - output.ranks[b]);
     page.ranking = page.weights = page.data = page.fields = 0;
@@ -433,7 +440,7 @@ function previewPoint(index) {
   }
 }
 function paintMap() {
-  if (result?.scores) drawMap(canvas, $('point-info'), { result, row, rowName, t, select, previewPoint });
+  if (result?.scores) drawMap(canvas, $('point-info'), { result, row, rowName, t, select, previewPoint, format });
 }
 new ResizeObserver(paintMap).observe(canvas);
 

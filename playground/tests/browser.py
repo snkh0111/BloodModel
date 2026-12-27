@@ -1,6 +1,7 @@
 """Run with python playground/tests/browser.py URL [--engine chromium|firefox|webkit]."""
 
 import argparse
+from ipaddress import ip_address
 import math
 import re
 from urllib.parse import urlsplit
@@ -154,8 +155,8 @@ def click_point(page, plus, minus, max_plus, max_minus):
     canvas = page.locator('#distance canvas')
     expect(canvas).to_be_visible()
     width, height = canvas.evaluate('c => [c.clientWidth, c.clientHeight]')
-    canvas.click(position={'x': 54 + (width - 78) * plus / max_plus,
-                           'y': height - 42 - (height - 66) * minus / max_minus})
+    canvas.click(position={'x': 54 + (width - 78) * plus / (1.08 * max_plus),
+                           'y': height - 42 - (height - 66) * minus / (1.08 * max_minus)})
 
 
 def inspect_results(page, weights):
@@ -192,9 +193,12 @@ def inspect_results(page, weights):
     actual = numbers(page, '#details td[data-value]', 'value')
     assert len(actual) == 6 and all(math.isclose(v, ref, rel_tol=1e-14)
                                    for v, ref in zip(actual, (a, b, plus, minus, b, a))), actual
+    assert f'{actual[2]:.6f}' in el('#point-info').inner_text()
+    el('#precision').click()
     info = el('#point-info').inner_text()
     for value in (*actual[2:4], float(el(RANKS + '[data-row="1"]').get_attribute('data-score'))):
         assert str(value) in info, info
+    el('#precision').click()
     el('#tab-normalized').click()
     for action in ('#lang', '#theme', '#lang', '#theme'):
         el(action).click()
@@ -472,7 +476,8 @@ def run(browser, url, chromium):
     assets = {prefix + name for name in (
         '', 'index.html', 'styles.css', 'icon.svg', 'src/app.mjs', 'src/model.mjs',
         'analysis.css', 'src/analysis.mjs', 'src/charts.mjs', 'src/import.mjs',
-        'src/strings.mjs', 'wasm/model.wasm', 'wasm/adapter.mjs', 'wasm/browser/client.mjs',
+        'src/export.mjs', 'src/output.mjs', 'src/generate.mjs', 'src/strings.mjs',
+        'wasm/model.wasm', 'wasm/adapter.mjs', 'wasm/browser/client.mjs',
         'wasm/browser/protocol.mjs', 'wasm/browser/worker.mjs')}
     for method, address, body in requests:
         resource = urlsplit(address)
@@ -483,12 +488,22 @@ def run(browser, url, chromium):
     context.close()
 
 
+def local_preview(url):
+    target = urlsplit(url)
+    if target.scheme != 'http' or not target.path.endswith('/'):
+        return False
+    try:
+        return target.hostname == 'localhost' or ip_address(target.hostname).is_loopback
+    except ValueError:
+        return False
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('url')
     parser.add_argument('--engine', choices=ENGINES)
     args = parser.parse_args()
-    if urlsplit(args.url).hostname not in ('localhost', '127.0.0.1', '::1'):
+    if not local_preview(args.url):
         parser.error('use a local preview URL')
     with sync_playwright() as playwright:
         for engine in ([args.engine] if args.engine else ENGINES):

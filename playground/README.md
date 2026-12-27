@@ -32,6 +32,19 @@ Select an option by rank, a criterion by weight, or a cell in the normalized hea
 
 The heatmap shows up to 10 × 5 values per page (↑ benefit, ↓ cost). For TOPSIS, the distance map plots every option, with smaller positive-ideal distance to the left and larger negative-ideal distance towards the top. Red marks rank one; a ring marks the selection. Hover for values or click repeatedly to cycle through overlapping points. The selectors and detail tables provide a keyboard alternative. Selecting, paging, changing theme or language never runs the model.
 
+## Export and reproduce
+
+**Export Results** and **Generate Blood Code** use the same successful run. Editing any input (including a label), changing the method or starting another calculation disables both actions until success. Paging, precision, theme and language do not change the snapshot. Default labels use the language at calculation time. A rejected paste may leave the previous view visible; calculate again if the status is an error.
+
+- Download one table at a time as `bloodmodel-<operation>-<table>.csv`, or choose **Copy for Excel** for plain TSV. The clipboard is written only on request. If blocked, copy the selected text manually. Downloads and clipboard contents can persist outside the page; keep them private.
+- All pages are included in original order, with one-based indices. Both matrices label each column `[Benefit]` or `[Cost]`. Weight tables include direction, entropy or raw manual weight as applicable, and effective weight. Both TOPSIS methods offer distances and a combined `OriginalRow,Alternative,DPlus,DMinus,Score,Rank` table.
+- CSV uses UTF-8 with BOM, CRLF records and doubled quotes inside quoted fields. Text starting with a formula operator (even after whitespace or invisible formatting) or a leading control character receives an apostrophe. TSV also replaces tabs and line breaks within labels with spaces and ASCII double quotes with full-width quotes. These transformations never affect model inputs or numeric fields. Import label columns as text to avoid spreadsheet auto-conversion.
+- Numeric fields use round-trippable decimal text, not display rounding. Excel generally preserves only 15 significant digits and may change very small or large values. Keep the original files, not a spreadsheet re-save, for reproduction.
+
+For up to **1,000 matrix cells**, save `main.blood`, `package.blood` and `README.md` together in a fresh directory outside a workspace. This conservative limit bounds compilation of inline literals; larger inputs still support complete table export up to 100,000 cells. Names are excluded from the program: match rows and criteria by index using the original CSV. The source contains the numeric inputs, directions and applicable raw weights, not precomputed results.
+
+Generation is local. Running the downloaded project separately requires Blood 0.0.23, Clang and Git. `blood pkg lock` resolves the public [v0.2.0 package](../docs/getting-started.md) over HTTPS. Then run `blood check`, `blood lint`, `blood build` and `blood run`. Output includes exact IEEE 754 bits for floating-point values. No user code runs in the browser.
+
 ## Tests
 
 Use recent Node.js, Python Playwright with Chromium, Firefox and WebKit, and installed Chrome for recovery tests. Run against a local preview, passing the printed URL as `URL` below. The Chromium test writes synthetic text to the system clipboard and pastes it; save any needed clipboard content first. Firefox and WebKit use test paste events. Fault tests intercept local resources in isolated browser contexts.
@@ -40,4 +53,8 @@ Use recent Node.js, Python Playwright with Chromium, Firefox and WebKit, and ins
 node --test playground/tests/*.test.mjs
 python playground/tests/browser.py URL
 python playground/tests/recovery.py URL
+python -I playground/tests/exports_browser.py URL
+python -I playground/tests/reproduce.py URL
 ```
+
+Use the loopback directory URL ending in `/`. The export test also writes synthetic clipboard data in Chromium and accepts `--shots DIR` for local screenshots. The reproduction test runs the local generator in Node, resolves the tagged dependency in separate temporary packages and compares native execution with the browser Worker. It requires the native build tools and access to the public dependency. It never compiles code supplied by the page.

@@ -36,7 +36,12 @@
       <small class="hint" data-t="paste"></small>
       <div class="actions"><label><span data-t="method"></span><select id="method"></select></label><button id="cancel" data-t="cancel" hidden></button><button id="calculate" data-icon="run" data-t="calculate"></button></div>
     </section>
-    <section class="results"><div class="heading"><h2 data-icon="chart" data-t="results"></h2><small id="operation"></small></div><div id="summary"></div></section>
+    <section class="results"><div class="heading"><h2 data-icon="chart" data-t="results"></h2><small id="operation"></small></div>
+      <div class="output-actions">
+        <button id="export-results" data-t="exportResults" disabled></button>
+        <button id="generate-code" data-t="generateCode" disabled></button>
+      </div>
+      <div id="summary"></div></section>
     <section id="reading" hidden><h2 data-t="reading"></h2><div id="interpretation"></div></section>
   </div>
   <div id="research" hidden>
@@ -62,5 +67,24 @@
   <section id="inspector"><div class="heading"><h2 data-icon="layers" data-t="details"></h2><button id="precision"></button></div><div id="tabs"></div><div id="details" class="scroll"></div><div id="detail-pages" class="pages"></div></section>
   <footer><small data-icon="lock" data-t="privacy"></small><small>BloodModel v0.2.0 · Experimental</small></footer>
 </main>
+<dialog id="output" aria-labelledby="output-title">
+  <div class="heading"><h2 id="output-title"></h2><button id="close-output" data-t="dismiss" autofocus></button></div>
+  <p id="scope"></p>
+  <div id="table-panel">
+    <label for="table-kind" data-t="chooseTable"></label>
+    <select id="table-kind"></select>
+    <p id="filename"></p>
+    <p data-t="excelNote"></p>
+    <div class="output-actions"><button id="download-csv" data-t="getCsv"></button><button id="copy-table" data-t="copyTable"></button></div>
+  </div>
+  <p id="code-limit" hidden></p>
+  <div id="code-panel">
+    <div class="output-actions"><button id="show-main">main.blood</button><button id="show-package">package.blood</button><button id="show-readme" data-t="runHelp"></button></div>
+    <pre id="source" tabindex="0"></pre>
+    <div class="output-actions"><button id="download-code"></button><button id="copy-code" data-t="copyFile"></button></div>
+  </div>
+  <p id="copy-status" role="status"></p>
+  <textarea id="copy-fallback" aria-labelledby="copy-status" readonly hidden></textarea>
+</dialog>
 </body>
 </html>

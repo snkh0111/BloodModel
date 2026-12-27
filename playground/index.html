@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>BloodModel Playground</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="src/app.mjs"></script>
+</head>
+<body data-state="INITIALIZING">
+<header><nav>
+  <strong><img src="icon.svg" width="32" height="32" alt="">BloodModel</strong><b>Playground</b>
+  <a href="https://github.com/snkh0111/BloodModel/tree/main/docs/research" data-t="research"></a>
+  <a href="https://github.com/snkh0111/BloodModel/tree/main/docs/algorithms" data-t="docs"></a>
+  <a href="https://github.com/snkh0111/BloodModel">GitHub ↗</a>
+  <button id="lang"></button><button id="theme"></button>
+</nav></header>
+<main>
+  <div class="intro"><h1 data-t="title"></h1><div class="runtime"><span id="engine">Native Blood WASM</span><span role="status" id="state">Initializing…</span></div></div>
+  <div class="workspace">
+    <section class="editor">
+      <div class="heading"><h2 data-icon="grid" data-t="matrix"></h2><small id="size"></small><button id="clear" data-t="clear"></button><button id="reset" data-icon="reset" data-t="reset"></button></div>
+      <div class="options"><label><span data-t="method"></span><select id="method"></select></label><label><span data-t="example"></span><select id="example"></select></label></div>
+      <div id="grid" class="scroll"></div>
+      <div id="pages" class="pages"></div>
+      <div class="tools"><button id="add-row" data-icon="plus" data-t="addRow"></button><button id="add-col" data-icon="plus" data-t="addCol"></button><output id="total"></output></div>
+      <div id="error" role="alert" hidden></div>
+      <div class="actions"><small data-icon="paste" data-t="paste"></small><button id="cancel" data-t="cancel" hidden></button><button id="calculate" data-icon="run" data-t="calculate"></button></div>
+    </section>
+    <section class="results"><div class="heading"><h2 data-icon="chart" data-t="results"></h2><small id="operation"></small></div><div id="summary"></div></section>
+  </div>
+  <section id="inspector"><div class="heading"><h2 data-icon="layers" data-t="details"></h2><button id="precision"></button></div><div id="tabs"></div><div id="details" class="scroll"></div><div id="detail-pages" class="pages"></div></section>
+  <footer><small data-icon="lock" data-t="privacy"></small><small>BloodModel v0.2.0 · Experimental</small></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,434 @@
+import { createBloodModelClient } from '../wasm/browser/client.mjs';
+import { resize, remove, request, paste, numeric } from './model.mjs';
+import { strings } from './strings.mjs';
+
+const $ = id => document.getElementById(id);
+const examples = [
+  [['Performance', 'Cost'], [0, 1], [[60, 100], [75, 130], [90, 140]]],
+  [['Quality', 'Cost', 'Delivery', 'Service'], [0, 1, 1, 0],
+    [[93, 125, 6, 88], [84, 98, 8, 90], [91, 120, 4, 95], [87, 104, 5, 84], [95, 140, 7, 92]]],
+  [['Energy', 'Waste', 'Recycling', 'Water'], [1, 1, 0, 1],
+    [[34, 7, 82, 90], [27, 8, 75, 85], [45, 5, 89, 95], [30, 6, 78, 80]]],
+];
+const paths = {
+  grid: 'M3 3h18v18H3z M3 9h18M9 3v18M3 15h18M15 9v12',
+  chart: 'M3 3v18h18M8 16v-5m5 5V5m5 11V9',
+  layers: 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+  plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18',
+  run: 'M6 4l13 8-13 8z', reset: 'M3 4v6h6M3 10a9 9 0 1 1 2 8',
+  lock: 'M5 10h14v11H5z M8 10V7a4 4 0 1 1 8 0v3M12 14v3',
+  paste: 'M9 5H5v16h14V5h-4M9 3h6v4H9zM9 12h6m-6 4h4',
+  dark: 'M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11z',
+  light: 'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2',
+};
+function icon(key) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', paths[key]);
+  svg.append(path);
+  return svg;
+}
+function el(tag, ...children) {
+  const node = document.createElement(tag);
+  node.append(...children);
+  return node;
+}
+function button(id, label, click, content = label) {
+  const node = el('button', content);
+  node.id = id;
+  node.title = label;
+  node.setAttribute('aria-label', label);
+  node.onclick = click;
+  return node;
+}
+function options(node, labels, value) {
+  node.replaceChildren(...labels.map(([key, name]) => new Option(name, key)));
+  node.value = value;
+}
+
+let zh = false;
+const t = key => strings[key]?.[Number(zh)] ?? key;
+let theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+try { theme = localStorage.getItem('bm-color-scheme') || theme; } catch { /* Storage is optional. */ }
+let m, client, result, failure, order, defaultNames;
+let revision = 0, example = 0, op = 'entropy_topsis', tab = 'normalized', full = false;
+const page = { rows: 0, cols: 0, ranking: 0, weights: 0, data: 0, fields: 0 };
+const rowName = i => m.rows[i] || `${t('alternative')} ${i < 26 ? String.fromCharCode(65 + i) : i + 1}`;
+const colName = i => m.cols[i] || `${t('criterion')} ${i + 1}`;
+const state = () => document.body.dataset.state;
+const active = () => ['COMPUTING', 'INITIALIZING'].includes(state());
+const format = value => full ? String(value) : value.toFixed(6);
+
+function load(index) {
+  example = index;
+  defaultNames = examples[index][0].slice();
+  const [names, directions, values] = examples[index];
+  m = { rows: values.map(() => ''), cols: names.map(t), directions: directions.slice(),
+    weights: index ? names.map(() => '1') : ['3', '2'], values: values.map(row => row.map(String)) };
+  page.rows = page.cols = 0;
+}
+function setState(next, error) {
+  failure = error;
+  document.body.dataset.state = next;
+  $('state').textContent = t(next);
+  $('cancel').hidden = !active();
+  $('calculate').disabled = active();
+  $('error').hidden = !failure;
+  if (!failure) $('error').replaceChildren();
+  document.querySelectorAll('[aria-invalid]').forEach(node => node.removeAttribute('aria-invalid'));
+  if (error) showError(error);
+  renderResults();
+}
+function invalidate(next = 'DIRTY', error) {
+  revision++;
+  if (active()) client?.cancel();
+  result = order = null;
+  setState(next, error);
+}
+function showError({ kind, code, row, col }) {
+  const messages = { UNAVAILABLE: 'unsupported', LOAD_ERROR: 'load', COMPILE_ERROR: 'load',
+    WORKER_ERROR: 'worker', TIMEOUT: 'timeout', 5: 'NUMBER', 21: 'DIRECTION', 22: 'SIZE' };
+  const key = messages[code] ?? messages[kind] ?? (strings[code] ? code : strings[kind] ? kind : 'failed');
+  const parts = [t(key)];
+  // Native InvalidWeights may have no column. Highlight a negative entry if present.
+  const column = col >= 0 && col != null ? col : code === 14 ? Math.max(0, m.weights.findIndex(v => numeric(v) < 0)) : -1;
+  if (row != null && row >= 0) parts.push(`${t('rows')} ${row + 1}`);
+  if (column >= 0) parts.push(`${t('cols')} ${column + 1}`);
+  if (kind) parts.push(`${kind}${code == null ? '' : ` (${code})`}`);
+  $('error').textContent = parts.join(' · ');
+  const target = kind === 'WEIGHT' || code === 14 ? `weight-${column}` :
+    key === 'DIRECTION' ? `direction-${column}` : `cell-${Math.max(0, row ?? 0)}-${column}`;
+  $(target)?.setAttribute('aria-invalid', 'true');
+}
+function report(error) {
+  if (error.row >= 0 && error.row != null && error.row < m.rows.length) page.rows = Math.floor(error.row / 10);
+  let col = error.col;
+  if (error.code === 14 && !(col != null && col >= 0)) col = Math.max(0, m.weights.findIndex(v => numeric(v) < 0));
+  if (col != null && col >= 0 && col < m.cols.length) page.cols = Math.floor(col / 5);
+  renderGrid();
+  invalidate(['TIMEOUT', 'UNAVAILABLE'].includes(error.kind) ? error.kind : 'ERROR', error);
+  document.querySelector('[aria-invalid]')?.focus();
+}
+async function calculate(initial = false) {
+  const id = ++revision;
+  try {
+    const input = request(m, op);
+    client ??= createBloodModelClient({ wasmURL: new URL('../wasm/model.wasm', import.meta.url), timeoutMs: 30000 });
+    if (initial) await client.warmup();
+    if (id !== revision) return;
+    result = null;
+    setState('COMPUTING');
+    const output = await client.run(input);
+    if (id !== revision) return;
+    result = output;
+    order = output.ranks?.map((_, i) => i).sort((a, b) => output.ranks[a] - output.ranks[b]);
+    page.ranking = page.weights = page.data = page.fields = 0;
+    tab = 'normalized';
+    setState('SUCCESS');
+  } catch (error) {
+    if (id === revision) report(error);
+  }
+}
+
+function indices(key, length) {
+  const count = ['cols', 'fields'].includes(key) ? 5 : 10;
+  const start = page[key] * count;
+  return Array.from({ length: Math.min(count, length - start) }, (_, i) => start + i);
+}
+function pager(key, length, draw) {
+  const cols = ['cols', 'fields'].includes(key);
+  const count = cols ? 5 : 10;
+  if (length <= count) return '';
+  const label = t(cols ? 'cols' : 'rows');
+  const group = el('span');
+  for (const [name, step, symbol] of [['prev', -1, '‹'], ['next', 1, '›']]) {
+    const id = `${name}-${key}`;
+    const control = button(id, `${t(name)} · ${label}`, () => {
+      page[key] += step;
+      draw();
+      $(id)?.focus();
+    }, symbol);
+    control.disabled = page[key] + step < 0 || (page[key] + step) * count >= length;
+    group.append(control);
+    if (step < 0) {
+      const jump = el('input');
+      jump.type = 'number';
+      jump.min = 1;
+      jump.max = Math.ceil(length / count);
+      jump.value = page[key] + 1;
+      jump.setAttribute('aria-label', label);
+      jump.onkeydown = e => {
+        if (e.key === 'Enter') jump.blur();
+      };
+      jump.onchange = () => {
+        if (jump.value && jump.validity.valid) page[key] = Number(jump.value) - 1;
+        draw();
+      };
+      group.append(label, jump, `/ ${jump.max}`);
+    }
+  }
+  return group;
+}
+function field(id, label, array, i) {
+  const input = el('input');
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  input.id = id;
+  input.value = array[i];
+  input.setAttribute('aria-label', label);
+  let original;
+  input.onfocus = () => { original = input.value; };
+  input.oninput = () => {
+    array[i] = input.value;
+    if (array === m.cols) defaultNames[i] = null;
+    invalidate();
+    if (array === m.weights) showTotal();
+  };
+  input.onkeydown = e => {
+    if (e.isComposing) return;
+    if (e.key === 'Escape') {
+      input.value = original;
+      input.oninput();
+    }
+    if (!id.startsWith('cell-')) return;
+    const [, r, c] = id.split('-').map(Number);
+    if (['Enter', 'ArrowDown', 'ArrowUp'].includes(e.key)) {
+      e.preventDefault();
+      const next = r + (e.key === 'ArrowUp' || (e.key === 'Enter' && e.shiftKey) ? -1 : 1);
+      if (next < 0 || next >= m.rows.length) return;
+      if (!$(`cell-${next}-${c}`)) {
+        page.rows = Math.floor(next / 10);
+        renderGrid();
+      }
+      $(`cell-${next}-${c}`).select();
+    }
+  };
+  return input;
+}
+function change(fn) {
+  try {
+    fn();
+    invalidate();
+    renderGrid();
+  } catch (error) { report(error); }
+}
+function nameField(axis, i) {
+  const row = axis === 'rows';
+  const name = row ? rowName(i) : colName(i);
+  const key = `${row ? 'row' : 'col'}-${i}`;
+  const input = field(key, `${t(row ? 'alternative' : 'criterion')} ${i + 1}`, m[axis], i);
+  input.placeholder = name;
+  const del = button(`remove-${key}`, `${t('remove')} ${name}`, () => change(() => {
+    m = remove(m, axis, i);
+    if (!row) defaultNames.splice(i, 1);
+    page[axis] = Math.min(page[axis], Math.floor((m[axis].length - 1) / (row ? 10 : 5)));
+  }), icon('close'));
+  del.disabled = m[axis].length === (row ? 2 : 1);
+  return el('th', el('div', input, del));
+}
+function showTotal() {
+  const weights = m.weights.map(numeric);
+  const sum = weights.reduce((a, b) => a + b, 0);
+  $('total').textContent = op !== 'topsis' ? '' : `${t('total')}: ${weights.includes(null) || !Number.isFinite(sum) ? '—' : sum}`;
+}
+function renderGrid() {
+  const rows = m.rows.length, cols = m.cols.length;
+  $('size').textContent = `${rows} × ${cols}`;
+  const columns = indices('cols', cols);
+  const table = el('table');
+  const head = table.createTHead();
+  head.append(el('tr', el('th', t('alternative')), ...columns.map(c => nameField('cols', c))));
+  head.append(el('tr', el('th', t('direction')), ...columns.map(c => {
+    const select = el('select');
+    select.id = `direction-${c}`;
+    select.setAttribute('aria-label', `${t('direction')} ${c + 1}`);
+    options(select, [[0, t('benefit')], [1, t('cost')]], m.directions[c]);
+    select.onchange = () => {
+      m.directions[c] = Number(select.value);
+      invalidate();
+    };
+    return el('th', select);
+  })));
+  if (op === 'topsis') head.append(el('tr', el('th', t('weight')), ...columns.map(c =>
+    el('td', field(`weight-${c}`, `${t('weight')} ${c + 1}`, m.weights, c)))));
+  const body = table.createTBody();
+  for (const r of indices('rows', rows)) {
+    body.append(el('tr', nameField('rows', r), ...columns.map(c => {
+      const input = field(`cell-${r}-${c}`, `${rowName(r)} · ${colName(c)}`, m.values[r], c);
+      input.onpaste = event => {
+        event.preventDefault();
+        change(() => { m = paste(m, r, c, event.clipboardData.getData('text/plain')); });
+        $(input.id)?.focus();
+      };
+      return el('td', input);
+    })));
+  }
+  $('grid').replaceChildren(table);
+  $('pages').replaceChildren(pager('rows', rows, renderGrid), pager('cols', cols, renderGrid));
+  showTotal();
+  if (failure) showError(failure);
+}
+
+function dataTable(headers, rows) {
+  return el('table', el('thead', el('tr', ...headers.map(v => el('th', v)))), el('tbody', ...rows));
+}
+function valueCell(value) {
+  const cell = el('td', format(value));
+  cell.dataset.value = value;
+  cell.title = String(value);
+  return cell;
+}
+function bar(value) {
+  const meter = el('meter');
+  meter.value = value;
+  meter.setAttribute('aria-hidden', 'true');
+  return meter;
+}
+function renderResults() {
+  const summary = $('summary');
+  summary.replaceChildren();
+  $('operation').textContent = t(op);
+  $('inspector').hidden = !result || op === 'normalize';
+  if (!result) {
+    summary.append(el('p', t(state())), active() ? '' : t('retry'));
+    $('details').replaceChildren();
+    $('tabs').replaceChildren();
+    $('detail-pages').replaceChildren();
+    return;
+  }
+  if (order) {
+    const leaders = order.filter(i => result.ranks[i] === 1);
+    const names = leaders.slice(0, 3).map(rowName).join(' / ');
+    summary.append(el('div', el('span', t(leaders.length > 1 ? 'tied' : 'best')),
+      el('strong', names + (leaders.length > 3 ? ` +${leaders.length - 3}` : '')), el('b', format(result.scores[order[0]]))));
+    const table = dataTable([t('rank'), t('alternative'), t('score')], indices('ranking', order.length).map(k => {
+      const i = order[k], score = result.scores[i], rank = result.ranks[i];
+      const tr = el('tr', el('td', el('b', String(rank))), el('td', rowName(i)), el('td', el('div', bar(score), format(score))));
+      Object.assign(tr.dataset, { row: i, rank, score });
+      return tr;
+    }));
+    table.id = 'ranking';
+    summary.append(table, pager('ranking', order.length, renderResults));
+  }
+  if (result.weights) {
+    summary.append(el('h3', t('weights')));
+    for (const i of indices('weights', m.cols.length)) {
+      const value = result.weights[i];
+      const item = el('div', el('span', colName(i)), bar(value), el('b', `${(value * 100).toFixed(2)}%`));
+      item.dataset.weight = value;
+      item.title = String(value);
+      summary.append(item);
+      if (!order) summary.append(el('small', `${t('entropy')}: ${format(result.entropy[i])}`));
+    }
+    summary.append(pager('weights', m.cols.length, renderResults));
+  } else {
+    const preview = el('div');
+    preview.className = 'scroll';
+    const fields = indices('fields', m.cols.length);
+    preview.append(dataTable([t('alternative'), ...fields.map(colName)], indices('data', m.rows.length).map(i =>
+      el('tr', el('th', rowName(i)), ...fields.map(c => valueCell(result.normalized[i * m.cols.length + c]))))));
+    summary.append(el('h3', t('normalized')), preview, pager('data', m.rows.length, renderResults),
+      pager('fields', m.cols.length, renderResults), button('exact', t(full ? 'short' : 'full'), () => {
+        full = !full;
+        render();
+      }));
+    return;
+  }
+  renderDetails();
+}
+function renderDetails() {
+  const tabs = ['normalized'];
+  if (result.weights) tabs.push('weights');
+  if (result.scores) tabs.push('distances', 'scores');
+  $('tabs').replaceChildren(...tabs.map(key => {
+    const node = button(`tab-${key}`, key === 'weights' && result.entropy ? `${t('entropy')} / ${t(key)}` : t(key), () => {
+      tab = key;
+      page.data = page.fields = 0;
+      renderDetails();
+      $(`tab-${key}`).focus();
+    });
+    node.setAttribute('aria-pressed', key === tab);
+    return node;
+  }));
+  const cols = m.cols.length, count = tab === 'weights' ? cols : m.rows.length;
+  const fields = indices('fields', cols);
+  const headers = {
+    normalized: [t('alternative'), ...fields.map(colName)],
+    weights: [t('criterion'), ...(result.entropy ? [t('entropy')] : []), t('weight')],
+    distances: [t('alternative'), 'D+', 'D−'], scores: [t('alternative'), t('score'), t('rank')],
+  };
+  const rows = indices('data', count).map(i => {
+    let values;
+    if (tab === 'normalized') values = fields.map(c => result.normalized[i * cols + c]);
+    if (tab === 'weights') values = [...(result.entropy ? [result.entropy[i]] : []), result.weights[i]];
+    if (tab === 'distances') values = [result.d_plus[i], result.d_minus[i]];
+    if (tab === 'scores') values = [result.scores[i]];
+    const tr = el('tr', el('th', tab === 'weights' ? colName(i) : rowName(i)), ...values.map(valueCell));
+    if (tab === 'scores') tr.append(el('td', String(result.ranks[i])));
+    return tr;
+  });
+  $('details').replaceChildren(dataTable(headers[tab], rows));
+  $('detail-pages').replaceChildren(pager('data', count, renderDetails), tab === 'normalized' ? pager('fields', cols, renderDetails) : '');
+}
+function paintTheme() {
+  document.documentElement.dataset.theme = theme;
+  const next = theme === 'dark' ? 'light' : 'dark';
+  $('theme').replaceChildren(icon(next));
+  $('theme').setAttribute('aria-label', t(next));
+  $('theme').title = t(next);
+}
+function render() {
+  document.documentElement.lang = zh ? 'zh-CN' : 'en';
+  document.querySelectorAll('[data-t]').forEach(node => {
+    node.textContent = t(node.dataset.t);
+    if (node.dataset.icon) node.prepend(icon(node.dataset.icon));
+  });
+  $('lang').textContent = zh ? 'English' : '简体中文';
+  $('precision').textContent = t(full ? 'short' : 'full');
+  paintTheme();
+  options($('method'), ['normalize', 'entropy_weights', 'topsis', 'entropy_topsis'].map(key => [key, t(key)]), op);
+  options($('example'), examples.map((_, i) => [i, t(i)]), example);
+  renderGrid();
+  setState(state(), failure);
+}
+$('method').onchange = e => change(() => { op = e.target.value; });
+$('example').onchange = e => change(() => load(Number(e.target.value)));
+$('reset').onclick = () => {
+  op = 'entropy_topsis';
+  load(0);
+  invalidate();
+  render();
+};
+$('clear').onclick = () => change(() => m.values.forEach(row => row.fill('')));
+$('add-row').onclick = () => change(() => {
+  m = resize(m, m.rows.length + 1, m.cols.length);
+  page.rows = Math.floor((m.rows.length - 1) / 10);
+});
+$('add-col').onclick = () => change(() => {
+  m = resize(m, m.rows.length, m.cols.length + 1);
+  page.cols = Math.floor((m.cols.length - 1) / 5);
+});
+$('calculate').onclick = () => calculate();
+$('cancel').onclick = () => invalidate('CANCELLED');
+$('precision').onclick = () => { full = !full; render(); };
+$('lang').onclick = () => {
+  zh = !zh;
+  m.cols = m.cols.map((name, i) => defaultNames[i] ? t(defaultNames[i]) : name);
+  render();
+};
+$('theme').onclick = () => {
+  theme = theme === 'dark' ? 'light' : 'dark';
+  try { localStorage.setItem('bm-color-scheme', theme); } catch { /* Session-only theme. */ }
+  paintTheme();
+};
+window.addEventListener('pagehide', () => {
+  if (active()) invalidate('CANCELLED');
+  client?.dispose();
+  client = null;
+});
+load(0);
+render();
+calculate(true);

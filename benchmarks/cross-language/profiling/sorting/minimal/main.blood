@@ -1,0 +1,165 @@
+// Standalone reproduction: u64 index sorting over indirectly accessed f64 scores.
+// Compares Vec.sort_by, Vec.sort_unstable_by, and Vec.sort_by_key on identical
+// deterministic inputs with zero external dependencies.
+
+namespace sorting_min_repro
+
+priv fn splitmix64(mut state: u64) -> (u64, u64) {
+    state = state.wrapping_add(11400714819323198485u64) // 0x9e3779b97f4a7c15
+    let z = state
+    z = (z ^ (z >> 30)).wrapping_mul(13787848793156543929u64) // 0xbf58476d1ce4e5b9
+    z = (z ^ (z >> 27)).wrapping_mul(10723151780598845931u64) // 0x94d049bb133111eb
+    z = z ^ (z >> 31)
+    (state, z)
+}
+
+priv fn make_scores(n: u64, seed: u64) -> Vec<f64> {
+    let scores = Vec.with_capacity<f64>(n)
+    let st = seed
+    let inv = 1.0 / 9007199254740992.0 // 2^-53
+    for _ in 0..n {
+        let (ns, z) = splitmix64(mut st)
+        st = ns
+        scores.push((z >> 11).to_f64() * inv)
+    }
+    move scores
+}
+
+priv fn make_indices(n: u64) -> Vec<u64> {
+    let idx = Vec.with_capacity<u64>(n)
+    for k in 0..n {
+        idx.push(k)
+    }
+    move idx
+}
+
+priv fn sort_with_strategy(mut order: Vec<u64>, scores: [f64], strat: u64) {
+    if strat == 0u64 {
+        order.sort_by { (a: u64, b: u64) -> Ordering =>
+            if scores[a] > scores[b] { .Less }
+            else if scores[a] < scores[b] { .Greater }
+            else { .Equal }
+        }
+    } else if strat == 1u64 {
+        order.sort_unstable_by { (a: u64, b: u64) -> Ordering =>
+            if scores[a] > scores[b] { .Less }
+            else if scores[a] < scores[b] { .Greater }
+            else { .Equal }
+        }
+    } else {
+        order.sort_by_key { (i: u64) -> f64 => -scores[i] }
+    }
+}
+
+priv fn verify_descending_perm(order: [u64], scores: [f64], n: u64) -> bool {
+    if order.len() != n {
+        return false
+    }
+    let seen = Vec.filled<bool>(n, false)
+    let ok = true
+    for k in 0..n {
+        let idx = order[k]
+        if idx >= n || seen[idx] {
+            ok = false
+        } else {
+            seen[idx] = true
+        }
+        if k > 0 && scores[order[k - 1]] < scores[idx] {
+            ok = false
+        }
+    }
+    ok
+}
+
+priv fn consume_order(order: [u64]) -> u64 {
+    let n = order.len()
+    let acc = 0u64
+    let step = if n > 1024u64 { n / 1024u64 } else { 1u64 }
+    let i = 0u64
+    while i < n {
+        acc = (acc.wrapping_mul(1099511628211u64)) ^ order[i]
+        i = i + step
+    }
+    acc.black_box()
+}
+
+priv fn strat_name(strat: u64) -> str {
+    if strat == 0u64 { "sort_by" }
+    else if strat == 1u64 { "sort_unstable_by" }
+    else { "sort_by_key" }
+}
+
+priv fn run_one(scores: [f64], n: u64, warmup: u64, strat: u64, seed: u64) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let name = strat_name(strat)
+
+    // Warmup phase (excluded from timed measurement).
+    let sink = 0u64
+    for _ in 0..warmup {
+        let w_ord = make_indices(n)
+        sort_with_strategy(mut w_ord, scores, strat)
+        sink = sink ^ consume_order(w_ord.view_of())
+    }
+
+    // Core timed phase: identical initial index vector 0..n.
+    let order = make_indices(n)
+    let t0 = std.perf.now_ns()
+    sort_with_strategy(mut order, scores, strat)
+    let elapsed_ns = std.perf.now_ns() - t0
+
+    // Correctness check and result consumption (excluded from timed measurement).
+    let ok = verify_descending_perm(order.view_of(), scores, n)
+    let order_digest = consume_order(order.view_of())
+    let _ = sink.black_box()
+    let first_idx = if n > 0u64 { order[0] } else { 0u64 }
+    let last_idx = if n > 0u64 { order[n - 1] } else { 0u64 }
+    let ok_s = if ok { "true" } else { "false" }
+
+    std.sys.Stdio.write_out(std.bytes.of_str(
+        "{\"strategy\":\"$name\",\"n\":$n,\"seed\":$seed,\"warmup\":$warmup,\"sort_ns\":$elapsed_ns,\"ok\":$ok_s,\"first_idx\":$first_idx,\"last_idx\":$last_idx,\"digest\":$order_digest}\n"
+    ))?
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let n = 1000000u64
+        let seed = 2026122606u64
+        let warmup = 1u64
+        let mode = 3u64 // 0=sort_by, 1=sort_unstable_by, 2=sort_by_key, 3=all
+        let i = 0u64
+        while i < args.len() {
+            let a = args[i].clone()
+            if a == "--n" && i + 1 < args.len() {
+                let p: Option<u64> = try std.num.parse_u64(args[i + 1].clone())
+                if p is .Some(v) { n = v }
+                i = i + 2
+            } else if a == "--seed" && i + 1 < args.len() {
+                let p: Option<u64> = try std.num.parse_u64(args[i + 1].clone())
+                if p is .Some(v) { seed = v }
+                i = i + 2
+            } else if a == "--warmup" && i + 1 < args.len() {
+                let p: Option<u64> = try std.num.parse_u64(args[i + 1].clone())
+                if p is .Some(v) { warmup = v }
+                i = i + 2
+            } else if a == "--strategy" && i + 1 < args.len() {
+                let s = args[i + 1].clone()
+                if s == "sort_by" { mode = 0u64 }
+                else if s == "sort_unstable_by" { mode = 1u64 }
+                else if s == "sort_by_key" { mode = 2u64 }
+                else { mode = 3u64 }
+                i = i + 2
+            } else {
+                i = i + 1
+            }
+        }
+
+        let scores = make_scores(n, seed)
+        if mode == 3u64 {
+            run_one(scores.view_of(), n, warmup, 0u64, seed)?
+            run_one(scores.view_of(), n, warmup, 1u64, seed)?
+            run_one(scores.view_of(), n, warmup, 2u64, seed)?
+        } else {
+            run_one(scores.view_of(), n, warmup, mode, seed)?
+        }
+    }
+}

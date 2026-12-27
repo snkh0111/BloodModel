@@ -38,6 +38,12 @@ In a single-threaded Windows 11 study across 10M-element matrices, instrumented 
 
 [Read the research report](docs/research/adaptive-ranking.md) · [中文研究报告](docs/research/adaptive-ranking.zh-CN.md) · [Explore the data](docs/research/data/README.md) · [Reproduce the study](docs/research/reproduction.md) · [Benchmark methodology](docs/research/benchmark-methodology.md)
 
+### Follow-up Study: Sorting a Million Scores in Blood (`0.0.23` vs `0.0.24`)
+
+In a controlled Windows 11 study (`1,280` synthetic timings, `560` TOPSIS ranking-phase timings, and `150` isolated peak-memory probes), `std.Vec.sort_by_key` achieved a **14.56×** paired geometric-mean speedup over `std.Vec.sort_by` on `1M` random finite `f64` scores sorted via `u64` indices (Blood `0.0.24`, 95% CI `[13.39, 15.79]`), and **4.86×** over `v0.2.0`'s adaptive ranking strategy on the TOPSIS **ranking phase only** (`224.55 → 45.37 ms`), at a descriptive peak Working Set delta of **+30.57 MiB** (`+32.06 B/elem`). Production code in `v0.2.0` remains unchanged; monotone/constant inputs still favor skipping sort or `sort_by`.
+
+[Sorting performance report](docs/research/sorting-performance.md) · [中文报告](docs/research/sorting-performance.zh-CN.md) · [Minimal Blood repro](benchmarks/cross-language/profiling/sorting/minimal/README.md) · [Summary data](docs/research/sorting-data/README.md) · [Figures](docs/research/sorting-figures/)
+
 ## Quick Start
 
 Requires [Blood](https://github.com/anomalyco/blood) **`0.0.23`** (compiler version) and Clang `16+`. The latest released library version is **`BloodModel v0.2.0`** (includes adaptive ranking).

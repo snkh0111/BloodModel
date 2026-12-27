@@ -38,6 +38,12 @@
 
 [中文研究报告](docs/research/adaptive-ranking.zh-CN.md) · [English Report](docs/research/adaptive-ranking.md) · [查看汇总数据](docs/research/data/README.md) · [复现指南](docs/research/reproduction.md) · [基准方案](docs/research/benchmark-methodology.md)
 
+### 后续研究：Blood 百万级分数排序（`0.0.23` vs `0.0.24`）
+
+在一项受控单线程 Windows 11 实验（`1,280` 条合成计时、`560` 条 TOPSIS 排名阶段计时与 `150` 条独立进程峰值内存探测）中，针对百万随机有限 `f64` 分数的 `u64` 间接索引排序，`std.Vec.sort_by_key` 相对 `std.Vec.sort_by` 取得 **14.56×** 配对几何平均加速比（Blood `0.0.24`，95% CI `[13.39, 15.79]`），在 TOPSIS **排名阶段**相对 `v0.2.0` 当前自适应策略取得 **4.86×** 加速比（`224.55 → 45.37 ms`），代价为描述性峰值 Working Set 增量 **+30.57 MiB**（`+32.06 B/elem`）。`v0.2.0` 生产算法未作变更；在有序或常值输入上仍应保留跳过排序或 `sort_by`。
+
+[排序性能研究报告](docs/research/sorting-performance.zh-CN.md) · [English Report](docs/research/sorting-performance.md) · [独立最小复现](benchmarks/cross-language/profiling/sorting/minimal/README.md) · [脱敏聚合数据](docs/research/sorting-data/README.md) · [研究图表](docs/research/sorting-figures/)
+
 ## 快速开始
 
 环境要求：[Blood](https://github.com/anomalyco/blood) **`0.0.23`**（编译器版本）与 Clang `16+`。当前最新正式发布版本为 **`BloodModel v0.2.0`**（包含自适应排名）。

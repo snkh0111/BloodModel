@@ -8,13 +8,17 @@ Technical reports, reproducible visualizations, and desensitized summary dataset
 
 | Document | Description |
 |---|---|
-| [adaptive-ranking.md](adaptive-ranking.md) | **Main research report (English):** *Adaptive Ranking in Blood: Profiling and Optimizing TOPSIS on One Million Alternatives* |
-| [adaptive-ranking.zh-CN.md](adaptive-ranking.zh-CN.md) | **研究报告（简体中文）：** 《Blood 中的自适应排名：百万方案 TOPSIS 的性能剖析与优化》 |
+| [sorting-performance.md](sorting-performance.md) | **Sorting study (English):** *Sorting a Million Scores in Blood: Performance and Memory Trade-offs in TOPSIS Ranking* (`0.0.23` vs `0.0.24`, `S1`–`S4`, isolated peak memory) |
+| [sorting-performance.zh-CN.md](sorting-performance.zh-CN.md) | **排序性能研究（简体中文）：** 《Blood 百万级分数排序：TOPSIS 排名中的性能与内存权衡》 |
+| [sorting-data/README.md](sorting-data/README.md) | Whitelisted summary CSV/JSON datasets and Draft 2020-12 schema for the dual-version sorting study |
+| [../../benchmarks/cross-language/profiling/sorting/minimal/README.md](../../benchmarks/cross-language/profiling/sorting/minimal/README.md) | Zero-dependency standalone Blood minimal reproduction (`sort_by`, `sort_unstable_by`, `sort_by_key`) |
+| [adaptive-ranking.md](adaptive-ranking.md) | **Adaptive ranking report (English):** *Adaptive Ranking in Blood: Profiling and Optimizing TOPSIS on One Million Alternatives* |
+| [adaptive-ranking.zh-CN.md](adaptive-ranking.zh-CN.md) | **自适应排名报告（简体中文）：** 《Blood 中的自适应排名：百万方案 TOPSIS 的性能剖析与优化》 |
 | [reproduction.md](reproduction.md) | Step-by-step guide to validating summary data, regenerating figures, and running fresh benchmarks |
 | [benchmark-methodology.md](benchmark-methodology.md) | Cross-language benchmarking design and protocol index |
 | [blood-ecosystem.md](blood-ecosystem.md) | Snapshot of the Blood scientific/numerical ecosystem |
 | [data/README.md](data/README.md) | Field whitelist, schema (`data/schema.json`), and provenance for public aggregate CSV/JSON files |
-| [../../benchmarks/cross-language/reporting/README.md](../../benchmarks/cross-language/reporting/README.md) | Public validator and deterministic figure-generation tools |
+| [../../benchmarks/cross-language/reporting/README.md](../../benchmarks/cross-language/reporting/README.md) | Public validators and deterministic figure-generation tools |
 
 ## Version Mapping
 

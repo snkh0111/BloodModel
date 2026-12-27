@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/snkh0111/BloodModel/docs/research/sorting-data/schema.json",
+  "title": "BloodModel Sorting Performance Study Metadata",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "study_id",
+    "project",
+    "repository",
+    "maintainer",
+    "production_release",
+    "production_release_commit",
+    "study_harness_commit",
+    "repaired_harness_commit",
+    "production_algorithm_changed",
+    "strategies",
+    "environment_generic",
+    "sample_counts",
+    "statistical_notes",
+    "limitations",
+    "reproducibility_notice"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "study_id": { "type": "string", "minLength": 1 },
+    "project": { "type": "string", "const": "BloodModel" },
+    "repository": { "type": "string", "format": "uri" },
+    "maintainer": { "type": "string", "const": "snkh0111" },
+    "production_release": { "type": "string", "minLength": 1 },
+    "production_release_commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "study_harness_commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "repaired_harness_commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "production_algorithm_changed": { "type": "boolean", "const": false },
+    "strategies": {
+      "type": "object",
+      "additionalProperties": { "type": "string" },
+      "required": ["baseline", "s1", "s2", "s3", "s4"]
+    },
+    "environment_generic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "os",
+        "cpu_model",
+        "physical_cores",
+        "logical_threads",
+        "memory_gib",
+        "compilers_tested",
+        "blood_compiler_commits",
+        "clang",
+        "python",
+        "build_flags",
+        "execution_mode"
+      ],
+      "properties": {
+        "os": { "type": "string" },
+        "cpu_model": { "type": "string" },
+        "physical_cores": { "type": "integer", "minimum": 1 },
+        "logical_threads": { "type": "integer", "minimum": 1 },
+        "memory_gib": { "type": "number", "minimum": 1 },
+        "compilers_tested": { "type": "array", "items": { "type": "string" }, "minItems": 2 },
+        "blood_compiler_commits": { "type": "object", "additionalProperties": { "type": "string" } },
+        "clang": { "type": "string" },
+        "python": { "type": "string" },
+        "build_flags": { "type": "string" },
+        "execution_mode": { "type": "string" }
+      }
+    },
+    "sample_counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "synthetic_sort_timing_records",
+        "topsis_ranking_phase_records",
+        "isolated_memory_probe_records",
+        "timing_rounds_per_cell",
+        "memory_rounds_per_cell",
+        "bootstrap_resamples",
+        "bootstrap_seed"
+      ],
+      "properties": {
+        "synthetic_sort_timing_records": { "type": "integer", "const": 1280 },
+        "topsis_ranking_phase_records": { "type": "integer", "const": 560 },
+        "isolated_memory_probe_records": { "type": "integer", "const": 150 },
+        "timing_rounds_per_cell": { "type": "integer", "const": 10 },
+        "memory_rounds_per_cell": { "type": "integer", "const": 5 },
+        "bootstrap_resamples": { "type": "integer", "minimum": 1000 },
+        "bootstrap_seed": { "type": "integer" }
+      }
+    },
+    "statistical_notes": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "limitations": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 5
+    },
+    "reproducibility_notice": { "type": "string" }
+  }
+}

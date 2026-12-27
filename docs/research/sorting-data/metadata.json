@@ -1,0 +1,63 @@
+{
+  "schema_version": "1.0.0",
+  "study_id": "blood-indirect-sorting-topsis-2026",
+  "project": "BloodModel",
+  "repository": "https://github.com/snkh0111/BloodModel",
+  "maintainer": "snkh0111",
+  "production_release": "v0.2.0",
+  "production_release_commit": "e50eb1d342b4f04104dd5a31c28002d33af5f588",
+  "study_harness_commit": "2717fc7d4e48b9861d0408807792bd8c35b984e3",
+  "repaired_harness_commit": "d2a0ad27f0c86e7688a272a6f43c12868619017f",
+  "production_algorithm_changed": false,
+  "strategies": {
+    "baseline": "No sort (identical score and index initialization control for memory probes)",
+    "s1": "std.Vec.sort_by (stable exact descending f64 comparator)",
+    "s2": "std.Vec.sort_unstable_by (unstable exact descending f64 comparator)",
+    "s3": "std.Vec.sort_by_key (stable descending finite key -scores[i])",
+    "s4": "Current BloodModel v0.2.0 adaptive strategy (skip if V==0, sort_by if V<=floor((n-1)/20), else sort_unstable_by)"
+  },
+  "environment_generic": {
+    "os": "Windows 11 (x86_64)",
+    "cpu_model": "AMD Ryzen 9 8945HX",
+    "physical_cores": 16,
+    "logical_threads": 32,
+    "memory_gib": 31.8,
+    "compilers_tested": [
+      "0.0.23",
+      "0.0.24"
+    ],
+    "blood_compiler_commits": {
+      "0.0.23": "#5451f8f8",
+      "0.0.24": "#2f887fb2"
+    },
+    "clang": "20.1.8",
+    "python": "3.13.5",
+    "build_flags": "--release --opt 3",
+    "execution_mode": "single-threaded, isolated OS processes"
+  },
+  "sample_counts": {
+    "synthetic_sort_timing_records": 1280,
+    "topsis_ranking_phase_records": 560,
+    "isolated_memory_probe_records": 150,
+    "timing_rounds_per_cell": 10,
+    "memory_rounds_per_cell": 5,
+    "bootstrap_resamples": 10000,
+    "bootstrap_seed": 2026122755
+  },
+  "statistical_notes": {
+    "ratio_metric": "Paired geometric mean of per-round ratios across matched rounds (primary), alongside ratio of medians (secondary reference)",
+    "ci_method": "Percentile 95% paired bootstrap over log-ratios with fixed seed",
+    "memory_metric": "Descriptive cross-process PeakWorkingSetSize / PeakPagefileUsage deltas versus baseline; includes OS loader, allocator arenas, and page rounding"
+  },
+  "limitations": [
+    "Single Windows 11 machine; results do not generalize automatically to all CPUs, operating systems, or future Blood compiler versions.",
+    "TOPSIS real-score timings measure the ranking phase only (sort + competition rank assignment), not end-to-end TOPSIS execution.",
+    "The original runtime manifest snapshot recording T2 input hashes was overwritten during the initial study run; all seven T2 input files were subsequently cross-verified via retained logs, existing files, and post-hoc Python reference ranking digests.",
+    "Post-hoc SHA-256 digests are not represented as original runtime manifest hashes.",
+    "Independent Python reference verification for synthetic T1 inputs covered 16 representative Round-0 inputs (8 distributions x 2 sizes), not element-wise verification of every single timed process.",
+    "Historical T2 runs retained 64-bit FNV ranking digests rather than full element-wise rank arrays.",
+    "Cross-process peak memory deltas are descriptive process metrics, not exact algorithmic auxiliary space bounds.",
+    "The combined candidate (V==0 skip + sort_by_key) has not been formally benchmarked in this dataset."
+  ],
+  "reproducibility_notice": "Whitelisted aggregate summaries only; raw per-round JSONL logs are not published. Figures can be regenerated identically from these CSV files, while original bootstrap CIs cannot be re-derived from aggregates alone."
+}

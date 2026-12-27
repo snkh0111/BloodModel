@@ -60,8 +60,11 @@ benchmarks/cross-language/
 │   ├── blood/                  # Standalone phased TOPSIS & sorting profiler (Blood)
 │   ├── rust/                   # Semantic Rust mirror for phased TOPSIS & sorting profiling
 │   ├── min_repro/              # Minimal zero-dep index sort_by reproduction (Blood & Rust)
+│   ├── sorting/                # Controlled dual-version indirect sorting study harness & audit tools
+│   │   └── minimal/            # Zero-dep standalone Blood repro (sort_by / sort_unstable_by / sort_by_key)
 │   ├── gen_scores.py           # Deterministic BMSCR001 f64 input generator & extractor
 │   └── run_profiling.py        # Interleaved P1/P2/P3/P5 profiling orchestrator
+├── reporting/                  # Public data exporters, validators & deterministic figure generators
 └── tests/
     ├── test_infrastructure.py  # 32 unit, gate, property & timing smoke tests
     ├── test_analysis.py        # 9 synthetic stats, audit, CRLF/LF & redaction tests

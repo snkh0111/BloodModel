@@ -13,6 +13,10 @@ WASM = ROOT / 'bindings/wasm'
 PREFIX = 'BloodModel/playground'
 MODULE = 'wasm/model.wasm'
 ASSETS = {
+    'analysis.css': HERE / 'analysis.css',
+    'src/import.mjs': HERE / 'src/import.mjs',
+    'src/analysis.mjs': HERE / 'src/analysis.mjs',
+    'src/charts.mjs': HERE / 'src/charts.mjs',
     'index.html': HERE / 'index.html',
     'styles.css': HERE / 'styles.css',
     'icon.svg': ROOT / 'docs/assets/brand/bloodmodel-icon.svg',

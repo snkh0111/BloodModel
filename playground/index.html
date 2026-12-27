@@ -7,6 +7,7 @@
   <title>BloodModel Playground</title>
   <link rel="icon" href="icon.svg">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="analysis.css">
   <script type="module" src="src/app.mjs"></script>
 </head>
 <body data-state="INITIALIZING">
@@ -21,15 +22,42 @@
   <div class="intro"><h1 data-t="title"></h1><div class="runtime"><span id="engine">Native Blood WASM</span><span role="status" id="state">Initializing…</span></div></div>
   <div class="workspace">
     <section class="editor">
-      <div class="heading"><h2 data-icon="grid" data-t="matrix"></h2><small id="size"></small><button id="clear" data-t="clear"></button><button id="reset" data-icon="reset" data-t="reset"></button></div>
-      <div class="options"><label><span data-t="method"></span><select id="method"></select></label><label><span data-t="example"></span><select id="example"></select></label></div>
+      <div class="heading"><h2 data-icon="grid" data-t="matrix"></h2><small id="size"></small><button id="reset" data-icon="reset" data-t="reset"></button></div>
+      <div class="options">
+        <button id="new" data-icon="plus" data-t="newMatrix"></button>
+        <button id="excel" data-icon="paste" data-t="excel"></button>
+        <label><span data-t="example"></span><select id="example"></select></label>
+      </div>
+      <small id="notice" data-t="checkDirections" role="status" hidden></small>
       <div id="grid" class="scroll"></div>
       <div id="pages" class="pages"></div>
-      <div class="tools"><button id="add-row" data-icon="plus" data-t="addRow"></button><button id="add-col" data-icon="plus" data-t="addCol"></button><output id="total"></output></div>
+      <div class="tools"><button id="add-row" data-icon="plus" data-t="addRow"></button><button id="add-col" data-icon="plus" data-t="addCol"></button><button id="clear" data-t="clear"></button><output id="total"></output></div>
       <div id="error" role="alert" hidden></div>
-      <div class="actions"><small data-icon="paste" data-t="paste"></small><button id="cancel" data-t="cancel" hidden></button><button id="calculate" data-icon="run" data-t="calculate"></button></div>
+      <small class="hint" data-t="paste"></small>
+      <div class="actions"><label><span data-t="method"></span><select id="method"></select></label><button id="cancel" data-t="cancel" hidden></button><button id="calculate" data-icon="run" data-t="calculate"></button></div>
     </section>
     <section class="results"><div class="heading"><h2 data-icon="chart" data-t="results"></h2><small id="operation"></small></div><div id="summary"></div></section>
+    <section id="reading" hidden><h2 data-t="reading"></h2><div id="interpretation"></div></section>
+  </div>
+  <div id="research" hidden>
+    <div class="heading shortcuts"><a href="#process" data-t="steps"></a><a href="#visual" data-t="visual"></a><a href="#inspector" data-t="details"></a></div>
+    <section id="process">
+      <div class="heading"><h2 data-icon="layers" data-t="steps"></h2><button id="step-precision"></button></div>
+      <div class="picks">
+        <label><span data-t="alternative"></span><select id="pick-row"></select></label>
+        <label><span data-t="criterion"></span><select id="pick-col"></select></label>
+      </div>
+      <div id="steps"></div>
+    </section>
+    <div id="visual" class="workspace">
+      <section><div class="heading"><h2 data-icon="grid" data-t="heat"></h2><small>0 <i class="scale"></i> 1</small></div>
+        <small id="range"></small><div class="scroll" id="heatmap"></div><div class="pages" id="heat-pages"></div>
+        <output id="heat-value"></output>
+      </section>
+      <section id="distance"><div class="heading"><h2 data-icon="chart" data-t="map"></h2></div>
+        <small data-t="axes"></small><canvas aria-describedby="point-info"></canvas><output id="point-info"></output>
+      </section>
+    </div>
   </div>
   <section id="inspector"><div class="heading"><h2 data-icon="layers" data-t="details"></h2><button id="precision"></button></div><div id="tabs"></div><div id="details" class="scroll"></div><div id="detail-pages" class="pages"></div></section>
   <footer><small data-icon="lock" data-t="privacy"></small><small>BloodModel v0.2.0 · Experimental</small></footer>

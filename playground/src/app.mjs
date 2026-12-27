@@ -1,3 +1,6 @@
+import { openImport } from './import.mjs';
+import { renderAnalysis } from './analysis.mjs';
+import { drawMap } from './charts.mjs';
 import { createBloodModelClient } from '../wasm/browser/client.mjs';
 import { resize, remove, request, paste, numeric } from './model.mjs';
 import { strings } from './strings.mjs';
@@ -55,14 +58,17 @@ let theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light
 try { theme = localStorage.getItem('bm-color-scheme') || theme; } catch { /* Storage is optional. */ }
 let m, client, result, failure, order, defaultNames;
 let revision = 0, example = 0, op = 'entropy_topsis', tab = 'normalized', full = false;
-const page = { rows: 0, cols: 0, ranking: 0, weights: 0, data: 0, fields: 0 };
+let row = 0, col = 0, pickerModel;
+const page = { heatRows: 0, heatCols: 0, rows: 0, cols: 0, ranking: 0, weights: 0, data: 0, fields: 0 };
 const rowName = i => m.rows[i] || `${t('alternative')} ${i < 26 ? String.fromCharCode(65 + i) : i + 1}`;
 const colName = i => m.cols[i] || `${t('criterion')} ${i + 1}`;
 const state = () => document.body.dataset.state;
 const active = () => ['COMPUTING', 'INITIALIZING'].includes(state());
-const format = value => full ? String(value) : value.toFixed(6);
+const format = value => full || (value !== 0 && Math.abs(value) < 0.0000005) ? String(value) : value.toFixed(6);
 
 function load(index) {
+  resetSelection();
+  $('notice').hidden = true;
   example = index;
   defaultNames = examples[index][0].slice();
   const [names, directions, values] = examples[index];
@@ -127,6 +133,8 @@ async function calculate(initial = false) {
     order = output.ranks?.map((_, i) => i).sort((a, b) => output.ranks[a] - output.ranks[b]);
     page.ranking = page.weights = page.data = page.fields = 0;
     tab = 'normalized';
+    page.heatRows = Math.floor(row / 10);
+    page.heatCols = Math.floor(col / 5);
     setState('SUCCESS');
   } catch (error) {
     if (id === revision) report(error);
@@ -134,12 +142,12 @@ async function calculate(initial = false) {
 }
 
 function indices(key, length) {
-  const count = ['cols', 'fields'].includes(key) ? 5 : 10;
+  const count = ['cols', 'fields', 'heatCols'].includes(key) ? 5 : 10;
   const start = page[key] * count;
   return Array.from({ length: Math.min(count, length - start) }, (_, i) => start + i);
 }
 function pager(key, length, draw) {
-  const cols = ['cols', 'fields'].includes(key);
+  const cols = ['cols', 'fields', 'heatCols'].includes(key);
   const count = cols ? 5 : 10;
   if (length <= count) return '';
   const label = t(cols ? 'cols' : 'rows');
@@ -210,7 +218,7 @@ function field(id, label, array, i) {
 }
 function change(fn) {
   try {
-    fn();
+    if (fn() === false) return;
     invalidate();
     renderGrid();
   } catch (error) { report(error); }
@@ -222,7 +230,10 @@ function nameField(axis, i) {
   const input = field(key, `${t(row ? 'alternative' : 'criterion')} ${i + 1}`, m[axis], i);
   input.placeholder = name;
   const del = button(`remove-${key}`, `${t('remove')} ${name}`, () => change(() => {
+    const populated = row ? m.values[i].some(Boolean) : m.values.some(values => values[i]);
+    if (populated && !confirm(`${t('deleteData')} ${name}`)) return false;
     m = remove(m, axis, i);
+    resetSelection();
     if (!row) defaultNames.splice(i, 1);
     page[axis] = Math.min(page[axis], Math.floor((m[axis].length - 1) / (row ? 10 : 5)));
   }), icon('close'));
@@ -258,15 +269,38 @@ function renderGrid() {
   for (const r of indices('rows', rows)) {
     body.append(el('tr', nameField('rows', r), ...columns.map(c => {
       const input = field(`cell-${r}-${c}`, `${rowName(r)} · ${colName(c)}`, m.values[r], c);
+      input.onclick = () => {
+        if (!result || (row === r && col === c)) return;
+        row = r;
+        col = c;
+        locate();
+        highlight();
+        renderResults();
+      };
       input.onpaste = event => {
         event.preventDefault();
-        change(() => { m = paste(m, r, c, event.clipboardData.getData('text/plain')); });
-        $(input.id)?.focus();
+        const text = event.clipboardData.getData('text/plain');
+        const local = value => {
+          try {
+            const next = paste(m, r, c, value);
+            change(() => { m = next; });
+          } catch (error) {
+            // A rejected paste is not an edit. Keep the last valid snapshot.
+            if (result) setState('ERROR', error);
+            else report(error);
+          }
+          $(input.id)?.focus();
+        };
+        if (!r && !c && text.length <= 8 * 1024 * 1024 && text.includes('\t') && /\n[\s\S]/.test(text)) {
+          openImport({ zh, text, onReplace: replaceMatrix, onPartial: local });
+        } else local(text);
       };
       return el('td', input);
     })));
   }
+  for (const tr of body.rows) tr.dataset.row = page.rows * 10 + tr.sectionRowIndex;
   $('grid').replaceChildren(table);
+  highlight();
   $('pages').replaceChildren(pager('rows', rows, renderGrid), pager('cols', cols, renderGrid));
   showTotal();
   if (failure) showError(failure);
@@ -290,23 +324,34 @@ function bar(value) {
 function renderResults() {
   const summary = $('summary');
   summary.replaceChildren();
+  $('research').hidden = $('reading').hidden = !result;
   $('operation').textContent = t(op);
   $('inspector').hidden = !result || op === 'normalize';
   if (!result) {
+    pickerModel = null;
+    for (const key of ['steps', 'interpretation', 'heatmap', 'heat-pages', 'heat-value', 'point-info', 'pick-row', 'pick-col']) $(key).replaceChildren();
+    previewPoint(null);
+    canvas.width = 0;
+    canvas.onclick = canvas.onpointermove = canvas.onpointerleave = null;
     summary.append(el('p', t(state())), active() ? '' : t('retry'));
     $('details').replaceChildren();
     $('tabs').replaceChildren();
     $('detail-pages').replaceChildren();
     return;
   }
+  research();
   if (order) {
     const leaders = order.filter(i => result.ranks[i] === 1);
     const names = leaders.slice(0, 3).map(rowName).join(' / ');
     summary.append(el('div', el('span', t(leaders.length > 1 ? 'tied' : 'best')),
-      el('strong', names + (leaders.length > 3 ? ` +${leaders.length - 3}` : '')), el('b', format(result.scores[order[0]]))));
+      el('strong', names + (leaders.length > 3 ? ` +${leaders.length - 3}` : '')), leaders.length === 1 ? el('b', format(result.scores[order[0]])) : ''));
     const table = dataTable([t('rank'), t('alternative'), t('score')], indices('ranking', order.length).map(k => {
       const i = order[k], score = result.scores[i], rank = result.ranks[i];
-      const tr = el('tr', el('td', el('b', String(rank))), el('td', rowName(i)), el('td', el('div', bar(score), format(score))));
+      const pick = button(`rank-${i}`, rowName(i), () => select(i));
+      const tr = el('tr', el('td', el('b', String(rank))), el('td', pick), el('td', el('div', bar(score), format(score))));
+      tr.setAttribute('aria-pressed', i === row);
+      pick.setAttribute('aria-pressed', i === row);
+      tr.onclick = e => { if (!e.target.closest('button')) select(i); };
       Object.assign(tr.dataset, { row: i, rank, score });
       return tr;
     }));
@@ -318,7 +363,15 @@ function renderResults() {
     for (const i of indices('weights', m.cols.length)) {
       const value = result.weights[i];
       const item = el('div', el('span', colName(i)), bar(value), el('b', `${(value * 100).toFixed(2)}%`));
+      item.id = `weight-result-${i}`;
       item.dataset.weight = value;
+      item.setAttribute('role', 'button');
+      item.tabIndex = 0;
+      item.setAttribute('aria-pressed', i === col);
+      item.onclick = () => select(row, i);
+      item.onkeydown = e => {
+        if (['Enter', ' '].includes(e.key)) { e.preventDefault(); select(row, i); }
+      };
       item.title = String(value);
       summary.append(item);
       if (!order) summary.append(el('small', `${t('entropy')}: ${format(result.entropy[i])}`));
@@ -373,6 +426,94 @@ function renderDetails() {
   $('details').replaceChildren(dataTable(headers[tab], rows));
   $('detail-pages').replaceChildren(pager('data', count, renderDetails), tab === 'normalized' ? pager('fields', cols, renderDetails) : '');
 }
+const canvas = $('distance').querySelector('canvas');
+function previewPoint(index) {
+  for (const tr of document.querySelectorAll('tr[data-row]')) {
+    tr.classList.toggle('preview', Number(tr.dataset.row) === index);
+  }
+}
+function paintMap() {
+  if (result?.scores) drawMap(canvas, $('point-info'), { result, row, rowName, t, select, previewPoint });
+}
+new ResizeObserver(paintMap).observe(canvas);
+
+function highlight() {
+  for (const tr of $('grid').querySelectorAll('tr')) {
+    tr.classList.toggle('selected', Number(tr.dataset.row) === row);
+    for (const cell of tr.cells) {
+      cell.classList.toggle('column', cell.cellIndex > 0 && page.cols * 5 + cell.cellIndex - 1 === col);
+    }
+  }
+}
+function locate() {
+  page.heatRows = page.rows = Math.floor(row / 10);
+  page.heatCols = page.cols = page.fields = Math.floor(col / 5);
+  page.ranking = order ? Math.floor(order.indexOf(row) / 10) : 0;
+  page.data = Math.floor((tab === 'weights' ? col : row) / 10);
+  page.weights = Math.floor(col / 10);
+}
+function select(i, j = col) {
+  const focus = document.activeElement.id;
+  row = i;
+  col = j;
+  locate();
+  renderGrid();
+  renderResults();
+  if (focus) $(focus)?.focus({ preventScroll: true });
+  for (const cell of [$(`cell-${row}-${col}`), $(`heat-${row}-${col}`)]) {
+    const box = cell.closest('.scroll');
+    const left = cell.getBoundingClientRect().left - box.getBoundingClientRect().left;
+    if (left < box.querySelector('th').offsetWidth || left + cell.offsetWidth > box.clientWidth) {
+      box.scrollLeft += left + cell.offsetWidth - box.clientWidth + 10;
+    }
+  }
+}
+function heatmap() {
+  const rows = indices('heatRows', m.rows.length), cols = indices('heatCols', m.cols.length);
+  const range = list => `${list[0] + 1}–${list.at(-1) + 1}`;
+  $('range').textContent = `${t('rows')} ${range(rows)} / ${m.rows.length} · ${t('cols')} ${range(cols)} / ${m.cols.length}`;
+  const headers = cols.map(j => `${colName(j)} ${m.directions[j] ? '↓' : '↑'}`);
+  const table = dataTable([t('alternative'), ...headers], rows.map(i => {
+    const tr = el('tr', el('th', rowName(i)));
+    tr.dataset.row = i;
+    tr.classList.toggle('selected', row === i);
+    for (const j of cols) {
+      const value = result.normalized[i * m.cols.length + j];
+      const cell = button(`heat-${i}-${j}`, `${rowName(i)} · ${colName(j)}: ${value}`, () => select(i, j), format(value));
+      Object.assign(cell.dataset, { row: i, col: j, value });
+      cell.title = String(value);
+      cell.setAttribute('aria-pressed', i === row && j === col);
+      cell.style.backgroundColor = `color-mix(in srgb, var(--deep) ${100 * value}%, var(--pale))`;
+      cell.style.color = value >= .71 ? 'white' : 'black';
+      tr.append(el('td', cell));
+    }
+    return tr;
+  }));
+  if (cols.includes(col)) for (const tr of table.rows) tr.cells[cols.indexOf(col) + 1].classList.add('column');
+  $('heatmap').replaceChildren(table);
+  $('heat-pages').replaceChildren(pager('heatRows', m.rows.length, heatmap), pager('heatCols', m.cols.length, heatmap));
+  $('heat-value').textContent = `${rowName(row)} · ${colName(col)}: ${result.normalized[row * m.cols.length + col]}`;
+}
+function research() {
+  if (pickerModel !== m) {
+    for (const [id, items, name] of [['pick-row', m.rows, rowName], ['pick-col', m.cols, colName]]) {
+      options($(id), items.map((_, i) => [i, `${i + 1} · ${name(i)}`]), 0);
+    }
+    pickerModel = m;
+  }
+  $('pick-row').value = row;
+  $('pick-col').value = col;
+  $('distance').hidden = !result.scores;
+  $('visual').classList.toggle('single', !result.scores);
+  document.querySelector('.shortcuts a:last-child').hidden = !result.weights;
+  canvas.setAttribute('aria-label', t('map'));
+  renderAnalysis({ m, result, op, row, col, rowName, colName, zh, full });
+  heatmap();
+  paintMap();
+}
+$('pick-row').onchange = e => select(Number(e.target.value));
+$('pick-col').onchange = e => select(row, Number(e.target.value));
+
 function paintTheme() {
   document.documentElement.dataset.theme = theme;
   const next = theme === 'dark' ? 'light' : 'dark';
@@ -387,22 +528,51 @@ function render() {
     if (node.dataset.icon) node.prepend(icon(node.dataset.icon));
   });
   $('lang').textContent = zh ? 'English' : '简体中文';
-  $('precision').textContent = t(full ? 'short' : 'full');
+  $('step-precision').textContent = $('precision').textContent = t(full ? 'short' : 'full');
   paintTheme();
   options($('method'), ['normalize', 'entropy_weights', 'topsis', 'entropy_topsis'].map(key => [key, t(key)]), op);
-  options($('example'), examples.map((_, i) => [i, t(i)]), example);
+  const choices = examples.map((_, i) => [i, t(i)]);
+  if (example < 0) choices.unshift([-1, t('custom')]);
+  options($('example'), choices, example);
+  if (example < 0) $('example').options[0].disabled = true;
   renderGrid();
   setState(state(), failure);
 }
 $('method').onchange = e => change(() => { op = e.target.value; });
-$('example').onchange = e => change(() => load(Number(e.target.value)));
+function resetSelection() {
+  row = col = 0;
+  delete $('steps').dataset.current;
+}
+function replaceMatrix(matrix, imported = true) {
+  m = matrix;
+  defaultNames = [];
+  example = -1;
+  page.rows = page.cols = 0;
+  resetSelection();
+  $('notice').hidden = !imported;
+  invalidate();
+  render();
+}
+$('excel').onclick = () => openImport({ zh, onReplace: replaceMatrix });
+$('new').onclick = () => {
+  if (confirm(t('replaceData'))) replaceMatrix(resize({ rows: [], cols: [], directions: [], weights: [], values: [] }, 3, 2), false);
+};
+$('example').onchange = e => {
+  if (!confirm(t('replaceData'))) { e.target.value = example; return; }
+  load(Number(e.target.value));
+  invalidate();
+  render();
+};
 $('reset').onclick = () => {
+  if (!confirm(t('replaceData'))) return;
   op = 'entropy_topsis';
   load(0);
   invalidate();
   render();
 };
-$('clear').onclick = () => change(() => m.values.forEach(row => row.fill('')));
+$('clear').onclick = () => {
+  if (confirm(t('clearData'))) change(() => m.values.forEach(values => values.fill('')));
+};
 $('add-row').onclick = () => change(() => {
   m = resize(m, m.rows.length + 1, m.cols.length);
   page.rows = Math.floor((m.rows.length - 1) / 10);
@@ -413,9 +583,10 @@ $('add-col').onclick = () => change(() => {
 });
 $('calculate').onclick = () => calculate();
 $('cancel').onclick = () => invalidate('CANCELLED');
-$('precision').onclick = () => { full = !full; render(); };
+$('step-precision').onclick = $('precision').onclick = () => { full = !full; render(); };
 $('lang').onclick = () => {
   zh = !zh;
+  pickerModel = null;
   m.cols = m.cols.map((name, i) => defaultNames[i] ? t(defaultNames[i]) : name);
   render();
 };
@@ -423,6 +594,7 @@ $('theme').onclick = () => {
   theme = theme === 'dark' ? 'light' : 'dark';
   try { localStorage.setItem('bm-color-scheme', theme); } catch { /* Session-only theme. */ }
   paintTheme();
+  paintMap();
 };
 window.addEventListener('pagehide', () => {
   if (active()) invalidate('CANCELLED');

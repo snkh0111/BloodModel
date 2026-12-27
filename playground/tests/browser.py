@@ -52,10 +52,183 @@ def paste(page, text, native=False, target='#cell-0-0'):
         }''', text)
 
 
+def import_matrix(page, text, headers=False, names=False, action='replace'):
+    el = page.locator
+    el('#excel').click()
+    expect(el('#import-dialog')).to_be_visible()
+    el('#import-text').fill(text)
+    el('#headers').set_checked(headers)
+    el('#names').set_checked(names)
+    el('#' + action).click()
+    expect(el('#import-dialog')).not_to_be_visible()
+    state(page, 'DIRTY')
+
+
+def imports_and_guards(page, chromium):
+    el = page.locator
+    el('#row-0').fill(PRIVATE)
+    el('#cell-0-0').fill('123')
+    # A dismissed destructive action must leave the editor and example in sync.
+    for selector in ('#clear', '#reset', '#new', '#remove-row-0', '#remove-col-0', '#example'):
+        page.once('dialog', lambda dialog: dialog.dismiss())
+        with page.expect_event('dialog') as event:
+            if selector == '#example':
+                el(selector).select_option('1')
+            else:
+                el(selector).click()
+        assert event.value.type == 'confirm'
+        expect(el('#example')).to_have_value('0')
+        expect(el('#row-0')).to_have_value(PRIVATE)
+        expect(el('#cell-0-0')).to_have_value('123')
+        expect(el('#cell-2-1')).to_have_value('140')
+
+    paste(page, '10\t10\r\n20\t20', native=chromium)
+    expect(el('#import-dialog')).to_be_visible()
+    expect(el('#cell-0-0')).to_have_value('123')
+    el('#dismiss').click()
+    expect(el('#cell-0-0')).to_have_value('123')
+    page.on('dialog', lambda dialog: dialog.accept())
+    el('#new').click()
+    expect(el('#cell-2-1')).to_have_value('')
+    expect(el('#cell-0-0')).to_have_value('')
+    el('#reset').click()
+    import_matrix(page, '10\t10\n20\t20')
+    expect(el('#cell-2-0')).to_have_count(0)
+    expect(el('#cell-1-1')).to_have_value('20')
+    expect(el('#direction-1')).to_have_value('0')
+    calculate(page)
+    ranks(page, [2, 1])
+    el('#direction-1').select_option('1')
+    calculate(page)
+    ranks(page, [1, 1])
+    expect(el('#interpretation')).to_contain_text(re.compile(r'tie|joint|shared|并列', re.I))
+    import_matrix(page, '\tSpeed\tPrice\nAlpha\t60\t100\nBeta\t75\t130\nGamma\t90\t140', True, True)
+    for selector, value in (('#row-0', 'Alpha'), ('#row-2', 'Gamma'), ('#col-0', 'Speed'),
+                            ('#col-1', 'Price'), ('#cell-1-1', '130')):
+        expect(el(selector)).to_have_value(value)
+    calculate(page)
+    snapshot = el('#summary').inner_text(), el('#interpretation').inner_text()
+    el('#excel').click()
+    el('#import-text').fill('1\t2\n3\t=4')
+    el('#headers').uncheck()
+    el('#names').uncheck()
+    expect(el('#replace')).to_be_disabled()
+    expect(el('#import-status')).to_contain_text(re.compile('2.*2'))
+    expect(el('#import-dialog')).to_be_visible()
+    el('#dismiss').click()
+    expect(el('#cell-0-0')).to_have_value('60')
+    expect(el('#cell-2-1')).to_have_value('140')
+    expect(el('#row-1')).to_have_value('Beta')
+    state(page, 'SUCCESS')
+    assert snapshot == (el('#summary').inner_text(), el('#interpretation').inner_text())
+    import_matrix(page, '\t指标甲\t成本\n甲\t-1.5e2\t0\n<b>乙</b>\t2\t3', True, True)
+    calculate(page)
+    expect(el('#ranking')).to_contain_text('<b>乙</b>')
+    expect(el('#heatmap th b')).to_have_count(0)
+    expect(el('#col-0')).to_have_value('指标甲')
+
+
+def check_steps(page, *steps):
+    actual = page.locator('#steps button[data-step]').evaluate_all('els => els.map(el => el.dataset.step)')
+    assert actual == ['standardization', *steps], actual
+    expect(page.locator('#step-detail math').first).to_be_visible()
+    expect(page.locator('#heatmap button').first).to_be_visible()
+    if 'topsis' not in steps:
+        expect(page.locator('#distance canvas')).not_to_be_visible()
+        expect(page.locator('#ranking')).not_to_be_visible()
+
+
+def linked(page, row, col):
+    el = page.locator
+    expect(el('#pick-row')).to_have_value(str(row))
+    expect(el('#pick-col')).to_have_value(str(col))
+    expect(el('#grid tr.selected[data-row]')).to_have_attribute('data-row', str(row))
+    expect(el('#ranking [data-row][aria-pressed=true]')).to_have_attribute('data-row', str(row))
+    cell = el('#heatmap button[aria-pressed=true]')
+    expect(cell).to_have_attribute('data-row', str(row))
+    expect(cell).to_have_attribute('data-col', str(col))
+
+
+def click_point(page, plus, minus, max_plus, max_minus):
+    # Playwright positions are CSS pixels, independent of the canvas backing resolution.
+    canvas = page.locator('#distance canvas')
+    expect(canvas).to_be_visible()
+    width, height = canvas.evaluate('c => [c.clientWidth, c.clientHeight]')
+    canvas.click(position={'x': 54 + (width - 78) * plus / max_plus,
+                           'y': height - 42 - (height - 66) * minus / max_minus})
+
+
+def inspect_results(page, weights):
+    el = page.locator
+    check_steps(page, 'entropy', 'topsis', 'ranking')
+    expect(el('#steps [data-step=standardization]')).to_have_attribute('aria-pressed', 'true')
+    leader = el(RANKS + '[data-rank="1"] td').nth(1).inner_text()
+    expect(el('#interpretation li').first).to_contain_text(leader)
+    expect(el('#interpretation li').first).to_contain_text(re.compile('First place|第一名'))
+    expect(el('#heatmap button[data-row][data-col]')).to_have_count(6)
+    el('#pick-row').select_option('1')
+    for col, value in enumerate((.5, .25)):
+        el('#pick-col').select_option(str(col))
+        linked(page, 1, col)
+        expect(el('#step-detail')).to_contain_text(str(value))
+        title = el('#heatmap button[aria-pressed=true]').get_attribute('title')
+        assert str(value) in title, title
+    for step in ('entropy', 'topsis', 'ranking', 'standardization'):
+        button = el(f'#steps [data-step={step}]')
+        button.click()
+        expect(button).to_have_attribute('aria-pressed', 'true')
+        expect(el('#step-detail')).to_contain_text(re.compile(r'\S'))
+    el('#heatmap button[data-row="2"][data-col="0"]').click()
+    linked(page, 2, 0)
+    el('#summary [data-weight]').nth(1).click()
+    linked(page, 2, 1)
+    el('#summary [data-weight]').first.press('Enter')
+    linked(page, 2, 0)
+    a, b = weights
+    plus, minus = math.hypot(.5 * a, .75 * b), math.hypot(.5 * a, .25 * b)
+    click_point(page, plus, minus, max(a, b, plus), max(a, b, minus))
+    linked(page, 1, 0)
+    el('#tab-distances').click()
+    actual = numbers(page, '#details td[data-value]', 'value')
+    assert len(actual) == 6 and all(math.isclose(v, ref, rel_tol=1e-14)
+                                   for v, ref in zip(actual, (a, b, plus, minus, b, a))), actual
+    info = el('#point-info').inner_text()
+    for value in (*actual[2:4], float(el(RANKS + '[data-row="1"]').get_attribute('data-score'))):
+        assert str(value) in info, info
+    el('#tab-normalized').click()
+    for action in ('#lang', '#theme', '#lang', '#theme'):
+        el(action).click()
+        linked(page, 1, 0)
+        state(page, 'SUCCESS')
+
+
+def duplicate_names(page):
+    el = page.locator
+    import_matrix(page, 'Same\t1\t1\nSame\t1\t1\nSame\t0\t0', names=True)
+    calculate(page)
+    ranks(page, [1, 1, 3])
+    el('#pick-col').select_option('1')
+    el('#ranking [data-row="0"]').click()
+    linked(page, 0, 1)
+    for row in (1, 0):
+        click_point(page, 0, 1, 1, 1)
+        linked(page, row, 1)
+    el('#ranking [data-row="2"]').click()
+    linked(page, 2, 1)
+    el('#cell-2-1').fill('2')
+    state(page, 'DIRTY')
+    for selector in ('#ranking', '#heatmap button', '#distance canvas', '#step-detail', '#interpretation li'):
+        expect(el(selector).first).not_to_be_visible()
+    calculate(page)
+    expect(el('#distance canvas')).to_be_visible()
+
+
 def interactions(page, chromium):
     el = page.locator
     state(page, 'SUCCESS')
+    expect(el('#method')).to_have_value('entropy_topsis')
     ranks(page, [1, 3, 2])
+    imports_and_guards(page, chromium)
     el('#reset').click()
     state(page, 'DIRTY')
     default = el('#method').input_value()
@@ -70,6 +243,8 @@ def interactions(page, chromium):
     for i, score in enumerate((0.5641850040825764, 0.3529078684920941, 0.4358149959174236)):
         actual = el(RANKS + f'[data-row="{i}"]').get_attribute('data-score')
         assert math.isclose(float(actual), score, rel_tol=1e-14)
+    inspect_results(page, weights)
+    duplicate_names(page)
     for example in ('1', '2', '0'):
         el('#example').select_option(example)
         state(page, 'DIRTY')
@@ -83,14 +258,17 @@ def interactions(page, chromium):
             state(page, 'DIRTY')
             calculate(page)
             if method == 'normalize':
+                check_steps(page)
                 assert numbers(page, '#summary td[data-value]', 'value') == [0, 1, .5, .25, 1, 0]
             if method == 'entropy_weights':
+                check_steps(page, 'entropy')
                 assert math.isclose(sum(numbers(page, '[data-weight]', 'weight')), 1)
 
     el('#method').select_option('topsis')
     for i, weight in enumerate(('3', '2')):
         el(f'#weight-{i}').fill(weight)
     calculate(page)
+    check_steps(page, 'topsis', 'ranking')
     ranks(page, [3, 2, 1])
     weights = numbers(page, '[data-weight]', 'weight')
     assert len(weights) == 2 and all(math.isclose(x, y, rel_tol=1e-14) for x, y in zip(weights, (.6, .4))), weights
@@ -128,6 +306,11 @@ def interactions(page, chromium):
     expect(el('#cell-3-0')).to_have_count(0)
     expect(el('#cell-0-2')).to_have_count(0)
     paste(page, '11\t12\r\n21\t22', native=chromium)
+    expect(el('#import-dialog')).to_be_visible()
+    el('#headers').uncheck()
+    el('#names').uncheck()
+    el('#partial').click()
+    expect(el('#cell-2-1')).to_have_value('140')
     expect(el('#cell-1-1')).to_have_value('22')
     expect(el('#cell-0-0')).to_have_value('11')
     state(page, 'DIRTY')
@@ -180,6 +363,9 @@ def boundaries(page):
     for invalid in ('2\t3\n4', '2\t', '2\t"3"', '2\tNaN', '2\t1e999',
                     '2\n' * 10001, '2\t' * 512 + '2', ('2\t' * 10 + '2\n') * 10000):
         paste(page, invalid)
+        if el('#import-dialog').is_visible():
+            expect(el('#replace')).to_be_disabled()
+            el('#partial').click()
         state(page, 'ERROR')
         expect(el('#error')).to_be_visible()
         expect(el('#cell-0-0')).to_have_value('1')
@@ -193,7 +379,11 @@ def pagination(page):
         el('#method').select_option('entropy_topsis')
         # A visible subset cannot identify this winner: only the final column varies.
         prefix = '1\t' * (cols - 1)
-        paste(page, '\n'.join(prefix + str(i) for i in range(rows)))
+        text = '\n'.join(prefix + str(i) for i in range(rows))
+        paste(page, text)
+        expect(el('#import-dialog')).to_be_visible()
+        expect(el('#import-preview td')).to_have_count(16)
+        el('#replace').click()
         state(page, 'DIRTY')
         expect(el('#cell-9-4')).to_be_visible()
         expect(el('#cell-10-0')).to_have_count(0)
@@ -207,13 +397,27 @@ def pagination(page):
             el('#prev-rows').click()
             el('#prev-cols').click()
             expect(el('#cell-80-0')).to_have_value('1')
+        started = page.evaluate('performance.now()')
         calculate(page)
+        elapsed = page.evaluate('performance.now()') - started
+        count = el('#heatmap button[data-row][data-col]').count()
+        assert 0 < count <= 50 and el(RANKS).count() == 10, (rows, cols, count)
+        print(f'{rows}x{cols}: calculate + render {elapsed:.0f} ms; {count} heat cells', flush=True)
         winner = el(RANKS + '[data-rank="1"]')
         expect(winner).to_have_attribute('data-row', str(rows - 1))
         assert math.isclose(float(winner.get_attribute('data-score')), 1)
         if rows == 100:
             second = el(RANKS + '[data-rank="2"]')
             assert math.isclose(float(second.get_attribute('data-score')), 98 / 198)
+        winner.click()
+        el('#pick-col').select_option(str(cols - 1))
+        linked(page, rows - 1, cols - 1)
+        expect(el('#heatmap button[aria-pressed=true]')).to_have_attribute('title', '1')
+        if rows == 100:
+            el('#pick-row').select_option('98')
+            linked(page, 98, 9)
+            title = el('#heatmap button[aria-pressed=true]').get_attribute('title')
+            assert math.isclose(float(title), 98 / 198, rel_tol=1e-14), title
     for width, height in ((1440, 900), (1366, 768), (1280, 800), (1024, 768),
                           (768, 1024), (390, 844), (360, 800)):
         page.set_viewport_size({'width': width, 'height': height})
@@ -249,7 +453,11 @@ def run(browser, url, chromium):
         context.grant_permissions(['clipboard-read', 'clipboard-write'], origin=f'{target.scheme}://{target.netloc}')
     requests, errors, logs = [], [], []
     context.on('request', lambda req: requests.append((req.method, req.url, req.post_data)))
-    context.on('page', lambda p: p.on('pageerror', lambda e: errors.append(str(e))))
+    def monitor(page):
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        page.on('websocket', lambda socket: errors.append(f'Unexpected WebSocket: {socket.url}'))
+
+    context.on('page', monitor)
     context.on('console', lambda msg: logs.append(msg.text))
     page = context.new_page()
     page.goto(url)
@@ -263,6 +471,7 @@ def run(browser, url, chromium):
     prefix = target.path.rsplit('/', 1)[0] + '/'
     assets = {prefix + name for name in (
         '', 'index.html', 'styles.css', 'icon.svg', 'src/app.mjs', 'src/model.mjs',
+        'analysis.css', 'src/analysis.mjs', 'src/charts.mjs', 'src/import.mjs',
         'src/strings.mjs', 'wasm/model.wasm', 'wasm/adapter.mjs', 'wasm/browser/client.mjs',
         'wasm/browser/protocol.mjs', 'wasm/browser/worker.mjs')}
     for method, address, body in requests:

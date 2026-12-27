@@ -88,6 +88,7 @@ HOLD_REPLY = '''
                 event.stopImmediatePropagation();
                 const receive = this.onmessage;
                 window.releaseReply = () => receive.call(this, event);
+                document.body.dataset.replyHeld = 'true';
             }, true);
         }
     };
@@ -104,7 +105,7 @@ def edit_during_run(page, url):
     state(page, 'DIRTY')
     page.evaluate('window.holdNext = true')
     page.locator('#calculate').click()
-    page.wait_for_function('typeof window.releaseReply === "function"')
+    expect(page.locator('body')).to_have_attribute('data-reply-held', 'true')
     state(page, 'COMPUTING')
     cell.fill('120')
     state(page, 'DIRTY')
@@ -113,7 +114,8 @@ def edit_during_run(page, url):
     # the delayed computation for 50 would normalize that same cell to zero.
     first = page.locator('#details td[data-value]').first
     expect(first).to_have_attribute('data-value', '1')
-    summary = page.locator('#summary').inner_text()
+    snapshot = {key: page.locator(key).inner_text() for key in (
+        '#summary', '#interpretation', '#steps', '#heatmap', '#point-info')}
     page.evaluate('''async () => {
         window.releaseReply();
         await new Promise(requestAnimationFrame);
@@ -121,7 +123,8 @@ def edit_during_run(page, url):
     state(page, 'SUCCESS')
     expect(cell).to_have_value('120')
     expect(first).to_have_attribute('data-value', '1')
-    expect(page.locator('#summary')).to_have_text(summary, use_inner_text=True)
+    for key, text in snapshot.items():
+        expect(page.locator(key)).to_have_text(text, use_inner_text=True)
     expect(page.locator('#error')).to_be_hidden()
 
 

@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BloodModel Public Research Summary Data Contract",
+  "description": "Strict whitelist schema for desensitized aggregate CSV/JSON summaries under docs/research/data/.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "project",
+    "repository",
+    "maintainer",
+    "latest_released_version",
+    "latest_released_commit",
+    "current_main_commit",
+    "adaptive_policy",
+    "environment_generic",
+    "validation_totals",
+    "experiment_families",
+    "reproducibility_notice",
+    "platform_status"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "project": { "type": "string", "const": "BloodModel" },
+    "repository": { "type": "string", "format": "uri" },
+    "maintainer": { "type": "string", "minLength": 1 },
+    "latest_released_version": { "type": "string", "minLength": 1 },
+    "latest_released_commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "current_main_commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "adaptive_policy": {
+      "type": "object",
+      "required": [
+        "metric", "formula", "threshold_rational", "threshold_pct",
+        "skip_sort_when_violations_zero", "early_exit",
+        "detection_extra_space", "full_ranking_space", "note"
+      ],
+      "properties": {
+        "metric": { "type": "string" },
+        "formula": { "type": "string" },
+        "threshold_rational": { "type": "string" },
+        "threshold_pct": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 },
+        "skip_sort_when_violations_zero": { "type": "boolean" },
+        "early_exit": { "type": "boolean" },
+        "detection_extra_space": { "type": "string", "const": "O(1)" },
+        "full_ranking_space": { "type": "string", "const": "O(n)" },
+        "note": { "type": "string" }
+      }
+    },
+    "environment_generic": {
+      "type": "object",
+      "required": [
+        "os", "cpu_model", "physical_cores", "logical_threads", "memory_gib",
+        "blood_compiler", "clang", "blood_build_flags",
+        "rustc", "rust_build_flags", "python", "numpy", "single_thread_controls"
+      ]
+    },
+    "validation_totals": {
+      "type": "object",
+      "required": [
+        "decimal_cases", "numerical_checks", "failures",
+        "exact_rank_matches", "property_pairs", "max_property_drift",
+        "automated_blood_tests_main", "automated_blood_tests_v0_1_0",
+        "byte_exact_bmout001_checks_adaptive"
+      ],
+      "properties": {
+        "decimal_cases": { "type": "integer", "minimum": 1 },
+        "numerical_checks": { "type": "integer", "minimum": 1 },
+        "failures": { "type": "integer", "minimum": 0 },
+        "exact_rank_matches": { "type": "string" },
+        "property_pairs": { "type": "integer", "minimum": 0 },
+        "max_property_drift": { "type": "string" },
+        "automated_blood_tests_main": { "type": "integer", "minimum": 1 },
+        "automated_blood_tests_v0_1_0": { "type": "integer", "minimum": 1 },
+        "byte_exact_bmout001_checks_adaptive": { "type": "string" }
+      }
+    },
+    "experiment_families": { "type": "object" },
+    "reproducibility_notice": { "type": "string" },
+    "platform_status": {
+      "type": "object",
+      "required": [
+        "windows_performance_study",
+        "linux_ci_functional",
+        "linux_dedicated_physical_host_perf"
+      ]
+    }
+  }
+}

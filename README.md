@@ -52,7 +52,7 @@ Entropy weights [0.435815, 0.564185]  ->  A 0.564185 (#1), B 0.352908 (#3), C 0.
 
 BloodModel is in early development. Public APIs may change before `v1.0.0`.
 
-**Quick links:** [Algorithms](docs/algorithms/entropy-topsis.md) · [Examples](#examples) · [Numerical Contract](#numerical-contract) · [Benchmarks](#benchmarks) · [Ecosystem Notes](docs/research/blood-ecosystem.md) · [Benchmark Plan](docs/research/benchmark-methodology.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
+**Quick links:** [Research Report](docs/research/adaptive-ranking.md) · [Algorithms](docs/algorithms/entropy-topsis.md) · [Examples](#examples) · [Numerical Contract](#numerical-contract) · [Benchmarks](#benchmarks) · [Reproduction](docs/research/reproduction.md) · [Ecosystem Notes](docs/research/blood-ecosystem.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
 
 ## Scope and Use Cases
 
@@ -267,7 +267,15 @@ Measured on Windows x64 (Blood `0.0.23`, Clang `20.1.8`, `-O3`, 5 samples):
 | `entropy_weights_1000x20` | `~334 µs` | `4.1 MiB` |
 | `topsis_1000x20` | `~109 µs` | `4.1 MiB` |
 
-Timings vary by hardware, CPU frequency scaling, and sample count; treat these as reference magnitudes rather than cross-language claims. Planned cross-language methodology (Blood vs. pure Python, NumPy, Rust, and optional C++) is documented in [docs/research/benchmark-methodology.md](docs/research/benchmark-methodology.md).
+Timings vary by hardware, CPU frequency scaling, and sample count; treat these as reference magnitudes rather than cross-language claims.
+
+### Cross-Language & Adaptive Ranking Study (`main`, post-`v0.1.0`)
+
+A single-threaded Windows 11 study profiled 10M-element TOPSIS workloads, isolated `order.sort_by` as the dominant bottleneck on tall `1M×10` matrices, and validated the `O(1)`-space adaptive exact-order ranking dispatcher now on `main` (commit [`5f88bf9`](https://github.com/snkh0111/BloodModel/commit/5f88bf9df28b0a29daaca09e4400ca0bddfde627); **not** included in the `v0.1.0` release tag). Dedicated bare-metal Linux performance reproduction remains pending.
+
+![Production API speedup comparing adaptive ranking against original stable sort](docs/research/figures/07_production_before_after.svg)
+
+Read the full report ([English](docs/research/adaptive-ranking.md) · [简体中文](docs/research/adaptive-ranking.zh-CN.md)), [reproduction guide](docs/research/reproduction.md), and [methodology](docs/research/benchmark-methodology.md).
 
 ## Limitations
 

@@ -1,0 +1,8 @@
+field,checks,max_abs_err,max_rel_err,max_ulp,failures,reference,source_revision
+normalized,78401,2.553e-16,2.746e-16,2,0,python_decimal_80_digits,5f88bf9df28b0a29daaca09e4400ca0bddfde627
+entropy,2445,2.008e-16,3.460e-16,3,0,python_decimal_80_digits,5f88bf9df28b0a29daaca09e4400ca0bddfde627
+weights,4643,1.708e-16,6.333e-16,4,0,python_decimal_80_digits,5f88bf9df28b0a29daaca09e4400ca0bddfde627
+d_plus,20821,1.960e-16,7.017e-13,3491,0,python_decimal_80_digits,5f88bf9df28b0a29daaca09e4400ca0bddfde627
+d_minus,20821,1.500e-16,5.823e-16,4,0,python_decimal_80_digits,5f88bf9df28b0a29daaca09e4400ca0bddfde627
+scores,20821,2.305e-16,4.869e-16,4,0,python_decimal_80_digits,5f88bf9df28b0a29daaca09e4400ca0bddfde627
+error_contract,12,0.000e+00,0.000e+00,0,0,exact_error_enum_match,5f88bf9df28b0a29daaca09e4400ca0bddfde627

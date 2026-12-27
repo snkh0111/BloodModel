@@ -52,7 +52,7 @@ Entropy weights [0.435815, 0.564185]  ->  A 0.564185 (#1), B 0.352908 (#3), C 0.
 
 BloodModel 仍处于早期开发阶段，`v1.0.0` 之前公开 API 可能发生变更。
 
-**快速导航：** [算法规格](docs/algorithms/entropy-topsis.md) · [应用案例](#应用案例) · [数值稳定性契约](#数值稳定性契约) · [性能基准](#性能基准) · [生态调研](docs/research/blood-ecosystem.md) · [跨语言基准方案](docs/research/benchmark-methodology.md) · [路线图](ROADMAP.md) · [变更日志](CHANGELOG.md)
+**快速导航：** [研究报告](docs/research/adaptive-ranking.zh-CN.md) · [算法规格](docs/algorithms/entropy-topsis.md) · [应用案例](#应用案例) · [数值稳定性契约](#数值稳定性契约) · [性能基准](#性能基准) · [复现指南](docs/research/reproduction.md) · [生态调研](docs/research/blood-ecosystem.md) · [路线图](ROADMAP.md) · [变更日志](CHANGELOG.md)
 
 ## 定位与适用场景
 
@@ -267,7 +267,15 @@ Windows x64 实测参考（Blood `0.0.23`，Clang `20.1.8`，`-O3`，5 样本）
 | `entropy_weights_1000x20` | `~334 µs` | `4.1 MiB` |
 | `topsis_1000x20` | `~109 µs` | `4.1 MiB` |
 
-耗时受硬件、主频与采样数影响，仅作量级参考，不代表跨语言性能结论。规划中的跨语言性能研究设计（Blood vs. 纯 Python、NumPy、Rust 与可选 C++）见 [docs/research/benchmark-methodology.md](docs/research/benchmark-methodology.md)。
+耗时受硬件、主频与采样数影响，仅作量级参考，不代表跨语言性能结论。
+
+### 跨语言基准与自适应排名研究（`main`，`v0.1.0` 之后）
+
+我们在单台 Windows 11 主机上完成了千万元素 TOPSIS 单线程基准与分段剖析，将瘦高矩阵 `1M×10` 的主要瓶颈定位至 `order.sort_by`，并验证合入了 `O(1)` 额外空间的自适应精确排序调度（当前位于 `main` 分支 [`5f88bf9`](https://github.com/snkh0111/BloodModel/commit/5f88bf9df28b0a29daaca09e4400ca0bddfde627)，**不包含**在 `v0.1.0` 发布标签中）。独立 Linux 物理机性能复现尚待完成。
+
+![自适应排名合入前后生产 API 加速比](docs/research/figures/07_production_before_after.svg)
+
+详见完整研究报告（[简体中文](docs/research/adaptive-ranking.zh-CN.md) · [English](docs/research/adaptive-ranking.md)）、[复现指南](docs/research/reproduction.md) 与 [基准方案](docs/research/benchmark-methodology.md)。
 
 ## 局限性
 

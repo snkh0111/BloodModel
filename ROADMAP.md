@@ -24,7 +24,8 @@ The project focuses on numerical reliability, reproducibility, and practical dec
 
 - **Cross-language numerical verification:** Comparing native Blood against pure Python, vectorized NumPy, and Rust across uniform, stress, and large `10M`-element matrix shapes using lossless `BMDS0001` / `BMOUT001` formats and strict Draft 2020-12 result validation.
 - **Reproducible benchmarking & integrity auditing:** Separate in-memory timing harnesses, deterministic UTF-8 LF configuration hashing, standalone staged Peak RSS probing, read-only integrity auditing, and round-level statistical analysis tools.
-- **Follow-up replication, profiling & ranking optimization:** Running targeted independent replication and profiling studies (including CPU-affinity controls, compiler overflow-check comparisons, and planned Linux reproduction) and validating the `O(1)`-space adaptive exact-order TOPSIS ranking dispatcher before publishing formal cross-language conclusions.
+- **Adaptive ranking & public research summary (on `main`, post-`v0.1.0`):** Validated an `O(1)`-space adaptive exact-order TOPSIS ranking dispatcher (`classify_sort_mode`) and published bilingual technical reports, 10 reproducible figures, and whitelisted summary datasets under [`docs/research/`](docs/research/README.md).
+- **Follow-up cross-platform replication:** Planned bare-metal Linux performance reproduction and continued evaluation of sorting throughput versus Rust baselines.
 
 ## Planned
 

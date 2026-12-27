@@ -1,0 +1,97 @@
+{
+  "schema_version": "1.0.0",
+  "project": "BloodModel",
+  "repository": "https://github.com/snkh0111/BloodModel",
+  "maintainer": "snkh0111",
+  "latest_released_version": "v0.1.0",
+  "latest_released_commit": "45169009a8621cb0f5e6fd3a2489d9fc7e165047",
+  "current_main_commit": "5f88bf9df28b0a29daaca09e4400ca0bddfde627",
+  "adaptive_policy": {
+    "metric": "adjacent_descending_violation_rate",
+    "formula": "V = sum(scores[i-1] < scores[i]) for i in 1..n-1",
+    "threshold_rational": "1/20",
+    "threshold_pct": 5.0,
+    "skip_sort_when_violations_zero": true,
+    "early_exit": true,
+    "detection_extra_space": "O(1)",
+    "full_ranking_space": "O(n)",
+    "note": "5% is an empirical engineering threshold selected on a separate development set, not a universally optimal mathematical constant."
+  },
+  "environment_generic": {
+    "os": "Windows 11 (x86_64)",
+    "cpu_model": "AMD Ryzen 9 8945HX",
+    "physical_cores": 16,
+    "logical_threads": 32,
+    "memory_gib": 31.8,
+    "blood_compiler": "0.0.23",
+    "clang": "20.1.8",
+    "blood_build_flags": "--release --opt 3 (integer overflow checks enabled by default)",
+    "rustc": "1.97.1",
+    "rust_build_flags": "opt-level=3, lto=false, codegen-units=1, overflow-checks=false",
+    "python": "3.13.5",
+    "numpy": "2.4.4",
+    "single_thread_controls": {
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "NUMEXPR_NUM_THREADS": "1",
+      "VECLIB_MAXIMUM_THREADS": "1",
+      "RAYON_NUM_THREADS": "1",
+      "BLIS_NUM_THREADS": "1"
+    }
+  },
+  "validation_totals": {
+    "decimal_cases": 301,
+    "numerical_checks": 147964,
+    "failures": 0,
+    "exact_rank_matches": "276/276",
+    "property_pairs": 47,
+    "max_property_drift": "7.094e-12",
+    "automated_blood_tests_main": 66,
+    "automated_blood_tests_v0_1_0": 58,
+    "byte_exact_bmout001_checks_adaptive": "34/34"
+  },
+  "experiment_families": {
+    "windows_controlled_replication": {
+      "description": "Interleaved single-threaded Windows replication across four 10M-element shapes (10 independent process rounds).",
+      "source_revision": "830d1aff38fc51f69efa215140d5c8c1194dd679",
+      "blood_sort_variant": "stable_sort_by"
+    },
+    "windows_phase_profiling": {
+      "description": "Instrumented TOPSIS phase breakdown (A..G) comparing BloodModel B and Rust B (10 rounds).",
+      "source_revision": "bb453af96a1d2b1bd9e48bf670bbef231b78c0e1",
+      "blood_sort_variant": "stable_sort_by"
+    },
+    "windows_isolated_sorting": {
+      "description": "Isolated sorting benchmarks across input sizes (1k..1M) and distributions (10 rounds).",
+      "source_revision": "bb453af96a1d2b1bd9e48bf670bbef231b78c0e1",
+      "blood_sort_variant": "multiple_variants"
+    },
+    "windows_adaptive_confirmation": {
+      "description": "Three-way full-API evaluation comparing baseline stable, simple unstable, and 5% adaptive ranking (10 interleaved rounds).",
+      "source_revision": "5f88bf9df28b0a29daaca09e4400ca0bddfde627",
+      "blood_sort_variant": "baseline_vs_unstable_vs_adaptive"
+    },
+    "windows_adaptive_vs_rust_b": {
+      "description": "Same-track 10M comparisons against Rust B (overflow-checks=false) in shared interleaved rounds (10 rounds).",
+      "source_revision": "5f88bf9df28b0a29daaca09e4400ca0bddfde627",
+      "blood_sort_variant": "baseline_vs_unstable_vs_adaptive"
+    },
+    "windows_adaptive_new_seed": {
+      "description": "Independent new-seed full-API input distribution confirmation across 100k x 10 and 1M x 10 matrices (10 rounds).",
+      "source_revision": "5f88bf9df28b0a29daaca09e4400ca0bddfde627",
+      "blood_sort_variant": "baseline_vs_unstable_vs_adaptive"
+    },
+    "windows_adaptive_historical_repro": {
+      "description": "Reproduction on the exact nearly_sorted_desc matrices that regressed under simple sort_unstable_by (10 rounds).",
+      "source_revision": "5f88bf9df28b0a29daaca09e4400ca0bddfde627",
+      "blood_sort_variant": "baseline_vs_unstable_vs_adaptive"
+    }
+  },
+  "reproducibility_notice": "Public data files contain whitelisted aggregate statistics only; raw per-round timing logs remain private. Readers can regenerate all published figures from these summaries or run new measurements with the public harnesses under benchmarks/cross-language/.",
+  "platform_status": {
+    "windows_performance_study": "completed",
+    "linux_ci_functional": "completed",
+    "linux_dedicated_physical_host_perf": "deferred"
+  }
+}

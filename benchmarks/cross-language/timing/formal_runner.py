@@ -22,6 +22,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import statistics
 import subprocess
 import sys
@@ -307,13 +308,26 @@ def summary_stats(xs: list[float]) -> dict[str, float]:
     }
 
 
+def _blood_package_version() -> str:
+    """Read the pinned mcdm version from impl/blood/package.lock (fallback '0.1.0')."""
+    lock_path = BENCH_ROOT / "impl" / "blood" / "package.lock"
+    try:
+        text = lock_path.read_text(encoding="utf-8")
+        m = re.search(r'version:\s*"([^"]+)"', text)
+        if m:
+            return m.group(1)
+    except OSError:
+        pass
+    return "0.1.0"
+
+
 def _compiler_and_runtime_versions(env_info: dict[str, Any], impl: str) -> tuple[str | None, str | None]:
     tc = env_info["toolchains"]
     if impl == "bloodmodel":
         comp = tc.get("blood") or "blood 0.0.23"
         if tc.get("clang"):
             comp = f"{comp}; {tc['clang']}"
-        return comp, "native (mcdm-0.1.0)"
+        return comp, f"native (mcdm-{_blood_package_version()})"
     if impl == "rust":
         return tc.get("rustc") or "rustc", "native (bm_rust-0.1.0)"
     if impl == "python_pure":

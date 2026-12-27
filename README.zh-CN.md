@@ -40,7 +40,7 @@
 
 ## 快速开始
 
-环境要求：[Blood](https://github.com/anomalyco/blood) **`0.0.23`**（编译器版本）与 Clang `16+`。当前正式发布库版本为 **`BloodModel v0.1.0`**（使用原始 `order.sort_by`）。
+环境要求：[Blood](https://github.com/anomalyco/blood) **`0.0.23`**（编译器版本）与 Clang `16+`。当前正式发布库版本为 **`BloodModel v0.1.0`**（使用原始 `order.sort_by`）；`main` 分支开发版本为 **`0.2.0`**（包含自适应排名，发布准备中）。
 
 ```sh
 blood pkg add github:snkh0111/BloodModel@v0.1.0 --path packages/mcdm
@@ -102,7 +102,7 @@ Entropy weights [0.435815, 0.564185]  ->  A 0.564185 (#1), B 0.352908 (#3), C 0.
 | [验证与基准](docs/validation.md) | 数值稳定性契约、`validation/compare.py` 与 `blood bench` 单语言参考 |
 | [算法规格](docs/algorithms/entropy-topsis.md) | 数学公式、复杂度、边界条件与经核实参考文献 |
 | [研究笔记](docs/research/README.md) | 中英文自适应排名报告、10 张图表、脱敏汇总数据与生态调研 |
-| [路线图](ROADMAP.md) · [变更日志](CHANGELOG.md) | 技术规划与版本变更记录（`v0.1.0` 与 `Unreleased`） |
+| [路线图](ROADMAP.md) · [变更日志](CHANGELOG.md) | 技术规划与版本变更记录（`v0.1.0` 与 `0.2.0` 未发布） |
 
 ## 项目背景
 

@@ -40,7 +40,7 @@ In a single-threaded Windows 11 study across 10M-element matrices, instrumented 
 
 ## Quick Start
 
-Requires [Blood](https://github.com/anomalyco/blood) **`0.0.23`** (compiler version) and Clang `16+`. The latest released library tag is **`BloodModel v0.1.0`** (uses baseline `order.sort_by`).
+Requires [Blood](https://github.com/anomalyco/blood) **`0.0.23`** (compiler version) and Clang `16+`. The latest released library tag is **`BloodModel v0.1.0`** (uses baseline `order.sort_by`); development version **`0.2.0`** is in preparation on `main` (includes adaptive ranking).
 
 ```sh
 blood pkg add github:snkh0111/BloodModel@v0.1.0 --path packages/mcdm
@@ -102,7 +102,7 @@ For full `package.blood` setup, Blood `0.0.23` `.Path` limitations, error handli
 | [Validation & Benchmarks](docs/validation.md) | Numerical contract, `validation/compare.py`, and single-language `blood bench` reference |
 | [Algorithm Specs](docs/algorithms/entropy-topsis.md) | Formulas, complexity, boundary rules, and verified academic citations |
 | [Research Notes](docs/research/README.md) | Bilingual adaptive-ranking reports, 10 figures, whitelisted data, and ecosystem snapshot |
-| [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) | Planned directions and release history (`v0.1.0` & `Unreleased`) |
+| [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) | Planned directions and release history (`v0.1.0` & `0.2.0` unreleased) |
 
 ## Project Background
 

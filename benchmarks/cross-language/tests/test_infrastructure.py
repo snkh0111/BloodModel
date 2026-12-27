@@ -872,6 +872,43 @@ class BenchmarkInfrastructureTests(unittest.TestCase):
         common.validate_result_record(unsup_rec)
         self.assertFalse(common.is_eligible_for_ranking(unsup_rec))
 
+    def test_version_consistency_and_runner_override(self) -> None:
+        import re as _re
+        sys.path.insert(0, str(BENCH_ROOT / "timing"))
+        import formal_runner
+
+        pkg_text = (REPO_ROOT / "packages" / "mcdm" / "package.blood").read_text(encoding="utf-8")
+        m_pkg = _re.search(r'version:\s*"([^"]+)"', pkg_text)
+        self.assertIsNotNone(m_pkg)
+        self.assertEqual(m_pkg.group(1), "0.2.0")
+
+        lock_text = (BENCH_ROOT / "impl" / "blood" / "package.lock").read_text(encoding="utf-8")
+        m_lock = _re.search(r'version:\s*"([^"]+)"', lock_text)
+        self.assertIsNotNone(m_lock)
+        self.assertEqual(formal_runner._blood_package_version(), m_lock.group(1))
+
+        # Historical metadata must preserve v0.1.0 as the latest released tag reference.
+        meta_path = REPO_ROOT / "docs" / "research" / "data" / "metadata.json"
+        if meta_path.exists():
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            self.assertEqual(meta["latest_released_version"], "v0.1.0")
+
+        blood_exe = BENCH_ROOT / "impl" / "blood" / "target" / ("bm_blood.exe" if sys.platform == "win32" else "bm_blood")
+        if not blood_exe.exists():
+            self.skipTest("Compiled bm_blood runner not present")
+        p_def = subprocess.run([str(blood_exe), "--mode", "init-only"], capture_output=True, text=True, check=True)
+        rec_def = json.loads(p_def.stdout.strip())
+        self.assertEqual(rec_def["implementation_version"], f"mcdm-{m_lock.group(1)}")
+
+        p_ovr = subprocess.run(
+            [str(blood_exe), "--mode", "init-only", "--impl-version", "mcdm-0.2.0-rc"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        rec_ovr = json.loads(p_ovr.stdout.strip())
+        self.assertEqual(rec_ovr["implementation_version"], "mcdm-0.2.0-rc")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -374,7 +374,7 @@ priv fn run_one_bench_iter(
 }
 
 priv fn run_bench_mode(
-    inp: BmdsInput, workload: str, warmup: u64, batch_in: u64, samples: u64, target_ms: u64, max_batch: u64
+    inp: BmdsInput, workload: str, impl_version: str, warmup: u64, batch_in: u64, samples: u64, target_ms: u64, max_batch: u64
 ) -> str {
     let rows = inp.rows
     let cols = inp.cols
@@ -484,7 +484,8 @@ priv fn run_bench_mode(
     iter_json.push("]")
     let ch_hex = hex16(checksum)
     let sink_hex = hex16(sink_acc.black_box())
-    "{\"mode\":\"bench\",\"implementation\":\"bloodmodel\",\"track\":\"track_b_numerically_matched\",\"implementation_version\":\"mcdm-0.1.0\",\"workload\":\"$workload\",\"measurement_scope\":\"$scope\",\"rows\":$rows,\"cols\":$cols,\"input_bytes_read\":$bread,\"input_values_fnv1a64\":\"$ih\",\"timer_source\":\"std.perf.now_ns\",\"warmup_iterations\":$warmup,\"calibration_iterations\":$calib_iters,\"batch_iterations_per_sample\":$batch,\"sample_count\":$samples,\"empty_loop_ns_per_iter\":$empty_ns_per_iter,\"batch_elapsed_ns\":$batch_json,\"time_per_iteration_ns\":$iter_json,\"checksum_u64\":\"$ch_hex\",\"sink_guard\":\"$sink_hex\",\"status\":\"ok\",\"error_category\":null,\"error_message\":null}\n"
+    let iv = json_escape(impl_version)
+    "{\"mode\":\"bench\",\"implementation\":\"bloodmodel\",\"track\":\"track_b_numerically_matched\",\"implementation_version\":\"$iv\",\"workload\":\"$workload\",\"measurement_scope\":\"$scope\",\"rows\":$rows,\"cols\":$cols,\"input_bytes_read\":$bread,\"input_values_fnv1a64\":\"$ih\",\"timer_source\":\"std.perf.now_ns\",\"warmup_iterations\":$warmup,\"calibration_iterations\":$calib_iters,\"batch_iterations_per_sample\":$batch,\"sample_count\":$samples,\"empty_loop_ns_per_iter\":$empty_ns_per_iter,\"batch_elapsed_ns\":$batch_json,\"time_per_iteration_ns\":$iter_json,\"checksum_u64\":\"$ch_hex\",\"sink_guard\":\"$sink_hex\",\"status\":\"ok\",\"error_category\":null,\"error_message\":null}\n"
 }
 
 pub fn main() fails { std.sys.IoError } {
@@ -495,6 +496,7 @@ pub fn main() fails { std.sys.IoError } {
         let out_path = ""
         let workload = ""
         let dataset_id = ""
+        let impl_version = "mcdm-0.1.0"
         let warmup = 3u64
         let batch = 0u64
         let samples = 7u64
@@ -508,6 +510,7 @@ pub fn main() fails { std.sys.IoError } {
             else if a == "--output" && i + 1 < args.len() { out_path = args[i + 1].clone(); i = i + 2 }
             else if a == "--workload" && i + 1 < args.len() { workload = args[i + 1].clone(); i = i + 2 }
             else if a == "--dataset-id" && i + 1 < args.len() { dataset_id = args[i + 1].clone(); i = i + 2 }
+            else if a == "--impl-version" && i + 1 < args.len() { impl_version = args[i + 1].clone(); i = i + 2 }
             else if a == "--warmup" && i + 1 < args.len() {
                 let p: Option<u64> = try std.num.parse_u64(args[i + 1].clone())
                 if p is .Some(v) { warmup = v }
@@ -536,8 +539,9 @@ pub fn main() fails { std.sys.IoError } {
             else if a == "--track" && i + 1 < args.len() { i = i + 2 }
             else { i = i + 1 }
         }
+        let iv_esc = json_escape(impl_version)
         if mode == "init-only" {
-            let line = "{\"mode\":\"init-only\",\"implementation\":\"bloodmodel\",\"track\":\"track_b_numerically_matched\",\"implementation_version\":\"mcdm-0.1.0\",\"status\":\"ok\"}\n"
+            let line = "{\"mode\":\"init-only\",\"implementation\":\"bloodmodel\",\"track\":\"track_b_numerically_matched\",\"implementation_version\":\"$iv_esc\",\"status\":\"ok\"}\n"
             std.sys.Stdio.write_out(std.bytes.of_str(line))?
             return
         }
@@ -548,7 +552,7 @@ pub fn main() fails { std.sys.IoError } {
         match rd_res {
             .Err(e) => {
                 let cat = err_category(e)
-                let line = "{\"format\":\"BMOUT001\",\"implementation\":\"bloodmodel\",\"track\":\"track_b_numerically_matched\",\"implementation_version\":\"mcdm-0.1.0\",\"workload\":\"${json_escape(workload)}\",\"dataset_id\":\"${json_escape(dataset_id)}\",\"rows\":null,\"cols\":null,\"input_bytes_read\":0,\"input_values_fnv1a64\":null,\"status\":\"error\",\"error_category\":\"$cat\",\"error_message\":\"$cat\",\"checksum_u64\":null,\"output_file\":null}\n"
+                let line = "{\"format\":\"BMOUT001\",\"implementation\":\"bloodmodel\",\"track\":\"track_b_numerically_matched\",\"implementation_version\":\"$iv_esc\",\"workload\":\"${json_escape(workload)}\",\"dataset_id\":\"${json_escape(dataset_id)}\",\"rows\":null,\"cols\":null,\"input_bytes_read\":0,\"input_values_fnv1a64\":null,\"status\":\"error\",\"error_category\":\"$cat\",\"error_message\":\"$cat\",\"checksum_u64\":null,\"output_file\":null}\n"
                 std.sys.Stdio.write_out(std.bytes.of_str(line))?
             }
             .Ok(inp) => {
@@ -558,10 +562,10 @@ pub fn main() fails { std.sys.IoError } {
                     let bread = inp.bytes_read
                     let ih = hex16(inp.input_fnv)
                     let _ = inp.values[0].black_box()
-                    let line = "{\"mode\":\"load-only\",\"implementation\":\"bloodmodel\",\"track\":\"track_b_numerically_matched\",\"implementation_version\":\"mcdm-0.1.0\",\"rows\":$rows,\"cols\":$cols,\"input_bytes_read\":$bread,\"input_values_fnv1a64\":\"$ih\",\"load_elapsed_ns\":$load_dt,\"status\":\"ok\"}\n"
+                    let line = "{\"mode\":\"load-only\",\"implementation\":\"bloodmodel\",\"track\":\"track_b_numerically_matched\",\"implementation_version\":\"$iv_esc\",\"rows\":$rows,\"cols\":$cols,\"input_bytes_read\":$bread,\"input_values_fnv1a64\":\"$ih\",\"load_elapsed_ns\":$load_dt,\"status\":\"ok\"}\n"
                     std.sys.Stdio.write_out(std.bytes.of_str(line))?
                 } else if mode == "bench" {
-                    let line = run_bench_mode(inp, workload, warmup, batch, samples, target_ms, max_batch)
+                    let line = run_bench_mode(inp, workload, impl_version, warmup, batch, samples, target_ms, max_batch)
                     std.sys.Stdio.write_out(std.bytes.of_str(line))?
                 } else {
                     let rows = inp.rows
@@ -572,12 +576,12 @@ pub fn main() fails { std.sys.IoError } {
                     match wr_res {
                         .Err(e) => {
                             let cat = err_category(e)
-                            let line = "{\"format\":\"BMOUT001\",\"implementation\":\"bloodmodel\",\"track\":\"track_b_numerically_matched\",\"implementation_version\":\"mcdm-0.1.0\",\"workload\":\"${json_escape(workload)}\",\"dataset_id\":\"${json_escape(dataset_id)}\",\"rows\":$rows,\"cols\":$cols,\"input_bytes_read\":$bread,\"input_values_fnv1a64\":\"$ih\",\"status\":\"error\",\"error_category\":\"$cat\",\"error_message\":\"$cat\",\"checksum_u64\":null,\"output_file\":null}\n"
+                            let line = "{\"format\":\"BMOUT001\",\"implementation\":\"bloodmodel\",\"track\":\"track_b_numerically_matched\",\"implementation_version\":\"$iv_esc\",\"workload\":\"${json_escape(workload)}\",\"dataset_id\":\"${json_escape(dataset_id)}\",\"rows\":$rows,\"cols\":$cols,\"input_bytes_read\":$bread,\"input_values_fnv1a64\":\"$ih\",\"status\":\"error\",\"error_category\":\"$cat\",\"error_message\":\"$cat\",\"checksum_u64\":null,\"output_file\":null}\n"
                             std.sys.Stdio.write_out(std.bytes.of_str(line))?
                         }
                         .Ok(ch) => {
                             let ch_hex = hex16(ch)
-                            let line = "{\"format\":\"BMOUT001\",\"implementation\":\"bloodmodel\",\"track\":\"track_b_numerically_matched\",\"implementation_version\":\"mcdm-0.1.0\",\"workload\":\"${json_escape(workload)}\",\"dataset_id\":\"${json_escape(dataset_id)}\",\"rows\":$rows,\"cols\":$cols,\"input_bytes_read\":$bread,\"input_values_fnv1a64\":\"$ih\",\"status\":\"ok\",\"error_category\":null,\"error_message\":null,\"checksum_u64\":\"$ch_hex\",\"output_file\":\"${json_escape(out_path)}\"}\n"
+                            let line = "{\"format\":\"BMOUT001\",\"implementation\":\"bloodmodel\",\"track\":\"track_b_numerically_matched\",\"implementation_version\":\"$iv_esc\",\"workload\":\"${json_escape(workload)}\",\"dataset_id\":\"${json_escape(dataset_id)}\",\"rows\":$rows,\"cols\":$cols,\"input_bytes_read\":$bread,\"input_values_fnv1a64\":\"$ih\",\"status\":\"ok\",\"error_category\":null,\"error_message\":null,\"checksum_u64\":\"$ch_hex\",\"output_file\":\"${json_escape(out_path)}\"}\n"
                             std.sys.Stdio.write_out(std.bytes.of_str(line))?
                         }
                     }

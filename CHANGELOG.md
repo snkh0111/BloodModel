@@ -1,16 +1,44 @@
 # Changelog
 
-## [Unreleased]
+## [0.2.0] - Unreleased
+
+> Preparation entry for the upcoming `v0.2.0` release. Not yet tagged or released; the latest published tag remains **`v0.1.0`**.
 
 ### Changed
 
-- **Adaptive exact-order ranking in `mcdm.topsis` (`packages/mcdm/topsis.blood`)**: added a lightweight `O(1)`-space adjacent descending violation scan (`classify_sort_mode`, integer threshold `1/20 = 5%`, early exit) that skips sorting when scores are already non-increasing, keeps `sort_by` for nearly descending inputs, and selects `sort_unstable_by` otherwise. Public APIs, exact `f64` comparisons, and non-chaining `1e-12` competition ranking semantics remain unchanged.
+- **Adaptive exact-order TOPSIS ranking (`packages/mcdm/topsis.blood`)**: added a lightweight `O(1)`-space adjacent descending violation scan (`classify_sort_mode`, integer threshold `1/20 = 5%`, early exit) that:
+  - skips sorting when scores are already non-increasing (`V = 0`),
+  - retains `order.sort_by` for nearly descending inputs (`0 < V <= floor((n - 1) / 20)`), and
+  - exits early and selects `order.sort_unstable_by` otherwise (`V > floor((n - 1) / 20)`).
+  Public APIs, exact `f64` comparisons, and non-chaining `1e-12` competition ranking semantics remain unchanged.
+- **Library package version (`packages/mcdm/package.blood`)**: bumped development version from `0.1.0` to `0.2.0`.
+- **Cross-language runner version reporting (`benchmarks/cross-language/impl/blood/runner.blood`, `timing/formal_runner.py`)**: added optional backward-compatible `--impl-version` override (defaulting to `mcdm-0.1.0` to match the pinned `v0.1.0` `package.lock`) and dynamic `package.lock` version lookup in `formal_runner.py`.
+
+### Performance
+
+- On a controlled single-threaded Windows 11 benchmark (`1M × 10` uniform matrix, 10 interleaved isolated-process rounds, compared against BloodModel's own previous `sort_by` implementation — **not** against Rust or NumPy):
+  - `topsis`: `295.501 → 113.233 ms` (**`2.671×`** paired geometric speedup, 95% t-CI `[2.493, 2.862]`).
+  - `entropy_topsis`: `634.321 → 421.043 ms` (**`1.495×`** paired geometric speedup, 95% t-CI `[1.440, 1.553]`).
+- Dedicated bare-metal Linux performance reproduction remains pending. Two `100k × 10` nearly descending inputs remain statistically inconclusive around the 10% regression threshold.
 
 ### Added
 
-- **Expanded ranking & adaptive branch regression tests (`packages/mcdm/ranking_regression_tests.blood`)**: added coverage for small-`n` boundaries (`0, 1, 2, 20, 21`), exact `5%` threshold transitions, early-exit suffix violations, block-swapped and multi-block ordered scores, near-equal tie boundaries, and both multi-wrap (`stable`) and scrambled (`unstable`) bucket rankings.
-- **Deterministic distribution generator (`benchmarks/cross-language/datasets/score_distributions.py`)**: reusable generator and unit tests (`test_score_distributions.py`) covering 17 synthetic order/tie distributions and exact order-statistic diagnostics.
-- Automated Blood test count on `main` is now **66 tests** (`55` in `packages/mcdm`, `5` in `examples/equipment`, `3` in `examples/supplier`, `3` in `examples/sustainability`).
+- **Expanded ranking & adaptive branch regression tests (`packages/mcdm/ranking_regression_tests.blood`)**: coverage for small-`n` boundaries (`0, 1, 2, 20, 21`), exact `5%` threshold transitions, early-exit suffix violations, block-swapped and multi-block ordered scores, near-equal tie boundaries, and both multi-wrap (`stable`) and scrambled (`unstable`) bucket rankings.
+- **Cross-language benchmark & verification infrastructure (`benchmarks/cross-language/`)**: lossless `BMDS0001` / `BMOUT001` formats, Draft 2020-12 result schema (`2.2.0`), parity and large-matrix verifiers, isolated timing harnesses, integrity auditor, round-level statistical analysis tools, phased profiling suite, minimal sorting reproducers, and Linux platform topology/affinity helpers.
+- **Deterministic distribution generator (`benchmarks/cross-language/datasets/score_distributions.py`)**: reusable generator and unit tests covering 17 synthetic order/tie distributions and exact order-statistic diagnostics.
+- **Public reporting & plotting tools (`benchmarks/cross-language/reporting/`)**: field-whitelisted public data validator (`validate_public_data.py`), deterministic figure generator (`generate_figures.py`), and schema/privacy unit tests.
+
+### Documentation & Research
+
+- **Public bilingual research report (`docs/research/`)**: *Adaptive Ranking in Blood: Profiling and Optimizing TOPSIS on One Million Alternatives* (English & Simplified Chinese), 10 SVG+PNG figures, 6 whitelisted summary CSVs, JSON schema, methodology, and reproduction guide.
+- **Redesigned bilingual READMEs & split guides**: streamlined `README.md` and `README.zh-CN.md` (113 lines) with migrated `docs/getting-started.md`, `docs/api.md`, and `docs/validation.md`.
+- **Original SVG brand identity (`docs/assets/brand/`)**: icon, wordmark logo, light/dark banners, social preview candidate, and reproducible generator script.
+- Clarified instrumented phase-sum denominator wording in `docs/research/adaptive-ranking.{md,zh-CN.md}` and `02_topsis_phase_breakdown.{svg,png}`.
+
+### Testing
+
+- Automated Blood test count on `main` is now **66 tests** (`55` in `packages/mcdm`, `5` in `examples/equipment`, `3` in `examples/supplier`, `3` in `examples/sustainability`), up from `58` in `v0.1.0`.
+- High-precision validation (`validation/compare.py`): `301` cases, `147,964` numerical checks, `0` failures, `276/276` exact rank matches.
 
 ## [v0.1.0] - 2026-12-25
 

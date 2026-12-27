@@ -8,7 +8,7 @@ This guide covers toolchain requirements, installing `mcdm` in a standalone Bloo
 - Clang `16+` (for native builds and tests)
 - Python `3.11+` (optional; used only for cross-language `Decimal` validation and reporting scripts)
 
-**Version distinction:** `BloodModel v0.1.0` is the latest released library tag; `Blood 0.0.23` is the Blood compiler version. Adaptive ranking lives on `main` (post-`v0.1.0`).
+**Version distinction:** `BloodModel v0.1.0` is the latest released library tag (uses baseline `order.sort_by`); `0.2.0` is the development version on `main` (includes adaptive ranking, pending release); `Blood 0.0.23` is the Blood compiler version.
 
 | Platform | Toolchain | Status |
 |---|---|---|
@@ -46,7 +46,7 @@ Package {
 
 To pin a specific commit instead of a release tag, replace `tag: "v0.1.0"` with `rev: "<40-hex-commit-sha>"`.
 
-> **Blood `0.0.23` limitation:** `.Path { path: "..." }` is only accepted for packages inside the same `workspace.blood`. Pointing `.Path` at an external checkout fails with `does not resolve to a workspace member`. Use `.Git` (including `file://` URLs for offline testing) for standalone projects.
+> **Blood `0.0.23` limitation:** `.Path { path: "..." }` is only accepted for packages inside the same `workspace.blood`. Pointing `.Path` at an external checkout fails with `does not resolve to a workspace member`. Use `.Git` with an `https://` URL (note: on Windows, `blood pkg lock` may reject `file://` URLs or drive-letter paths) for standalone projects.
 
 ## Standalone Consumer Example
 

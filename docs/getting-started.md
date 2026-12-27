@@ -8,7 +8,7 @@ This guide covers toolchain requirements, installing `mcdm` in a standalone Bloo
 - Clang `16+` (for native builds and tests)
 - Python `3.11+` (optional; used only for cross-language `Decimal` validation and reporting scripts)
 
-**Version distinction:** `BloodModel v0.1.0` is the latest released library tag (uses baseline `order.sort_by`); `0.2.0` is the development version on `main` (includes adaptive ranking, pending release); `Blood 0.0.23` is the Blood compiler version.
+**Version distinction:** This source tree corresponds to `BloodModel 0.2.0` (includes adaptive ranking). The install examples below currently pin the existing `v0.1.0` tag (baseline `order.sort_by`). `Blood 0.0.23` is the Blood compiler version.
 
 | Platform | Toolchain | Status |
 |---|---|---|

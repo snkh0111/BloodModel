@@ -1,8 +1,8 @@
 # Changelog
 
-## [0.2.0] - Unreleased
+## [Unreleased]
 
-> Preparation entry for the upcoming `v0.2.0` release. Not yet tagged or released; the latest published tag remains **`v0.1.0`**.
+## [0.2.0] - 2026-12-27
 
 ### Changed
 
@@ -11,7 +11,7 @@
   - retains `order.sort_by` for nearly descending inputs (`0 < V <= floor((n - 1) / 20)`), and
   - exits early and selects `order.sort_unstable_by` otherwise (`V > floor((n - 1) / 20)`).
   Public APIs, exact `f64` comparisons, and non-chaining `1e-12` competition ranking semantics remain unchanged.
-- **Library package version (`packages/mcdm/package.blood`)**: bumped development version from `0.1.0` to `0.2.0`.
+- **Library package version (`packages/mcdm/package.blood`)**: bumped version from `0.1.0` to `0.2.0`.
 - **Cross-language runner version reporting (`benchmarks/cross-language/impl/blood/runner.blood`, `timing/formal_runner.py`)**: added optional backward-compatible `--impl-version` override (defaulting to `mcdm-0.1.0` to match the pinned `v0.1.0` `package.lock`) and dynamic `package.lock` version lookup in `formal_runner.py`.
 
 ### Performance
@@ -37,7 +37,7 @@
 
 ### Testing
 
-- Automated Blood test count on `main` is now **66 tests** (`55` in `packages/mcdm`, `5` in `examples/equipment`, `3` in `examples/supplier`, `3` in `examples/sustainability`), up from `58` in `v0.1.0`.
+- Automated Blood test count is **66 tests** (`55` in `packages/mcdm`, `5` in `examples/equipment`, `3` in `examples/supplier`, `3` in `examples/sustainability`), up from `58` in `v0.1.0`.
 - High-precision validation (`validation/compare.py`): `301` cases, `147,964` numerical checks, `0` failures, `276/276` exact rank matches.
 
 ## [v0.1.0] - 2026-12-25

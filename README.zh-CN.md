@@ -26,13 +26,13 @@
 | :---: | :---: | :---: |
 | 固定种子随机、极端尺度、错误契约与性质测试（对照 80 位 Python `Decimal`） | `0` 失败、`276/276` 排名精确一致、`47` 组性质对照 | `1M × 10` 单线程 Windows 基准（`main` 自适应排序 vs. 原稳定排序）\* |
 
-<sub>\* 口径说明：`2.671×` 配对几何平均加速（`295.50 → 113.23 ms`，95% t-CI `[2.493, 2.862]`，`10` 轮独立进程）是 BloodModel **`main`** 分支自适应排序相对自身原 `sort_by` 实现的对比——**并非**相对 Rust 或 NumPy 的加速，且**不包含**在 `v0.1.0` 发布标签中。独立 Linux 物理机性能复现尚待完成。详见[方法与局限性](docs/research/adaptive-ranking.zh-CN.md#12-局限性)。</sub>
+<sub>\* 口径说明：`2.671×` 配对几何平均加速（`295.50 → 113.23 ms`，95% t-CI `[2.493, 2.862]`，`10` 轮独立进程）是 BloodModel 自适应排序（`0.2.0`）相对自身原 `sort_by` 实现的对比——**并非**相对 Rust 或 NumPy 的加速，且**不包含**在 `v0.1.0` 发布标签中。独立 Linux 物理机性能复现尚待完成。详见[方法与局限性](docs/research/adaptive-ranking.zh-CN.md#12-局限性)。</sub>
 
 ## 研究亮点
 
 ### Blood 中的自适应排名：百万方案 TOPSIS 的性能剖析与优化
 
-在单线程 Windows 11 千万元素矩阵研究中，插桩剖析显示 `order.sort_by` 主导了瘦高矩阵 `1M × 10` TOPSIS 的观测耗时差距；简单替换为 `order.sort_unstable_by` 虽加速随机输入，却在近乎降序输入上引入可复现的性能回退。当前 `main` 分支（[`5f88bf9`](https://github.com/snkh0111/BloodModel/commit/5f88bf9df28b0a29daaca09e4400ca0bddfde627)）采用 `O(1)` 额外空间的相邻降序违反率调度（`1/20 = 5%` 经验阈值、含 `V = 0` 跳过排序快路径），完全保留精确 `f64` 比较与 `1e-12` 非链式竞赛排名语义。
+在单线程 Windows 11 千万元素矩阵研究中，插桩剖析显示 `order.sort_by` 主导了瘦高矩阵 `1M × 10` TOPSIS 的观测耗时差距；简单替换为 `order.sort_unstable_by` 虽加速随机输入，却在近乎降序输入上引入可复现的性能回退。自 BloodModel `0.2.0`（[`5f88bf9`](https://github.com/snkh0111/BloodModel/commit/5f88bf9df28b0a29daaca09e4400ca0bddfde627)）起，库内采用 `O(1)` 额外空间的相邻降序违反率调度（`1/20 = 5%` 经验阈值、含 `V = 0` 跳过排序快路径），完全保留精确 `f64` 比较与 `1e-12` 非链式竞赛排名语义。
 
 ![自适应排名合入前后生产 API 加速比](docs/research/figures/07_production_before_after.svg)
 
@@ -40,7 +40,7 @@
 
 ## 快速开始
 
-环境要求：[Blood](https://github.com/anomalyco/blood) **`0.0.23`**（编译器版本）与 Clang `16+`。当前正式发布库版本为 **`BloodModel v0.1.0`**（使用原始 `order.sort_by`）；`main` 分支开发版本为 **`0.2.0`**（包含自适应排名，发布准备中）。
+环境要求：[Blood](https://github.com/anomalyco/blood) **`0.0.23`**（编译器版本）与 Clang `16+`。当前源码树对应 **`BloodModel 0.2.0`**（包含自适应排名）；下方安装命令暂指向已有稳定标签 **`v0.1.0`**（使用原始 `order.sort_by`）。
 
 ```sh
 blood pkg add github:snkh0111/BloodModel@v0.1.0 --path packages/mcdm
@@ -89,7 +89,7 @@ Entropy weights [0.435815, 0.564185]  ->  A 0.564185 (#1), B 0.352908 (#3), C 0.
 ## 数值可靠性
 
 - 独立 80 位 Python `Decimal` 参考验证（`validation/compare.py`）：**301 个用例**、**147,964 项检查**、**0 失败**、**276/276 排名精确一致**。
-- **`main` 分支 66 项自动化 Blood 测试**（`v0.1.0` 为 `58` 项）通过 VM 与原生双引擎，双平台 CI（`ubuntu-24.04`、`windows-2022`）持续验证。
+- **66 项自动化 Blood 测试**（`v0.1.0` 为 `58` 项）通过 VM 与原生双引擎，双平台 CI（`ubuntu-24.04`、`windows-2022`）持续验证。
 - 采用 Neumaier 补偿求和、精确 2 的幂次缩放、防溢出权重归一化、近均匀熵双路径抗抵消保护及 0 基类型化错误枚举。
 - 数值验证覆盖既定用例与容差契约，**并非**对所有可能浮点输入的形式化零误差证明。详见 [docs/validation.md](docs/validation.md)。
 
@@ -102,7 +102,7 @@ Entropy weights [0.435815, 0.564185]  ->  A 0.564185 (#1), B 0.352908 (#3), C 0.
 | [验证与基准](docs/validation.md) | 数值稳定性契约、`validation/compare.py` 与 `blood bench` 单语言参考 |
 | [算法规格](docs/algorithms/entropy-topsis.md) | 数学公式、复杂度、边界条件与经核实参考文献 |
 | [研究笔记](docs/research/README.md) | 中英文自适应排名报告、10 张图表、脱敏汇总数据与生态调研 |
-| [路线图](ROADMAP.md) · [变更日志](CHANGELOG.md) | 技术规划与版本变更记录（`v0.1.0` 与 `0.2.0` 未发布） |
+| [路线图](ROADMAP.md) · [变更日志](CHANGELOG.md) | 技术规划与版本变更记录（`v0.1.0`、`v0.2.0`） |
 
 ## 项目背景
 

@@ -10,6 +10,14 @@ The project focuses on numerical reliability, reproducibility, and practical dec
 
 ## Released
 
+### v0.2.0 (2026-12-27)
+
+- `O(1)`-space adaptive exact-order TOPSIS ranking dispatcher (`classify_sort_mode`, empirical `1/20 = 5%` adjacent violation threshold, `V = 0` skip-sort path)
+- Expanded ranking & branch regression tests (66 automated Blood tests total, up from 58 in `v0.1.0`)
+- Cross-language verification and benchmarking infrastructure (`BMDS0001` / `BMOUT001`, Draft 2020-12 schema `2.2.0`, parity/large verifiers, isolated timing harnesses, reporting tools)
+- Bilingual research reports, 10 reproducible figures, and whitelisted summary datasets under [`docs/research/`](docs/research/README.md)
+- Redesigned bilingual READMEs, split documentation guides, and original SVG brand identity under `docs/assets/brand/`
+
 ### v0.1.0 (2026-12-25)
 
 - `DecisionMatrix` and `NormalizedMatrix` validation with row-major `f64` storage and typed zero-based errors
@@ -24,7 +32,6 @@ The project focuses on numerical reliability, reproducibility, and practical dec
 
 - **Cross-language numerical verification:** Comparing native Blood against pure Python, vectorized NumPy, and Rust across uniform, stress, and large `10M`-element matrix shapes using lossless `BMDS0001` / `BMOUT001` formats and strict Draft 2020-12 result validation.
 - **Reproducible benchmarking & integrity auditing:** Separate in-memory timing harnesses, deterministic UTF-8 LF configuration hashing, standalone staged Peak RSS probing, read-only integrity auditing, and round-level statistical analysis tools.
-- **Adaptive ranking & public research summary (on `main`, preparing `v0.2.0`):** Validated an `O(1)`-space adaptive exact-order TOPSIS ranking dispatcher (`classify_sort_mode`), bumped `packages/mcdm` development version to `0.2.0`, redesigned the repository homepage and visual identity, and published bilingual technical reports, 10 reproducible figures, and whitelisted summary datasets under [`docs/research/`](docs/research/README.md).
 - **Follow-up cross-platform replication:** Planned bare-metal Linux performance reproduction and continued evaluation of sorting throughput versus Rust baselines.
 
 ## Planned

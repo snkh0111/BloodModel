@@ -26,13 +26,13 @@ Numerically verified. Dependency-free at runtime. Built for reproducible researc
 | :---: | :---: | :---: |
 | Fixed-seed random, extreme, error & property tests vs. 80-digit Python `Decimal` | `0` failures, `276/276` exact rank matches, `47` property pairs | `1M × 10` single-threaded Windows benchmark (`main` adaptive vs. previous stable sort)\* |
 
-<sub>\* Scope: `2.671×` paired geometric speedup (`295.50 → 113.23 ms`, 95% t-CI `[2.493, 2.862]`, `10` isolated rounds) compares BloodModel's adaptive ranking on **`main`** against its own previous `sort_by` implementation — **not** against Rust or NumPy, and **not** included in the `v0.1.0` release tag. Dedicated Linux performance reproduction remains pending. See [methodology and limitations](docs/research/adaptive-ranking.md#12-limitations).</sub>
+<sub>\* Scope: `2.671×` paired geometric speedup (`295.50 → 113.23 ms`, 95% t-CI `[2.493, 2.862]`, `10` isolated rounds) compares BloodModel's adaptive ranking (`0.2.0`) against its own previous `sort_by` implementation — **not** against Rust or NumPy, and **not** included in the `v0.1.0` release tag. Dedicated Linux performance reproduction remains pending. See [methodology and limitations](docs/research/adaptive-ranking.md#12-limitations).</sub>
 
 ## Research Highlight
 
 ### Adaptive Ranking in Blood: Profiling and Optimizing TOPSIS on One Million Alternatives
 
-In a single-threaded Windows 11 study across 10M-element matrices, instrumented profiling showed that `order.sort_by` dominated the observed runtime gap on tall `1M × 10` TOPSIS workloads. Replacing it blindly with `order.sort_unstable_by` accelerated random inputs but introduced reproducible regressions on nearly descending scores. On `main` (commit [`5f88bf9`](https://github.com/snkh0111/BloodModel/commit/5f88bf9df28b0a29daaca09e4400ca0bddfde627)), BloodModel now uses a lightweight `O(1)`-space adjacent-violation dispatcher (`1/20 = 5%` empirical threshold, `V = 0` skip-sort path) while preserving exact IEEE-754 order and `1e-12` non-chaining competition ranks.
+In a single-threaded Windows 11 study across 10M-element matrices, instrumented profiling showed that `order.sort_by` dominated the observed runtime gap on tall `1M × 10` TOPSIS workloads. Replacing it blindly with `order.sort_unstable_by` accelerated random inputs but introduced reproducible regressions on nearly descending scores. Starting in BloodModel `0.2.0` (commit [`5f88bf9`](https://github.com/snkh0111/BloodModel/commit/5f88bf9df28b0a29daaca09e4400ca0bddfde627)), the library uses a lightweight `O(1)`-space adjacent-violation dispatcher (`1/20 = 5%` empirical threshold, `V = 0` skip-sort path) while preserving exact IEEE-754 order and `1e-12` non-chaining competition ranks.
 
 ![Production API speedup comparing adaptive ranking against original stable sort](docs/research/figures/07_production_before_after.svg)
 
@@ -40,7 +40,7 @@ In a single-threaded Windows 11 study across 10M-element matrices, instrumented 
 
 ## Quick Start
 
-Requires [Blood](https://github.com/anomalyco/blood) **`0.0.23`** (compiler version) and Clang `16+`. The latest released library tag is **`BloodModel v0.1.0`** (uses baseline `order.sort_by`); development version **`0.2.0`** is in preparation on `main` (includes adaptive ranking).
+Requires [Blood](https://github.com/anomalyco/blood) **`0.0.23`** (compiler version) and Clang `16+`. This source tree provides **`BloodModel 0.2.0`** (adaptive ranking). The CLI snippet below pins the existing stable tag **`v0.1.0`** (baseline `order.sort_by`) until a newer tag is selected.
 
 ```sh
 blood pkg add github:snkh0111/BloodModel@v0.1.0 --path packages/mcdm
@@ -89,7 +89,7 @@ For full `package.blood` setup, Blood `0.0.23` `.Path` limitations, error handli
 ## Numerical Reliability
 
 - Independent 80-digit Python `Decimal` reference (`validation/compare.py`): **301 cases**, **147,964 checks**, **0 failures**, **276/276 exact rank matches**.
-- **66 automated Blood tests on `main`** (`58` in `v0.1.0`) passing on both VM and native engines, plus cross-platform CI (`ubuntu-24.04`, `windows-2022`).
+- **66 automated Blood tests** (`58` in `v0.1.0`) passing on both VM and native engines, plus cross-platform CI (`ubuntu-24.04`, `windows-2022`).
 - Neumaier compensated summation, exact power-of-two scaling, overflow-safe weights, dual-path near-uniform entropy stabilization, and typed zero-based error enums.
 - Empirical validation checks specified cases and tolerances — it is **not** a formal proof of zero error across all floating-point inputs. See [docs/validation.md](docs/validation.md).
 
@@ -102,7 +102,7 @@ For full `package.blood` setup, Blood `0.0.23` `.Path` limitations, error handli
 | [Validation & Benchmarks](docs/validation.md) | Numerical contract, `validation/compare.py`, and single-language `blood bench` reference |
 | [Algorithm Specs](docs/algorithms/entropy-topsis.md) | Formulas, complexity, boundary rules, and verified academic citations |
 | [Research Notes](docs/research/README.md) | Bilingual adaptive-ranking reports, 10 figures, whitelisted data, and ecosystem snapshot |
-| [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) | Planned directions and release history (`v0.1.0` & `0.2.0` unreleased) |
+| [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) | Planned directions and release history (`v0.1.0`, `v0.2.0`) |
 
 ## Project Background
 

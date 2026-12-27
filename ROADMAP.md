@@ -28,6 +28,10 @@ The project focuses on numerical reliability, reproducibility, and practical dec
 - Reproducible examples (`equipment`, synthetic `supplier`, synthetic `sustainability`)
 - Windows and Linux CI with remote Git tag installation verification
 
+## Browser tools
+
+The [BloodModel Playground](https://snkh0111.github.io/BloodModel/playground/) runs normalization, entropy weighting and TOPSIS locally with Blood WebAssembly. It supports matrices of up to 100,000 cells, CSV and TSV export, and reproducible Blood project generation for up to 1,000 cells.
+
 ## In Development
 
 - **Browser computation:** [Experimental WebAssembly bindings](bindings/wasm/README.md) for dynamic decision matrices and an [Experimental Browser SDK](bindings/wasm/browser/README.md) with isolated Worker execution, bounded inputs and cancellation. The browser tests compare Worker results with the direct adapter, native Blood and Decimal.
@@ -44,7 +48,6 @@ Future areas are exploratory and not binding delivery commitments:
 - **Additional decision models:** VIKOR, SAW, Grey Relational Analysis, and MOORA behind a consistent evaluation interface
 - **Robustness & sensitivity analysis:** Weight perturbation sensitivity, rank correlation, and rank-reversal diagnostics
 - **Forecasting & optimization:** Time-series metrics, GM(1,1), smoothing methods, deterministic-seed metaheuristics, and multi-objective optimization
-- **Interactive examples & visualization:** Static reproducible visualizations and feasibility studies for browser-based interactive demos
 
 ## Research Directions
 

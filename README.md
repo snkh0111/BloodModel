@@ -7,7 +7,10 @@
 </picture>
 
 **Native mathematical modeling and multi-criteria decision making in [Blood](https://github.com/anomalyco/blood).**  
-Numerically verified. Dependency-free at runtime. Built for reproducible research.
+
+**[Launch Playground](https://snkh0111.github.io/BloodModel/playground/)** · No installation or sign-in required.
+
+Compare alternatives across cost and benefit criteria with TOPSIS. Blood runs locally in your browser via WebAssembly. Export the results or generate a Blood project to reproduce the calculation.
 
 [Project Website](https://snkh0111.github.io/BloodModel/) · [English](README.md) · [简体中文](README.zh-CN.md)
 

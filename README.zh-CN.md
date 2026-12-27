@@ -7,7 +7,10 @@
 </picture>
 
 **使用 [Blood](https://github.com/anomalyco/blood) 原生编写的数学建模与多准则决策（MCDM）算法库。**  
-独立数值验证 · 运行时零外部依赖 · 面向可复现科学计算研究
+
+**[在线体验](https://snkh0111.github.io/BloodModel/playground/?lang=zh)** · 无需安装或登录
+
+输入成本与效益指标，用 TOPSIS 比较方案并查看排名。Blood 通过 WebAssembly 在浏览器本地计算。你可以导出结果，也可以生成 Blood 项目并独立复算。
 
 [项目网站](https://snkh0111.github.io/BloodModel/zh/) · [English](README.md) · [简体中文](README.zh-CN.md)
 

@@ -1,6 +1,10 @@
 # BloodModel Experimental Playground
 
-**Local preview only · Not yet deployed**
+[Launch Playground](https://snkh0111.github.io/BloodModel/playground/) · [在线体验](https://snkh0111.github.io/BloodModel/playground/?lang=zh)
+
+No installation or account is required. GitHub Pages serves static files. A Web Worker runs the Blood WebAssembly module locally without sending your matrix to a server.
+
+The Pages build passes the standalone `BloodModel/playground` directory to both `site/build.py` and `site/audit_dist.py` with `--playground-dir`. The published HTML points to a shared content digest directory for styles, modules, the Worker and WASM. Reload to pick up a new build. Save any results first.
 
 Edit a decision matrix, choose criterion directions and run Min-Max normalization, entropy weighting, manual TOPSIS or Entropy-TOPSIS. The first calculation runs automatically. Edits invalidate the result; choose **Calculate** to run again. Cancel stops the Worker. A later calculation starts it again. Results are not recovered after a reload.
 

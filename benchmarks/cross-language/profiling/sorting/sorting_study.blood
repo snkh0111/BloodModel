@@ -354,16 +354,24 @@ pub fn main() fails { std.sys.IoError } {
             let adj_v = count_adj_violations(scores.view_of())
             let ord = make_identity(actual_n)
             let branch = run_strategy(mut ord, scores.view_of(), strategy)
-            let ok = if strategy == "baseline" {
-                ord.len() == actual_n
-            } else {
-                let (vok, _) = verify_order(scores.view_of(), ord.view_of())
-                vok
+            // Symmetric O(1)-space minimal consumption and bounds check for baseline and s1..s4.
+            // Full permutation/stability verification runs in separate --mode verify processes
+            // so verify_order()'s O(n) seen-flag Vec<bool> never biases peak memory probes.
+            let len_ok = ord.len() == actual_n
+            let bounds_ok = true
+            let chk = 0u64
+            for k in 0..ord.len() {
+                let idx = ord[k]
+                if idx >= actual_n { bounds_ok = false }
+                chk = chk ^ idx
             }
+            let ok = len_ok && bounds_ok
+            let chk_bb = chk.black_box()
             let first_idx = if actual_n > 0u64 { ord[0].black_box() } else { 0u64 }
+            let mid_idx = if actual_n > 0u64 { ord[actual_n / 2u64].black_box() } else { 0u64 }
             let last_idx = if actual_n > 0u64 { ord[actual_n - 1u64].black_box() } else { 0u64 }
             let ok_s = if ok { "true" } else { "false" }
-            std.sys.Stdio.write_out(std.bytes.of_str("{\"mode\":\"mem\",\"strategy\":\"$strategy\",\"n\":$actual_n,\"adj_violations\":$adj_v,\"branch\":$branch,\"ok\":$ok_s,\"first_idx\":$first_idx,\"last_idx\":$last_idx}\n"))?
+            std.sys.Stdio.write_out(std.bytes.of_str("{\"mode\":\"mem\",\"strategy\":\"$strategy\",\"n\":$actual_n,\"adj_violations\":$adj_v,\"branch\":$branch,\"ok\":$ok_s,\"mem_check\":\"symmetric_o1_bounds_xor\",\"first_idx\":$first_idx,\"mid_idx\":$mid_idx,\"last_idx\":$last_idx,\"chk\":$chk_bb}\n"))?
             return
         }
 

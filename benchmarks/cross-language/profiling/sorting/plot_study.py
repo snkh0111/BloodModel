@@ -154,29 +154,42 @@ def fig5_real_topsis(data: dict, out_dir: Path) -> None:
     if "t2_total_rank" not in data:
         return
     rows = [r for r in data["t2_total_rank"]["summary"] if r["version"] == "0.0.24"]
+    adj_map = data["t2_total_rank"].get("adj_rates", {})
     dists = sorted({r["dist"] for r in rows})
+    size_by_dist = {r["dist"]: r["n_items"] for r in rows}
     lookup = {(r["dist"], r["strategy"]): r["median"] / 1e6 for r in rows}
-    fig, ax = plt.subplots(figsize=(10.5, 4.6))
+    xlabels = []
+    for d in dists:
+        n_d = size_by_dist.get(d, 0)
+        info = adj_map.get(f"{n_d}|{d}", {})
+        v_med = info.get("adj_violations_median")
+        if v_med is not None and n_d > 1:
+            rate = v_med / (n_d - 1)
+            pct = f"{rate * 100:.4f}%" if (0 < rate < 0.0001) else f"{rate * 100:.2f}%"
+            xlabels.append(f"{d}\n(V={v_med:,}, {pct})")
+        else:
+            xlabels.append(d)
+    fig, ax = plt.subplots(figsize=(11.2, 5.0))
     x = np.arange(len(dists))
     w = 0.2
     for idx, s in enumerate(("s1", "s2", "s3", "s4")):
         ax.bar(x + (idx - 1.5) * w, [lookup.get((d, s), 0.0) for d in dists], w, label=STRAT_LABELS[s], color=STRAT_COLORS[s])
     ax.set_xticks(x)
-    ax.set_xticklabels(dists, rotation=22, ha="right")
+    ax.set_xticklabels(xlabels, rotation=20, ha="right", fontsize=8.2)
     ax.set_ylabel("Ranking-phase median time (ms)")
-    ax.set_title("Real TOPSIS Scores — Full Ranking Phase (Sort + Competition Ranks, Blood 0.0.24)")
+    ax.set_title("Real TOPSIS Scores — Ranking Phase Only (Sort + Competition Ranks, Blood 0.0.24)")
     ax.legend(frameon=False, fontsize=8.5)
     ax.grid(axis="y", alpha=0.25)
     _save(fig, out_dir, "05_real_topsis_ranking_phase")
 
 
-def fig6_peak_memory(data: dict, out_dir: Path) -> None:
+def fig6_peak_memory(data: dict, out_dir: Path, *, title_suffix: str = "") -> None:
     if "m1" not in data:
         return
     rows = data["m1"]["summary"]
     dists = ["uniform_random", "near_descending_1pct", "ties_heavy"]
     lookup = {(r["version"], r["dist"], r["strategy"]): r["rss_bytes"]["median"] / (1024 * 1024) for r in rows}
-    fig, axes = plt.subplots(1, 2, figsize=(11.5, 4.4), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(11.5, 4.7), sharey=True)
     x = np.arange(len(dists))
     w = 0.16
     for ax, ver in zip(axes, ("0.0.23", "0.0.24")):
@@ -187,12 +200,15 @@ def fig6_peak_memory(data: dict, out_dir: Path) -> None:
         ax.set_ylabel("Process Peak Working Set (MiB)")
         ax.set_title(f"Blood {ver} (n = 1,000,000)")
         ax.grid(axis="y", alpha=0.25)
-    axes[0].legend(frameon=False, fontsize=8)
-    fig.suptitle("Peak Working Set Memory by Strategy (Separate Isolated Processes, n = 5)", y=1.02)
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, ncol=5, loc="upper center", bbox_to_anchor=(0.5, 0.96), frameon=False, fontsize=8.5)
+    suffix = f" {title_suffix}" if title_suffix else ""
+    fig.suptitle(f"Peak Working Set Memory by Strategy (Separate Isolated Processes, n = 5){suffix}", y=1.03)
+    fig.tight_layout(rect=(0, 0, 1, 0.91))
     _save(fig, out_dir, "06_peak_memory_working_set")
 
 
-def fig7_time_memory_tradeoff(data: dict, out_dir: Path) -> None:
+def fig7_time_memory_tradeoff(data: dict, out_dir: Path, *, title_suffix: str = "") -> None:
     if "m1" not in data:
         return
     from matplotlib.lines import Line2D
@@ -212,7 +228,8 @@ def fig7_time_memory_tradeoff(data: dict, out_dir: Path) -> None:
     ax.legend(handles=dist_handles, title="Distribution (marker)", loc="center right", bbox_to_anchor=(0.98, 0.42), frameon=True, fontsize=8)
     ax.set_xlabel("Median sort time (ms)")
     ax.set_ylabel("Descriptive RSS delta vs baseline (MiB)")
-    ax.set_title("Runtime vs Descriptive Peak RSS Delta (Blood 0.0.24, n = 1,000,000)")
+    suffix = f" {title_suffix}" if title_suffix else ""
+    ax.set_title(f"Runtime vs Descriptive Peak RSS Delta (Blood 0.0.24, n = 1,000,000){suffix}")
     ax.grid(alpha=0.25)
     _save(fig, out_dir, "07_runtime_vs_memory_tradeoff")
 
@@ -248,20 +265,38 @@ def fig8_version_change(data: dict, out_dir: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Plot sorting study figures.")
     parser.add_argument("--analysis", type=Path, required=True)
+    parser.add_argument("--memory-analysis", type=Path, default=None, help="Optional override analysis JSON for m1 figures")
     parser.add_argument("--out-dir", type=Path, required=True)
+    parser.add_argument("--only", default="all", help="Comma-separated subset: all,fig1..fig8,topsis,memory")
+    parser.add_argument("--memory-suffix", default="", help="Optional title suffix for repaired memory figures")
     args = parser.parse_args()
 
     _setup_style()
     data = json.loads(args.analysis.read_text(encoding="utf-8"))
-    fig1_version_api_times(data, args.out_dir)
-    fig2_random_1m_ci(data, args.out_dir)
-    fig3_speedup_heatmap(data, args.out_dir)
-    fig4_near_descending(data, args.out_dir)
-    fig5_real_topsis(data, args.out_dir)
-    fig6_peak_memory(data, args.out_dir)
-    fig7_time_memory_tradeoff(data, args.out_dir)
-    fig8_version_change(data, args.out_dir)
-    print(f"FIGURES_WRITTEN: {args.out_dir}")
+    if args.memory_analysis is not None:
+        mdata = json.loads(args.memory_analysis.read_text(encoding="utf-8"))
+        if "m1" in mdata:
+            data["m1"] = mdata["m1"]
+
+    tokens = {t.strip().lower() for t in args.only.split(",") if t.strip()}
+    want_all = "all" in tokens
+    if want_all or "fig1" in tokens:
+        fig1_version_api_times(data, args.out_dir)
+    if want_all or "fig2" in tokens:
+        fig2_random_1m_ci(data, args.out_dir)
+    if want_all or "fig3" in tokens:
+        fig3_speedup_heatmap(data, args.out_dir)
+    if want_all or "fig4" in tokens:
+        fig4_near_descending(data, args.out_dir)
+    if want_all or "fig5" in tokens or "topsis" in tokens:
+        fig5_real_topsis(data, args.out_dir)
+    if want_all or "fig6" in tokens or "memory" in tokens:
+        fig6_peak_memory(data, args.out_dir, title_suffix=args.memory_suffix)
+    if want_all or "fig7" in tokens or "memory" in tokens:
+        fig7_time_memory_tradeoff(data, args.out_dir, title_suffix=args.memory_suffix)
+    if want_all or "fig8" in tokens:
+        fig8_version_change(data, args.out_dir)
+    print(f"FIGURES_WRITTEN: {args.out_dir} (selection={sorted(tokens)})")
 
 
 if __name__ == "__main__":

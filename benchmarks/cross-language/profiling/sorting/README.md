@@ -30,10 +30,10 @@ blood build sorting_study.main --release --opt 3 -o target/sorting_study
   `sorting_study --mode verify --n 10000 --dist near_descending_1pct --seed 2026122711`
 - Timed run (synthetic or `BMSCR001` file via `--input`):
   `sorting_study --mode bench --strategy s1 --n 100000 --dist uniform_random --warmup 2 --repeats 1 --with-ranks`
-- Memory probe run (one execution, no warmup):
+- Memory probe run (one execution, no warmup, symmetric `O(1)`-space bounds + XOR consumption for both `baseline` and `s1..s4`; full permutation verification runs separately via `--mode verify`):
   `sorting_study --mode mem --strategy s3 --n 1000000 --dist uniform_random`
 
-Orchestration, paired bootstrap analysis, and figure generation scripts (`run_study.py`, `analyze_study.py`, `plot_study.py`) accept explicit `--bin-a`, `--bin-b`, and `--out-dir` paths so compiler versions and build caches remain strictly isolated.
+Orchestration, integrity auditing, paired bootstrap analysis, and figure generation scripts (`run_study.py`, `audit_study.py`, `analyze_study.py`, `plot_study.py`) accept explicit `--bin-023`, `--bin-024`, and `--out-dir` paths so compiler versions and build caches remain strictly isolated. Each invocation writes an immutable manifest under `runs/<run_id>.json` and atomically merges into `manifest.json` without discarding prior phase provenance. `run_study.py` refuses mismatched source, binary, or input hashes on resume, and `analyze_study.py` enforces strict completeness checks by default (`--allow-incomplete` enables diagnostic inspection with explicit status markers).
 
 ```sh
 python3 -m unittest discover -s benchmarks/cross-language/tests -p test_sorting_study.py -v

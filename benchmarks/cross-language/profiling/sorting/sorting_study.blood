@@ -1,0 +1,441 @@
+// Standalone benchmark and correctness harness for indirect descending f64 sorting
+// over u64 index vectors. Zero BloodModel package dependencies.
+//
+// Strategies:
+//   s1 (sort_by)          - std.Vec.sort_by with exact f64 comparator
+//   s2 (sort_unstable_by) - std.Vec.sort_unstable_by with exact f64 comparator
+//   s3 (sort_by_key)      - std.Vec.sort_by_key with negated finite f64 key (-scores[i])
+//   s4 (adaptive)         - O(1)-space adjacent descending violation scan (1/20 threshold)
+//                           0 = skip sort, 1 = sort_by, 2 = early-exit sort_unstable_by
+//   baseline              - memory-probe baseline: initializes scores and order, skips sort
+
+namespace sorting_study
+
+priv fn splitmix64(mut state: u64) -> (u64, u64) {
+    state = state.wrapping_add(11400714819323198485u64) // 0x9e3779b97f4a7c15
+    let z = state
+    z = (z ^ (z >> 30)).wrapping_mul(13787848793156543929u64) // 0xbf58476d1ce4e5b9
+    z = (z ^ (z >> 27)).wrapping_mul(10723151780598845931u64) // 0x94d049bb133111eb
+    z = z ^ (z >> 31)
+    (state, z)
+}
+
+priv fn fnv_u64(h: u64, x: u64) -> u64 {
+    (h ^ x).wrapping_mul(1099511628211u64)
+}
+
+priv fn read_bmscr(path: str) -> Vec<f64> needs { std.sys.Fs } {
+    let raw_res = try std.sys.Fs.read(path)
+    let .Ok(raw) = raw_res else { return Vec<f64>.new() }
+    if raw.len() < 16u64 { return Vec<f64>.new() }
+    let rd = std.bytes.Reader.new(raw.view_of())
+    let .Some(magic) = rd.take(8) else { return Vec<f64>.new() }
+    // "BMSCR001" = 66,77,83,67,82,48,48,49
+    if magic[0] != 66u8 || magic[1] != 77u8 || magic[2] != 83u8 || magic[3] != 67u8
+        || magic[4] != 82u8 || magic[5] != 48u8 || magic[6] != 48u8 || magic[7] != 49u8 {
+        return Vec<f64>.new()
+    }
+    let .Some(n) = rd.u64_le() else { return Vec<f64>.new() }
+    if raw.len() != 16u64 + n * 8u64 { return Vec<f64>.new() }
+    let scores = Vec.with_capacity<f64>(n)
+    for _ in 0..n {
+        let .Some(bits) = rd.u64_le() else { return Vec<f64>.new() }
+        scores.push(std.f64.from_bits(bits))
+    }
+    move scores
+}
+
+priv fn make_scores(n: u64, dist: str, seed: u64) -> Vec<f64> {
+    let scores = Vec.with_capacity<f64>(n)
+    if n == 0u64 { return move scores }
+    let st = seed
+    let inv = 1.0 / 9007199254740992.0 // 2^-53
+    let nf = n.to_f64()
+
+    if dist == "uniform_random" {
+        for _ in 0..n {
+            let (ns, z) = splitmix64(mut st)
+            st = ns
+            scores.push((z >> 11).to_f64() * inv)
+        }
+    } else if dist == "descending" {
+        for i in 0..n { scores.push(1.0 - i.to_f64() / nf) }
+    } else if dist == "ascending" {
+        for i in 0..n { scores.push(i.to_f64() / nf) }
+    } else if dist == "all_equal" {
+        for _ in 0..n { scores.push(0.5) }
+    } else if dist == "ties_heavy" {
+        for _ in 0..n {
+            let (ns, z) = splitmix64(mut st)
+            st = ns
+            scores.push((z % 16u64).to_f64() / 15.0)
+        }
+    } else if dist == "near_descending_1pct" || dist == "near_descending_5pct" || dist == "near_descending_10pct" {
+        for i in 0..n { scores.push(1.0 - i.to_f64() / nf) }
+        let pct = if dist == "near_descending_1pct" { 1u64 }
+            else if dist == "near_descending_5pct" { 5u64 }
+            else { 10u64 }
+        let swaps = (n * pct + 50u64) / 100u64
+        if swaps == 0u64 && n >= 2u64 { swaps = 1u64 }
+        for _ in 0..swaps {
+            let (s1, z1) = splitmix64(mut st)
+            let (s2, z2) = splitmix64(mut s1)
+            st = s2
+            let a = z1 % n
+            let b = z2 % n
+            let tmp = scores[a]
+            scores[a] = scores[b]
+            scores[b] = tmp
+        }
+    }
+    move scores
+}
+
+priv fn count_adj_violations(scores: [f64]) -> u64 {
+    let n = scores.len()
+    if n < 2u64 { return 0u64 }
+    let v = 0u64
+    let prev = scores[0]
+    for i in 1..n {
+        let curr = scores[i]
+        if prev < curr { v = v + 1u64 }
+        prev = curr
+    }
+    v
+}
+
+// Exact copy of BloodModel's O(1)-space adaptive classifier (1/20 = 5% threshold).
+priv fn classify_sort_mode(scores: [f64]) -> u64 {
+    let n = scores.len()
+    if n < 2u64 { return 0u64 }
+    let limit = (n - 1u64) / 20u64
+    let violations = 0u64
+    let prev = scores[0]
+    for i in 1..n {
+        let curr = scores[i]
+        if prev < curr {
+            violations = violations + 1u64
+            if violations > limit { return 2u64 }
+        }
+        prev = curr
+    }
+    if violations == 0u64 { 0u64 } else { 1u64 }
+}
+
+priv fn make_identity(n: u64) -> Vec<u64> {
+    let o = Vec.with_capacity<u64>(n)
+    for i in 0..n { o.push(i) }
+    move o
+}
+
+// Returns the branch code actually executed:
+//   0 = skip (V==0), 1 = sort_by, 2 = sort_unstable_by, 3 = sort_by_key, 9 = baseline
+priv fn run_strategy(mut order: Vec<u64>, scores: [f64], strategy: str) -> u64 {
+    if strategy == "baseline" {
+        return 9u64
+    }
+    if strategy == "s1" {
+        order.sort_by { (a: u64, b: u64) -> Ordering =>
+            if scores[a] > scores[b] { .Less }
+            else if scores[a] < scores[b] { .Greater }
+            else { .Equal }
+        }
+        return 1u64
+    }
+    if strategy == "s2" {
+        order.sort_unstable_by { (a: u64, b: u64) -> Ordering =>
+            if scores[a] > scores[b] { .Less }
+            else if scores[a] < scores[b] { .Greater }
+            else { .Equal }
+        }
+        return 2u64
+    }
+    if strategy == "s3" {
+        order.sort_by_key { (a: u64) -> f64 => -scores[a] }
+        return 3u64
+    }
+    // s4: adaptive (exact mirror of production classify_sort_mode + dispatch)
+    let mode = classify_sort_mode(scores)
+    if mode == 1u64 {
+        order.sort_by { (a: u64, b: u64) -> Ordering =>
+            if scores[a] > scores[b] { .Less }
+            else if scores[a] < scores[b] { .Greater }
+            else { .Equal }
+        }
+    } else if mode == 2u64 {
+        order.sort_unstable_by { (a: u64, b: u64) -> Ordering =>
+            if scores[a] > scores[b] { .Less }
+            else if scores[a] < scores[b] { .Greater }
+            else { .Equal }
+        }
+    }
+    mode
+}
+
+priv fn compute_ranks(scores: [f64], order: [u64]) -> Vec<u64> {
+    let n = order.len()
+    let ranks = Vec.filled<u64>(n, 0u64)
+    if n == 0u64 { return move ranks }
+    let leader = 0u64
+    for k in 0..n {
+        if scores[order[leader]] - scores[order[k]] > 1e-12 { leader = k }
+        ranks[order[k]] = leader + 1u64
+    }
+    move ranks
+}
+
+priv fn verify_order(scores: [f64], order: [u64]) -> (bool, bool) {
+    let n = scores.len()
+    if order.len() != n { return (false, false) }
+    let seen = Vec.filled<bool>(n, false)
+    let ok = true
+    let stable = true
+    for k in 0..n {
+        let idx = order[k]
+        if idx >= n { ok = false }
+        else if seen[idx] { ok = false }
+        else { seen[idx] = true }
+        if k > 0u64 && idx < n && order[k - 1u64] < n {
+            let prev = order[k - 1u64]
+            if scores[prev] < scores[idx] { ok = false }
+            if scores[prev] == scores[idx] && prev > idx { stable = false }
+        }
+    }
+    (ok, stable)
+}
+
+priv fn digest_u64s(xs: [u64]) -> u64 {
+    let h = 14695981039346656037u64
+    for i in 0..xs.len() { h = fnv_u64(h, xs[i]) }
+    h
+}
+
+priv fn hex16(x: u64) -> str {
+    let digits = "0123456789abcdef"
+    let b = std.bytes.Bytes.with_capacity(16)
+    let shift = 60u64
+    for _ in 0..16 {
+        let nib = (x >> shift) & 15u64
+        b.push_byte(digits.byte(nib))
+        if shift >= 4u64 { shift = shift - 4u64 }
+    }
+    let out = try b.to_str()
+    if out is .Ok(s) { s } else { "0000000000000000" }
+}
+
+priv fn run_verify_one(scores: [f64], label: str) -> str {
+    let n = scores.len()
+    let adj_v = count_adj_violations(scores)
+
+    let o1 = make_identity(n)
+    let b1 = run_strategy(mut o1, scores, "s1")
+    let (ok1, st1) = verify_order(scores, o1.view_of())
+    let r1 = compute_ranks(scores, o1.view_of())
+    let rf1 = digest_u64s(r1.view_of())
+
+    let o2 = make_identity(n)
+    let b2 = run_strategy(mut o2, scores, "s2")
+    let (ok2, st2) = verify_order(scores, o2.view_of())
+    let r2 = compute_ranks(scores, o2.view_of())
+    let rf2 = digest_u64s(r2.view_of())
+
+    let o3 = make_identity(n)
+    let b3 = run_strategy(mut o3, scores, "s3")
+    let (ok3, st3) = verify_order(scores, o3.view_of())
+    let r3 = compute_ranks(scores, o3.view_of())
+    let rf3 = digest_u64s(r3.view_of())
+
+    let o4 = make_identity(n)
+    let b4 = run_strategy(mut o4, scores, "s4")
+    let (ok4, st4) = verify_order(scores, o4.view_of())
+    let r4 = compute_ranks(scores, o4.view_of())
+    let rf4 = digest_u64s(r4.view_of())
+
+    let ranks_match = (rf1 == rf2) && (rf1 == rf3) && (rf1 == rf4)
+    let all_ok = ok1 && ok2 && ok3 && ok4 && ranks_match
+    let ord_eq_13 = digest_u64s(o1.view_of()) == digest_u64s(o3.view_of())
+    let ord_eq_12 = digest_u64s(o1.view_of()) == digest_u64s(o2.view_of())
+    let rf_hex = hex16(rf1)
+    let all_ok_s = if all_ok { "true" } else { "false" }
+    let rm_s = if ranks_match { "true" } else { "false" }
+    let o13_s = if ord_eq_13 { "true" } else { "false" }
+    let o12_s = if ord_eq_12 { "true" } else { "false" }
+    let s1_s = if st1 { "true" } else { "false" }
+    let s2_s = if st2 { "true" } else { "false" }
+    let s3_s = if st3 { "true" } else { "false" }
+    let s4_s = if st4 { "true" } else { "false" }
+    "{\"label\":\"$label\",\"n\":$n,\"adj_violations\":$adj_v,\"all_ok\":$all_ok_s,\"ranks_match\":$rm_s,\"rank_fnv\":\"$rf_hex\",\"order_eq_s1_s2\":$o12_s,\"order_eq_s1_s3\":$o13_s,\"branches\":[$b1,$b2,$b3,$b4],\"stable\":[$s1_s,$s2_s,$s3_s,$s4_s]}\n"
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let mode = "bench"
+        let strategy = "s1"
+        let dist = "uniform_random"
+        let input_path = ""
+        let n = 100000u64
+        let seed = 2026122711u64
+        let warmup = 1u64
+        let repeats = 1u64
+        let do_ranks = false
+        let i = 0u64
+        while i < args.len() {
+            let a = args[i].clone()
+            if a == "--mode" && i + 1 < args.len() { mode = args[i + 1].clone(); i = i + 2 }
+            else if a == "--strategy" && i + 1 < args.len() { strategy = args[i + 1].clone(); i = i + 2 }
+            else if a == "--dist" && i + 1 < args.len() { dist = args[i + 1].clone(); i = i + 2 }
+            else if a == "--input" && i + 1 < args.len() { input_path = args[i + 1].clone(); i = i + 2 }
+            else if a == "--n" && i + 1 < args.len() {
+                let p: Option<u64> = try std.num.parse_u64(args[i + 1].clone())
+                if p is .Some(v) { n = v }
+                i = i + 2
+            } else if a == "--seed" && i + 1 < args.len() {
+                let p: Option<u64> = try std.num.parse_u64(args[i + 1].clone())
+                if p is .Some(v) { seed = v }
+                i = i + 2
+            } else if a == "--warmup" && i + 1 < args.len() {
+                let p: Option<u64> = try std.num.parse_u64(args[i + 1].clone())
+                if p is .Some(v) { warmup = v }
+                i = i + 2
+            } else if a == "--repeats" && i + 1 < args.len() {
+                let p: Option<u64> = try std.num.parse_u64(args[i + 1].clone())
+                if p is .Some(v) { repeats = v }
+                i = i + 2
+            } else if a == "--with-ranks" {
+                do_ranks = true
+                i = i + 1
+            } else { i = i + 1 }
+        }
+
+        if mode == "verify-edges" {
+            let edges = Vec<f64>.new()
+            let line0 = run_verify_one(edges.view_of(), "n0_empty")
+            std.sys.Stdio.write_out(std.bytes.of_str(line0))?
+
+            let s1: Vec<f64> = [0.42f64]
+            std.sys.Stdio.write_out(std.bytes.of_str(run_verify_one(s1.view_of(), "n1_single")))?
+
+            let s2: Vec<f64> = [0.2f64, 0.8]
+            std.sys.Stdio.write_out(std.bytes.of_str(run_verify_one(s2.view_of(), "n2_asc")))?
+
+            let s_zero: Vec<f64> = [0.0f64, -0.0, 0.5, -0.0, 0.0, 1.0, 1e-308, 5e-324, 0.0, -0.0]
+            std.sys.Stdio.write_out(std.bytes.of_str(run_verify_one(s_zero.view_of(), "signed_zero_tiny")))?
+
+            // Non-chaining 1e-12 ladder: step 0.6e-12 between consecutive scores
+            let ladder = Vec<f64>.new()
+            for k in 0..10 { ladder.push(0.5 - k.to_f64() * 6e-13) }
+            std.sys.Stdio.write_out(std.bytes.of_str(run_verify_one(ladder.view_of(), "non_chaining_ladder")))?
+
+            // Near 1e-12 tie boundary
+            let tie_b: Vec<f64> = [0.5f64, 0.5 - 5e-13, 0.5 - 1e-12, 0.5 - 1.0001e-12, 0.5 + 1e-12, 0.5]
+            std.sys.Stdio.write_out(std.bytes.of_str(run_verify_one(tie_b.view_of(), "tie_boundary_1e12")))?
+            return
+        }
+
+        let scores = if !input_path.is_empty() {
+            read_bmscr(input_path)
+        } else {
+            make_scores(n, dist, seed)
+        }
+        let actual_n = scores.len()
+        if !input_path.is_empty() && actual_n == 0u64 {
+            std.sys.Stdio.write_out(std.bytes.of_str("{\"ok\":false,\"error\":\"empty_or_bad_bmscr\"}\n"))?
+            return
+        }
+
+        if mode == "verify" {
+            let lbl = if !input_path.is_empty() { "file" } else { dist }
+            std.sys.Stdio.write_out(std.bytes.of_str(run_verify_one(scores.view_of(), lbl)))?
+            return
+        }
+
+        if mode == "mem" {
+            let adj_v = count_adj_violations(scores.view_of())
+            let ord = make_identity(actual_n)
+            let branch = run_strategy(mut ord, scores.view_of(), strategy)
+            let ok = if strategy == "baseline" {
+                ord.len() == actual_n
+            } else {
+                let (vok, _) = verify_order(scores.view_of(), ord.view_of())
+                vok
+            }
+            let first_idx = if actual_n > 0u64 { ord[0].black_box() } else { 0u64 }
+            let last_idx = if actual_n > 0u64 { ord[actual_n - 1u64].black_box() } else { 0u64 }
+            let ok_s = if ok { "true" } else { "false" }
+            std.sys.Stdio.write_out(std.bytes.of_str("{\"mode\":\"mem\",\"strategy\":\"$strategy\",\"n\":$actual_n,\"adj_violations\":$adj_v,\"branch\":$branch,\"ok\":$ok_s,\"first_idx\":$first_idx,\"last_idx\":$last_idx}\n"))?
+            return
+        }
+
+        // Bench mode
+        let adj_v = count_adj_violations(scores.view_of())
+        let sink = 0u64
+        for _ in 0..warmup {
+            let wo = make_identity(actual_n)
+            let _ = run_strategy(mut wo, scores.view_of(), strategy)
+            if actual_n > 0u64 { sink = sink ^ wo[0].black_box() }
+            if do_ranks {
+                let wr = compute_ranks(scores.view_of(), wo.view_of())
+                if actual_n > 0u64 { sink = sink ^ wr[0].black_box() }
+            }
+        }
+
+        let sort_ns_total = 0u64
+        let rank_ns_total = 0u64
+        let branch = 0u64
+        let last_order_fnv = 0u64
+        let last_rank_fnv = 0u64
+        let ok = true
+        let stable = true
+        let first_idx = 0u64
+        let last_idx = 0u64
+
+        for rep in 0..repeats {
+            let ord = make_identity(actual_n)
+            let t0 = std.perf.now_ns()
+            let br = run_strategy(mut ord, scores.view_of(), strategy)
+            let t1 = std.perf.now_ns()
+            let dt_sort = t1 - t0
+            let dt_rank = 0u64
+            if do_ranks {
+                let tr0 = std.perf.now_ns()
+                let ranks = compute_ranks(scores.view_of(), ord.view_of())
+                let tr1 = std.perf.now_ns()
+                dt_rank = tr1 - tr0
+                if rep + 1u64 == repeats {
+                    last_rank_fnv = digest_u64s(ranks.view_of())
+                }
+                if actual_n > 0u64 { sink = sink ^ ranks[0].black_box() }
+            }
+            sort_ns_total = sort_ns_total + dt_sort
+            rank_ns_total = rank_ns_total + dt_rank
+            branch = br
+            if actual_n > 0u64 { sink = sink ^ ord[0].black_box() }
+            if rep + 1u64 == repeats {
+                let (vok, vst) = verify_order(scores.view_of(), ord.view_of())
+                ok = vok
+                stable = vst
+                if actual_n > 0u64 {
+                    first_idx = ord[0]
+                    last_idx = ord[actual_n - 1u64]
+                }
+                // Digest sample avoids O(n) hashing overhead while still checking order endpoints.
+                let h = 14695981039346656037u64
+                if actual_n > 0u64 {
+                    h = fnv_u64(h, ord[0])
+                    h = fnv_u64(h, ord[actual_n / 2u64])
+                    h = fnv_u64(h, ord[actual_n - 1u64])
+                }
+                last_order_fnv = h
+            }
+        }
+
+        let total_rank_ns = sort_ns_total + rank_ns_total
+        let _ = sink.black_box()
+        let ok_s = if ok { "true" } else { "false" }
+        let st_s = if stable { "true" } else { "false" }
+        let of_hex = hex16(last_order_fnv)
+        let rf_hex = hex16(last_rank_fnv)
+        std.sys.Stdio.write_out(std.bytes.of_str("{\"mode\":\"bench\",\"strategy\":\"$strategy\",\"n\":$actual_n,\"repeats\":$repeats,\"warmup\":$warmup,\"adj_violations\":$adj_v,\"branch\":$branch,\"sort_ns_total\":$sort_ns_total,\"rank_ns_total\":$rank_ns_total,\"total_rank_ns_total\":$total_rank_ns,\"ok\":$ok_s,\"stable\":$st_s,\"order_sample_fnv\":\"$of_hex\",\"rank_fnv\":\"$rf_hex\",\"first_idx\":$first_idx,\"last_idx\":$last_idx}\n"))?
+    }
+}

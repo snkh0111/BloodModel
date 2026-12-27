@@ -40,10 +40,10 @@
 
 ## 快速开始
 
-环境要求：[Blood](https://github.com/anomalyco/blood) **`0.0.23`**（编译器版本）与 Clang `16+`。当前源码树对应 **`BloodModel 0.2.0`**（包含自适应排名）；下方安装命令暂指向已有稳定标签 **`v0.1.0`**（使用原始 `order.sort_by`）。
+环境要求：[Blood](https://github.com/anomalyco/blood) **`0.0.23`**（编译器版本）与 Clang `16+`。当前最新正式发布版本为 **`BloodModel v0.2.0`**（包含自适应排名）。
 
 ```sh
-blood pkg add github:snkh0111/BloodModel@v0.1.0 --path packages/mcdm
+blood pkg add github:snkh0111/BloodModel@v0.2.0 --path packages/mcdm
 blood pkg lock
 ```
 

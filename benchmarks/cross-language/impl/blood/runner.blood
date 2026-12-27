@@ -496,7 +496,7 @@ pub fn main() fails { std.sys.IoError } {
         let out_path = ""
         let workload = ""
         let dataset_id = ""
-        let impl_version = "mcdm-0.1.0"
+        let impl_version = "mcdm-0.2.0"
         let warmup = 3u64
         let batch = 0u64
         let samples = 7u64

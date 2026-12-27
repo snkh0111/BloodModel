@@ -8,7 +8,7 @@ BloodModel (`mcdm`) is a pure mathematical modeling library operating on in-memo
 
 | Version | Supported |
 |---|---|
-| `0.2.x` | Yes |
+| `0.2.x` (latest release: `v0.2.0`) | Yes |
 | `0.1.x` | Previous release (no long-term maintenance commitment) |
 
 ## Reporting a Vulnerability

@@ -8,7 +8,7 @@ This guide covers toolchain requirements, installing `mcdm` in a standalone Bloo
 - Clang `16+` (for native builds and tests)
 - Python `3.11+` (optional; used only for cross-language `Decimal` validation and reporting scripts)
 
-**Version distinction:** This source tree corresponds to `BloodModel 0.2.0` (includes adaptive ranking). The install examples below currently pin the existing `v0.1.0` tag (baseline `order.sort_by`). `Blood 0.0.23` is the Blood compiler version.
+**Version distinction:** `BloodModel v0.2.0` is the latest released library tag (includes adaptive ranking; `v0.1.0` used baseline `order.sort_by`). `Blood 0.0.23` is the Blood compiler version.
 
 | Platform | Toolchain | Status |
 |---|---|---|
@@ -18,7 +18,7 @@ This guide covers toolchain requirements, installing `mcdm` in a standalone Bloo
 ## Install via CLI
 
 ```sh
-blood pkg add github:snkh0111/BloodModel@v0.1.0 --path packages/mcdm
+blood pkg add github:snkh0111/BloodModel@v0.2.0 --path packages/mcdm
 blood pkg lock
 ```
 
@@ -36,7 +36,7 @@ Package {
             name: "mcdm"
             source: .Git {
                 url: "https://github.com/snkh0111/BloodModel.git"
-                tag: "v0.1.0"
+                tag: "v0.2.0"
                 path: "packages/mcdm"
             }
         }
@@ -44,7 +44,7 @@ Package {
 }
 ```
 
-To pin a specific commit instead of a release tag, replace `tag: "v0.1.0"` with `rev: "<40-hex-commit-sha>"`.
+To pin a specific commit instead of a release tag, replace `tag: "v0.2.0"` with `rev: "<40-hex-commit-sha>"`.
 
 > **Blood `0.0.23` limitation:** `.Path { path: "..." }` is only accepted for packages inside the same `workspace.blood`. Pointing `.Path` at an external checkout fails with `does not resolve to a workspace member`. Use `.Git` with an `https://` URL (note: on Windows, `blood pkg lock` may reject `file://` URLs or drive-letter paths) for standalone projects.
 

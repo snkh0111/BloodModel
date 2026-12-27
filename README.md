@@ -40,10 +40,10 @@ In a single-threaded Windows 11 study across 10M-element matrices, instrumented 
 
 ## Quick Start
 
-Requires [Blood](https://github.com/anomalyco/blood) **`0.0.23`** (compiler version) and Clang `16+`. This source tree provides **`BloodModel 0.2.0`** (adaptive ranking). The CLI snippet below pins the existing stable tag **`v0.1.0`** (baseline `order.sort_by`) until a newer tag is selected.
+Requires [Blood](https://github.com/anomalyco/blood) **`0.0.23`** (compiler version) and Clang `16+`. The latest released library version is **`BloodModel v0.2.0`** (includes adaptive ranking).
 
 ```sh
-blood pkg add github:snkh0111/BloodModel@v0.1.0 --path packages/mcdm
+blood pkg add github:snkh0111/BloodModel@v0.2.0 --path packages/mcdm
 blood pkg lock
 ```
 

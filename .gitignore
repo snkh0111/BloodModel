@@ -31,6 +31,9 @@ benchmarks/cross-language/impl/rust/target/
 benchmarks/cross-language/impl/rust/target_ovf_yes/
 benchmarks/cross-language/impl/blood/.blood/
 
+# Static website build output
+site/dist/
+
 # OS and editor metadata
 .DS_Store
 Thumbs.db

@@ -1,0 +1,74 @@
+name: Deploy BloodModel Website
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "site/**"
+      - "docs/research/sorting-data/**"
+      - "docs/research/sorting-figures/**"
+      - "docs/research/figures/**"
+      - "docs/assets/brand/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Validate public summary datasets
+        run: |
+          set -euo pipefail
+          python3 benchmarks/cross-language/reporting/validate_public_data.py
+          python3 benchmarks/cross-language/reporting/validate_sorting_data.py
+
+      - name: Build static website
+        run: |
+          set -euo pipefail
+          python3 site/build.py --out-dir site/dist --base-path /BloodModel
+
+      - name: Audit static build artifact for privacy, links, and data parity
+        run: |
+          set -euo pipefail
+          python3 site/audit_dist.py --dist-dir site/dist --base-path /BloodModel
+
+      - name: Run website unit tests
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s site/tests -v
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact (audited site/dist only)
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/dist
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-24.04
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

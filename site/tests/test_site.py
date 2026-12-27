@@ -1,0 +1,104 @@
+"""Unit tests for the BloodModel static website generator and privacy auditor."""
+from __future__ import annotations
+
+import json
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SITE_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SITE_ROOT))
+
+import audit_dist  # noqa: E402
+import build  # noqa: E402
+
+
+class TestBloodModelSite(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._tmp = tempfile.TemporaryDirectory()
+        cls.dist_dir = Path(cls._tmp.name) / "dist"
+        cls.routes = build.build_site(cls.dist_dir, "/BloodModel")
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls._tmp.cleanup()
+
+    def test_dist_audit_passes_cleanly(self) -> None:
+        res = audit_dist.audit_dist(self.dist_dir, "/BloodModel")
+        self.assertEqual(res["status"], "PASS", msg=f"Audit issues: {res['issues']}")
+        self.assertGreaterEqual(res["html_checked"], 17)
+
+    def test_bilingual_route_parity(self) -> None:
+        en_routes = {r for r in self.routes if not r.startswith("/zh/")}
+        zh_routes = {r[3:] for r in self.routes if r.startswith("/zh/")}
+        self.assertEqual(en_routes, zh_routes)
+        for expected in [
+            "/",
+            "/getting-started/",
+            "/algorithms/",
+            "/examples/",
+            "/research/",
+            "/articles/",
+            "/articles/sorting-a-million-scores-in-blood/",
+            "/about/",
+        ]:
+            self.assertIn(expected, en_routes)
+
+    def test_benchmark_json_exact_defaults_and_no_fabricated_memory(self) -> None:
+        data = json.loads((self.dist_dir / "data" / "sorting-benchmark.json").read_text(encoding="utf-8"))
+        k = "0.0.24|1000000|uniform_random"
+        s = data["t1_summary"][k]
+        r = data["t1_ratios"][k]
+        self.assertAlmostEqual(s["s1"]["time_median_ms"], 431.3487, places=4)
+        self.assertAlmostEqual(s["s2"]["time_median_ms"], 166.8033, places=4)
+        self.assertAlmostEqual(s["s3"]["time_median_ms"], 29.0011, places=4)
+        self.assertAlmostEqual(s["s4"]["time_median_ms"], 176.8452, places=4)
+        self.assertAlmostEqual(r["s1_over_s3"]["paired_geomean_ratio"], 14.557520, places=5)
+        self.assertAlmostEqual(r["s2_over_s3"]["paired_geomean_ratio"], 5.155119, places=5)
+        self.assertAlmostEqual(r["s4_over_s3"]["paired_geomean_ratio"], 5.427223, places=5)
+
+        # Unmeasured distributions must NOT appear in memory table
+        for unmeasured in ("descending", "ascending", "all_equal", "near_descending_5pct", "near_descending_10pct"):
+            self.assertNotIn(f"0.0.24|{unmeasured}", data["memory"])
+            self.assertNotIn(f"0.0.23|{unmeasured}", data["memory"])
+
+    def test_article_revisions_enforced(self) -> None:
+        en_html = (self.dist_dir / "articles/sorting-a-million-scores-in-blood/index.html").read_text(encoding="utf-8")
+        zh_html = (self.dist_dir / "zh/articles/sorting-a-million-scores-in-blood/index.html").read_text(encoding="utf-8")
+
+        # Exact expected titles
+        self.assertIn("Sorting a Million Scores in Blood: From 431 ms to 29 ms", en_html)
+        self.assertIn("我用 Blood 写了一个数学建模库，然后发现百万级间接排序可以快 14 倍", zh_html)
+
+        # No conflation of !NaN with finite
+        self.assertNotIn("finite scores (<code>!NaN</code>)", en_html)
+        self.assertNotIn("有限值（无 <code>NaN</code>）", zh_html)
+
+        # Honest AI disclosure present, no "only grammar polished" claim
+        self.assertIn("AI-assisted development tools were used during implementation", en_html)
+        self.assertIn("项目实现、实验分析及本文撰写过程中使用了 AI 辅助开发工具", zh_html)
+        self.assertNotIn("初稿润色", zh_html)
+
+        # No m alternatives / n criteria mixup
+        self.assertNotRegex(en_html, r"evaluates\s+<code>m</code>\s+alternatives")
+        self.assertNotIn("个待评价方案、", zh_html)
+
+    def test_about_page_background_statement(self) -> None:
+        about_en = (self.dist_dir / "about/index.html").read_text(encoding="utf-8")
+        self.assertIn("BloodModel was initiated by", about_en)
+        self.assertIn("multi-criteria decision making, numerical reliability, and reproducible cross-language research.", about_en)
+
+    def test_sitemap_and_robots_subpath(self) -> None:
+        robots = (self.dist_dir / "robots.txt").read_text(encoding="utf-8")
+        sitemap = (self.dist_dir / "sitemap.xml").read_text(encoding="utf-8")
+        self.assertIn("https://snkh0111.github.io/BloodModel/sitemap.xml", robots)
+        self.assertIn("https://snkh0111.github.io/BloodModel/articles/sorting-a-million-scores-in-blood/", sitemap)
+        self.assertIn("https://snkh0111.github.io/BloodModel/zh/articles/sorting-a-million-scores-in-blood/", sitemap)
+        self.assertEqual(len(re.findall(r"<loc>", sitemap)), 16)
+
+
+if __name__ == "__main__":
+    unittest.main()

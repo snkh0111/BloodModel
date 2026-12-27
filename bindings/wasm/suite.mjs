@@ -70,7 +70,7 @@ async function inspect(bytes) {
   }
 }
 
-function exceptions(model, reference) {
+export function exceptionCases() {
   const tests = [
     ['zeroRows', { rows: 0 }, 1], ['oneRow', { rows: 1 }, 1], ['zeroCols', { cols: 0 }, 2],
     ['shortValues', { values: [1] }, 3], ['longValues', { values: [...example.values, 0] }, 3],
@@ -94,6 +94,11 @@ function exceptions(model, reference) {
     tests.push([`value${x}`, { values: [60, 100, 75, x, 90, 140] }, 5, 1, 1],
       [`weight${x}`, { ...manual, weights: [1, x] }, 14]);
   }
+  return tests;
+}
+
+function exceptions(model, reference) {
+  const tests = exceptionCases();
   const errors = {};
   for (const [name, patch, code, row = -1, col = -1] of tests) {
     const got = call(model, { ...example, ...patch });
@@ -142,6 +147,8 @@ function batch(model, requests, rounds, expectedFailureIndex = -1) {
   return { calls, errors, elapsedMs, meanMs: elapsedMs / calls, initialPages, warmPages,
     peakPages, endPages: model.pages, live: model.live };
 }
+
+export { call, check, example, manual, matrix, same };
 
 export async function run(bytes, cases) {
   const metrics = { module: await inspect(bytes) };

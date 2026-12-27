@@ -10,10 +10,13 @@ export class ModelError extends Error {
   }
 }
 
-function snapshot(data, count, code) {
+function checkLength(data, count, code) {
   if (!(Array.isArray(data) || data instanceof Float64Array) || data.length !== count) {
     throw new ModelError(code);
   }
+}
+
+function snapshot(data, count) {
   const copy = new Float64Array(count);
   for (let i = 0; i < count; i++) {
     const x = data[i];
@@ -23,7 +26,7 @@ function snapshot(data, count, code) {
   return copy;
 }
 
-function layout({ op, rows, cols, values, directions, weights = [] }) {
+export function layout({ op, rows, cols, values, directions, weights = [] }) {
   const id = operations.indexOf(op) + 1;
   if (!id) throw new ModelError(20);
   if (![rows, cols].every(Number.isSafeInteger) || rows < 0 || cols < 0) throw new ModelError(30);
@@ -34,8 +37,11 @@ function layout({ op, rows, cols, values, directions, weights = [] }) {
   if (rows > 10000 || cols > 512 || rows * cols > 100000) throw new ModelError(22);
 
   const n = rows * cols;
-  const inputs = [snapshot(values, n, normalized ? 11 : 3), snapshot(directions, cols, normalized ? 11 : 4),
-    snapshot(weights, id === 3 || id === 5 ? cols : 0, 14)];
+  const weightCount = id === 3 || id === 5 ? cols : 0;
+  checkLength(values, n, normalized ? 11 : 3);
+  checkLength(directions, cols, normalized ? 11 : 4);
+  checkLength(weights, weightCount, 14);
+  const inputs = [snapshot(values, n), snapshot(directions, cols), snapshot(weights, weightCount)];
   const fields = {};
   if (id <= 4) fields.normalized = n;
   if ([2, 4, 6].includes(id)) fields.entropy = cols;
@@ -45,7 +51,7 @@ function layout({ op, rows, cols, values, directions, weights = [] }) {
   }
   const start = inputs.reduce((k, a) => k + a.length, 2);
   const length = Object.values(fields).reduce((a, b) => a + b, start);
-  return { id, rows, cols, inputs, fields, start, length };
+  return { op, id, rows, cols, inputs, fields, start, length };
 }
 
 function compute(e, { id, rows, cols, inputs, fields, start, length }, ptr) {
@@ -73,11 +79,14 @@ function compute(e, { id, rows, cols, inputs, fields, start, length }, ptr) {
 }
 
 export async function createModel(bytes) {
-  let e;
+  let e, stage = 'abi';
   try {
     if (new Uint8Array(new Uint16Array([1]).buffer)[0] !== 1) throw new Error('Requires little endian');
+    stage = 'compile';
     const module = await WebAssembly.compile(bytes);
+    stage = 'imports';
     if (WebAssembly.Module.imports(module).length) throw new Error('Unexpected imports');
+    stage = 'abi';
     e = (await WebAssembly.instantiate(module)).exports;
     e.__wasm_call_ctors();
     if (e.bm_abi_version() !== 1 || !(e.memory instanceof WebAssembly.Memory) ||
@@ -85,7 +94,7 @@ export async function createModel(bytes) {
       throw new Error('Incompatible ABI');
     }
   } catch (cause) {
-    throw new ModelError(34, -1, -1, cause);
+    throw Object.assign(new ModelError(34, -1, -1, cause), { stage });
   }
 
   let busy = false;

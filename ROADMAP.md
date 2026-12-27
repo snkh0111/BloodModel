@@ -30,6 +30,8 @@ The project focuses on numerical reliability, reproducibility, and practical dec
 
 ## In Development
 
+- **Browser computation:** [Experimental WebAssembly bindings](bindings/wasm/README.md) for dynamic decision matrices, with native Blood and Decimal comparisons across browser engines. Worker isolation and resource limits are candidates for future browser integrations.
+
 - **Cross-language numerical verification:** Comparing native Blood against pure Python, vectorized NumPy, and Rust across uniform, stress, and large `10M`-element matrix shapes using lossless `BMDS0001` / `BMOUT001` formats and strict Draft 2020-12 result validation.
 - **Reproducible benchmarking & integrity auditing:** Separate in-memory timing harnesses, deterministic UTF-8 LF configuration hashing, standalone staged Peak RSS probing, read-only integrity auditing, and round-level statistical analysis tools.
 - **Follow-up cross-platform replication:** Planned bare-metal Linux performance reproduction and continued evaluation of sorting throughput versus Rust baselines.

@@ -1,0 +1,6 @@
+Package {
+    name: "bmwasm"
+    version: "0.1.0"
+    deps: [Dep { name: "mcdm" }]
+    ffi: Ffi { symbols: ["bm_abi_version", "bm_run"] }
+}

@@ -1,0 +1,119 @@
+namespace bmwasm
+
+@export("bm_abi_version") pub fn abi_version() -> i32 { 1 }
+
+priv fn write_evaluation(result: mcdm.TopsisResult, mut frame: [f64], start: u64) {
+    let rows = result.scores.len()
+    let cols = result.weights.len()
+    for j in 0..cols { frame[start + j] = result.weights[j] }
+    let base = start + cols
+    for i in 0..rows {
+        frame[base + i] = result.d_plus[i]
+        frame[base + rows + i] = result.d_minus[i]
+        frame[base + 2 * rows + i] = result.scores[i]
+        frame[base + 3 * rows + i] = result.ranks[i].to_f64()
+    }
+}
+
+// The first two slots report zero-based error coordinates, or -1 if unknown.
+@export("bm_run") pub fn run(op: i32, rows: i32, cols: i32, mut frame: [f64]) -> i32 {
+    if frame.len() < 2 { return 23 }
+    frame[0] = -1.0
+    frame[1] = -1.0
+    if op < 1 || op > 6 { return 20 }
+    if rows < 0 || cols < 0 { return 22 }
+    if op >= 5 && (rows < 2 || cols == 0) { return 11 }
+    if rows < 2 { return 1 }
+    if cols == 0 { return 2 }
+    if rows > 10000 || cols > 512 { return 22 }
+    let r = rows.to_u64()
+    let c = cols.to_u64()
+    let n = r * c
+    if n > 100000 { return 22 }
+
+    let manual = op == 3 || op == 5
+    let flags = 2 + n
+    let output = flags + c
+    if manual { output = output + c }
+    let needed = output
+    if op <= 4 { needed = needed + n }
+    if op == 2 || op == 4 || op == 6 { needed = needed + c }
+    if op != 1 { needed = needed + c }
+    if manual || op == 4 { needed = needed + 4 * r }
+    if frame.len() < needed { return 23 }
+
+    let directions = Vec.filled<mcdm.Direction>(c, .Benefit)
+    let constant = Vec.filled<bool>(c, false)
+    for j in 0..c {
+        let flag = frame[flags + j]
+        if flag != 0.0 && flag != 1.0 {
+            frame[1] = j.to_f64()
+            return 21
+        }
+        if flag == 1.0 {
+            if op <= 4 { directions[j] = .Cost } else { constant[j] = true }
+        }
+    }
+    let values = Vec.filled<f64>(n, 0.0)
+    for i in 0..n { values[i] = frame[2 + i] }
+    try {
+        if op == 4 {
+            let result = mcdm.entropy_topsis(mcdm.DecisionMatrix {
+                rows: r, cols: c, values: move values, directions: move directions
+            })?
+            for i in 0..n { frame[output + i] = result.normalized.values[i] }
+            for j in 0..c { frame[output + n + j] = result.entropy[j] }
+            write_evaluation(result.evaluation, mut frame, output + n + c)
+            return 0
+        }
+        let z = if op <= 3 {
+            mcdm.normalize(mcdm.DecisionMatrix {
+                rows: r, cols: c, values: move values, directions: move directions
+            })?
+        } else {
+            mcdm.NormalizedMatrix { rows: r, cols: c, values: move values, constant: move constant }
+        }
+        let next = output
+        if op <= 3 { next = next + n }
+        if manual {
+            let weights = Vec.filled<f64>(c, 0.0)
+            for j in 0..c { weights[j] = frame[flags + c + j] }
+            let result = mcdm.topsis(z, weights)?
+            write_evaluation(result, mut frame, next)
+        } else if op != 1 {
+            let result = mcdm.entropy_weights(z)?
+            for j in 0..c {
+                frame[next + j] = result.entropy[j]
+                frame[next + c + j] = result.weights[j]
+            }
+        }
+        if op <= 3 {
+            for i in 0..n { frame[output + i] = z.values[i] }
+        }
+        0
+    } catch {
+        mcdm.MatrixError.TooFewRows => 1,
+        mcdm.MatrixError.NoColumns => 2,
+        mcdm.MatrixError.ShapeMismatch => 3,
+        mcdm.MatrixError.DirectionMismatch => 4,
+        mcdm.MatrixError.NonFinite { row, col } => {
+            frame[0] = row.to_f64()
+            frame[1] = col.to_f64()
+            5
+        },
+        mcdm.MatrixError.RangeOverflow { col } => { frame[1] = col.to_f64(); 6 },
+        mcdm.MatrixError.NoVariation => 7,
+        mcdm.TopsisError.InvalidShape => 11,
+        mcdm.TopsisError.InvalidMask { col } => { frame[1] = col.to_f64(); 12 },
+        mcdm.TopsisError.InvalidValue { row, col } => {
+            frame[0] = row.to_f64()
+            frame[1] = col.to_f64()
+            13
+        },
+        mcdm.TopsisError.InvalidWeights => 14,
+        mcdm.TopsisError.NumericFailure => 15,
+    }
+}
+
+// The library builder retains @export functions without calling them.
+pub fn root() {}

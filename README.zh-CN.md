@@ -9,7 +9,7 @@
 **使用 [Blood](https://github.com/anomalyco/blood) 原生编写的数学建模与多准则决策（MCDM）算法库。**  
 独立数值验证 · 运行时零外部依赖 · 面向可复现科学计算研究
 
-[English](README.md) · [简体中文](README.zh-CN.md)
+[项目网站](https://snkh0111.github.io/BloodModel/zh/) · [English](README.md) · [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/snkh0111/BloodModel/actions/workflows/ci.yml/badge.svg)](https://github.com/snkh0111/BloodModel/actions/workflows/ci.yml)
 [![Latest Release](https://img.shields.io/github/v/release/snkh0111/BloodModel)](https://github.com/snkh0111/BloodModel/releases/latest)
@@ -42,7 +42,7 @@
 
 在一项受控单线程 Windows 11 实验（`1,280` 条合成计时、`560` 条 TOPSIS 排名阶段计时与 `150` 条独立进程峰值内存探测）中，针对百万随机有限 `f64` 分数的 `u64` 间接索引排序，`std.Vec.sort_by_key` 相对 `std.Vec.sort_by` 取得 **14.56×** 配对几何平均加速比（Blood `0.0.24`，95% CI `[13.39, 15.79]`），在 TOPSIS **排名阶段**相对 `v0.2.0` 当前自适应策略取得 **4.86×** 加速比（`224.55 → 45.37 ms`），代价为描述性峰值 Working Set 增量 **+30.57 MiB**（`+32.06 B/elem`）。`v0.2.0` 生产算法未作变更；在有序或常值输入上仍应保留跳过排序或 `sort_by`。
 
-[排序性能研究报告](docs/research/sorting-performance.zh-CN.md) · [English Report](docs/research/sorting-performance.md) · [独立最小复现](benchmarks/cross-language/profiling/sorting/minimal/README.md) · [脱敏聚合数据](docs/research/sorting-data/README.md) · [研究图表](docs/research/sorting-figures/)
+[技术文章](https://snkh0111.github.io/BloodModel/zh/articles/sorting-a-million-scores-in-blood/) · [交互性能图](https://snkh0111.github.io/BloodModel/zh/research/) · [排序性能研究报告](docs/research/sorting-performance.zh-CN.md) · [English Report](docs/research/sorting-performance.md) · [独立最小复现](benchmarks/cross-language/profiling/sorting/minimal/README.md) · [脱敏聚合数据](docs/research/sorting-data/README.md) · [研究图表](docs/research/sorting-figures/)
 
 ## 快速开始
 
@@ -103,11 +103,12 @@ Entropy weights [0.435815, 0.564185]  ->  A 0.564185 (#1), B 0.352908 (#3), C 0.
 
 | 文档 | 内容说明 |
 |---|---|
+| [项目网站](https://snkh0111.github.io/BloodModel/zh/) | 中英文文档入口、交互式排序性能图与原创技术文章 |
 | [快速开始](docs/getting-started.md) | 环境要求、独立项目 `.Git` 接入、完整示例与本地测试命令 |
 | [API 参考](docs/api.md) | 核心类型、函数签名、0 基错误枚举与已知局限 |
 | [验证与基准](docs/validation.md) | 数值稳定性契约、`validation/compare.py` 与 `blood bench` 单语言参考 |
 | [算法规格](docs/algorithms/entropy-topsis.md) | 数学公式、复杂度、边界条件与经核实参考文献 |
-| [研究笔记](docs/research/README.md) | 中英文自适应排名报告、10 张图表、脱敏汇总数据与生态调研 |
+| [研究笔记](docs/research/README.md) | 中英文研究报告、可复现图表、公开汇总数据集与生态调研 |
 | [路线图](ROADMAP.md) · [变更日志](CHANGELOG.md) | 技术规划与版本变更记录（`v0.1.0`、`v0.2.0`） |
 
 ## 项目背景

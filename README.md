@@ -9,7 +9,7 @@
 **Native mathematical modeling and multi-criteria decision making in [Blood](https://github.com/anomalyco/blood).**  
 Numerically verified. Dependency-free at runtime. Built for reproducible research.
 
-[English](README.md) · [简体中文](README.zh-CN.md)
+[Project Website](https://snkh0111.github.io/BloodModel/) · [English](README.md) · [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/snkh0111/BloodModel/actions/workflows/ci.yml/badge.svg)](https://github.com/snkh0111/BloodModel/actions/workflows/ci.yml)
 [![Latest Release](https://img.shields.io/github/v/release/snkh0111/BloodModel)](https://github.com/snkh0111/BloodModel/releases/latest)
@@ -42,7 +42,7 @@ In a single-threaded Windows 11 study across 10M-element matrices, instrumented 
 
 In a controlled Windows 11 study (`1,280` synthetic timings, `560` TOPSIS ranking-phase timings, and `150` isolated peak-memory probes), `std.Vec.sort_by_key` achieved a **14.56×** paired geometric-mean speedup over `std.Vec.sort_by` on `1M` random finite `f64` scores sorted via `u64` indices (Blood `0.0.24`, 95% CI `[13.39, 15.79]`), and **4.86×** over `v0.2.0`'s adaptive ranking strategy on the TOPSIS **ranking phase only** (`224.55 → 45.37 ms`), at a descriptive peak Working Set delta of **+30.57 MiB** (`+32.06 B/elem`). Production code in `v0.2.0` remains unchanged; monotone/constant inputs still favor skipping sort or `sort_by`.
 
-[Sorting performance report](docs/research/sorting-performance.md) · [中文报告](docs/research/sorting-performance.zh-CN.md) · [Minimal Blood repro](benchmarks/cross-language/profiling/sorting/minimal/README.md) · [Summary data](docs/research/sorting-data/README.md) · [Figures](docs/research/sorting-figures/)
+[Project article](https://snkh0111.github.io/BloodModel/articles/sorting-a-million-scores-in-blood/) · [Interactive explorer](https://snkh0111.github.io/BloodModel/research/) · [Sorting performance report](docs/research/sorting-performance.md) · [中文报告](docs/research/sorting-performance.zh-CN.md) · [Minimal Blood repro](benchmarks/cross-language/profiling/sorting/minimal/README.md) · [Summary data](docs/research/sorting-data/README.md) · [Figures](docs/research/sorting-figures/)
 
 ## Quick Start
 
@@ -103,11 +103,12 @@ For full `package.blood` setup, Blood `0.0.23` `.Path` limitations, error handli
 
 | Guide | Contents |
 |---|---|
+| [Project Website](https://snkh0111.github.io/BloodModel/) | Bilingual documentation portal, interactive sorting explorer, and technical articles |
 | [Getting Started](docs/getting-started.md) | Requirements, standalone `.Git` installation, full consumer example, local test commands |
 | [API Reference](docs/api.md) | Types, functions, zero-based error enums, and known limitations |
 | [Validation & Benchmarks](docs/validation.md) | Numerical contract, `validation/compare.py`, and single-language `blood bench` reference |
 | [Algorithm Specs](docs/algorithms/entropy-topsis.md) | Formulas, complexity, boundary rules, and verified academic citations |
-| [Research Notes](docs/research/README.md) | Bilingual adaptive-ranking reports, 10 figures, whitelisted data, and ecosystem snapshot |
+| [Research Notes](docs/research/README.md) | Bilingual research reports, reproducible figures, public summary datasets, and ecosystem snapshot |
 | [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) | Planned directions and release history (`v0.1.0`, `v0.2.0`) |
 
 ## Project Background

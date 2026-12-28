@@ -30,7 +30,7 @@ class TestBloodModelSite(unittest.TestCase):
     def test_dist_audit_passes_cleanly(self) -> None:
         res = audit_dist.audit_dist(self.dist_dir, "/BloodModel")
         self.assertEqual(res["status"], "PASS", msg=f"Audit issues: {res['issues']}")
-        self.assertGreaterEqual(res["html_checked"], 17)
+        self.assertGreaterEqual(res["html_checked"], 19)
 
     def test_playground_publication(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -46,7 +46,7 @@ class TestBloodModelSite(unittest.TestCase):
             self.assertEqual(audit["issues"], [])
             for page, query in [("index.html", ""), ("zh/index.html", "?lang=zh")]:
                 doc = (dist / page).read_text(encoding="utf-8")
-                self.assertEqual(doc.count(f'href="/BloodModel/playground/{query}"'), 2)
+                self.assertEqual(doc.count(f'href="/BloodModel/playground/{query}"'), 3)
 
             target = dist / "playground"
             doc = (target / "index.html").read_text(encoding="utf-8")
@@ -70,6 +70,7 @@ class TestBloodModelSite(unittest.TestCase):
             "/examples/",
             "/research/",
             "/articles/",
+            "/articles/spreadsheet-to-blood/",
             "/articles/sorting-a-million-scores-in-blood/",
             "/about/",
         ]:
@@ -119,13 +120,29 @@ class TestBloodModelSite(unittest.TestCase):
         self.assertIn("BloodModel was initiated by", about_en)
         self.assertIn("multi-criteria decision making, numerical reliability, and reproducible cross-language research.", about_en)
 
+    def test_spreadsheet_article_content_and_assets(self) -> None:
+        en_html = (self.dist_dir / "articles/spreadsheet-to-blood/index.html").read_text(encoding="utf-8")
+        zh_html = (self.dist_dir / "zh/articles/spreadsheet-to-blood/index.html").read_text(encoding="utf-8")
+        self.assertIn("From a Spreadsheet to Reproducible Blood Code in the Browser", en_html)
+        self.assertIn("同一组数据，为什么换个权重第一名就变了？", zh_html)
+        self.assertIn("/BloodModel/assets/showcase/playground-en-desktop.png", en_html)
+        self.assertIn("/BloodModel/assets/showcase/playground-zh-desktop.png", zh_html)
+        self.assertIn("https://github.com/snkh0111", en_html)
+        self.assertIn("https://github.com/snkh0111", zh_html)
+        self.assertNotIn("completely reverses", en_html)
+        self.assertNotIn("完全反转", zh_html)
+        self.assertIn("AI tools assisted with drafting and editing this article.", en_html)
+        self.assertIn("AI 工具辅助了本文的起草与编辑。", zh_html)
+
     def test_sitemap_and_robots_subpath(self) -> None:
         robots = (self.dist_dir / "robots.txt").read_text(encoding="utf-8")
         sitemap = (self.dist_dir / "sitemap.xml").read_text(encoding="utf-8")
         self.assertIn("https://snkh0111.github.io/BloodModel/sitemap.xml", robots)
+        self.assertIn("https://snkh0111.github.io/BloodModel/articles/spreadsheet-to-blood/", sitemap)
+        self.assertIn("https://snkh0111.github.io/BloodModel/zh/articles/spreadsheet-to-blood/", sitemap)
         self.assertIn("https://snkh0111.github.io/BloodModel/articles/sorting-a-million-scores-in-blood/", sitemap)
         self.assertIn("https://snkh0111.github.io/BloodModel/zh/articles/sorting-a-million-scores-in-blood/", sitemap)
-        self.assertEqual(len(re.findall(r"<loc>", sitemap)), 16)
+        self.assertEqual(len(re.findall(r"<loc>", sitemap)), 18)
 
 
 if __name__ == "__main__":

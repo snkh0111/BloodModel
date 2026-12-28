@@ -13,7 +13,7 @@
 Paste your data, compare alternatives, and generate runnable Blood code.  
 Calculations run locally in your browser through WebAssembly — no installation or sign-in required.
 
-**[Launch Playground](https://snkh0111.github.io/BloodModel/playground/)** · [Equipment Selection Tutorial](docs/tutorials/equipment-selection.md) · [Project Website](https://snkh0111.github.io/BloodModel/) · [简体中文](README.zh-CN.md)
+**[Launch Playground](https://snkh0111.github.io/BloodModel/playground/)** · [Engineering Article](https://snkh0111.github.io/BloodModel/articles/spreadsheet-to-blood/) · [Equipment Selection Tutorial](docs/tutorials/equipment-selection.md) · [Project Website](https://snkh0111.github.io/BloodModel/) · [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/snkh0111/BloodModel/actions/workflows/ci.yml/badge.svg)](https://github.com/snkh0111/BloodModel/actions/workflows/ci.yml)
 [![Latest Release](https://img.shields.io/github/v/release/snkh0111/BloodModel)](https://github.com/snkh0111/BloodModel/releases/latest)
@@ -54,7 +54,7 @@ A compact synthetic teaching example (`validation/case.csv`) evaluates three dev
 | B | 75 | 130 |
 | C | 90 | 140 |
 
-Different weighting assumptions produce completely different rankings on the exact same data:
+Different weighting assumptions produce very different rankings on the exact same data:
 
 | Weighting Scheme | Weights `[Performance, Cost]` | Scores `[A, B, C]` | Ranks `[A, B, C]` |
 |:---|:---|:---|:---|
@@ -150,6 +150,7 @@ In a controlled Windows 11 study (`1,280` synthetic timings, `560` TOPSIS rankin
 | Guide | Contents |
 |---|---|
 | [Project Website](https://snkh0111.github.io/BloodModel/) | Bilingual documentation portal, interactive sorting explorer, and technical articles |
+| [Engineering Article: Spreadsheet to Blood](https://snkh0111.github.io/BloodModel/articles/spreadsheet-to-blood/) | How the 43 KiB zero-import WebAssembly module runs Entropy-TOPSIS in a browser Web Worker |
 | [Equipment Selection Tutorial](docs/tutorials/equipment-selection.md) | Step-by-step Entropy-TOPSIS vs. manual weights walkthrough and Blood code reproduction |
 | [Getting Started](docs/getting-started.md) | Requirements, standalone `.Git` installation, full consumer example, local test commands |
 | [API Reference](docs/api.md) | Types, functions, zero-based error enums, and known limitations |

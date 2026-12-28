@@ -52,6 +52,80 @@ WHITELISTED_ADAPTIVE_FIGURES = [
     "07_production_before_after.svg",
 ]
 
+WHITELISTED_SHOWCASE_IMAGES = [
+    "playground-en-desktop.png",
+    "playground-zh-desktop.png",
+    "playground-code-gen.png",
+    "playground-results-visual.png",
+    "playground-mobile.png",
+]
+
+ARTICLES: list[dict[str, Any]] = [
+    {
+        "slug": "spreadsheet-to-blood",
+        "publish_date": "2026-12-28",
+        "en_source": "spreadsheet-to-blood-en.md",
+        "zh_source": "spreadsheet-to-blood-zh-CN.md",
+        "eyebrow_en": "Engineering Article · WebAssembly & Reproducibility",
+        "eyebrow_zh": "技术文章 · 决策分析与 WebAssembly",
+        "card_meta_en": "2026-12-28 · Author: snkh0111 · Blood 0.0.23 · WebAssembly · ABI v1",
+        "card_meta_zh": "2026-12-28 · 作者：snkh0111 · Blood 0.0.23 · WebAssembly · 本地计算",
+        "summary_en": (
+            "How BloodModel turns a spreadsheet decision matrix into reproducible native Blood code "
+            "via a 44,278-byte (43.24 KiB uncompressed) zero-import WebAssembly module running inside "
+            "an isolated browser Web Worker, with full numerical validation and explicit limitations."
+        ),
+        "summary_zh": (
+            "从三台设备的选型案例出发，说明为什么换个权重第一名就会易主（且不构成完全逆序），"
+            "并介绍如何用 44,278 字节（未压缩 43.24 KiB）零导入 Blood WebAssembly 模块在浏览器本地完成计算与代码生成。"
+        ),
+        "meta_desc_en": (
+            "How a 43 KiB zero-import WebAssembly module compiled from native Blood 0.0.23 powers "
+            "reproducible multi-criteria decision analysis inside a browser Web Worker."
+        ),
+        "meta_desc_zh": (
+            "用同一组三设备数据解析熵权 TOPSIS 与主观赋权为何得出不同第一名，并拆解 Blood 0.0.23 "
+            "零导入 WebAssembly 模块在浏览器 Web Worker 中的本地计算与原生复算流程。"
+        ),
+        "tutorial_en": f"{REPO_URL}/blob/main/docs/tutorials/equipment-selection.md",
+        "tutorial_zh": f"{REPO_URL}/blob/main/docs/tutorials/equipment-selection.zh-CN.md",
+        "show_playground_cta": True,
+        "show_research_link": False,
+    },
+    {
+        "slug": "sorting-a-million-scores-in-blood",
+        "publish_date": PUBLISH_DATE,
+        "en_source": "sorting-a-million-scores-en.md",
+        "zh_source": "sorting-a-million-scores-zh-CN.md",
+        "eyebrow_en": "Technical Article · Performance Study",
+        "eyebrow_zh": "技术文章 · 性能实证",
+        "card_meta_en": f"{PUBLISH_DATE} · Author: snkh0111 · Blood 0.0.23 / 0.0.24 · Windows 11 x86-64",
+        "card_meta_zh": f"{PUBLISH_DATE} · 作者：snkh0111 · Blood 0.0.23 / 0.0.24 · Windows 11 x86-64",
+        "summary_en": (
+            "An engineering breakdown of indirect u64 index sorting over 1,000,000 finite f64 TOPSIS "
+            "scores in Blood 0.0.24: standard-library source mechanics, paired geometric-mean speedups, "
+            "real TOPSIS ranking-phase timings, peak memory trade-offs, and monotone regressions."
+        ),
+        "summary_zh": (
+            "从 TOPSIS 百万方案间接索引排序瓶颈出发，对照 Blood 0.0.24 官方标准库源码拆解 sort_by、"
+            "sort_unstable_by 与 sort_by_key 的实现机制，并给出 1,280 条合成计时、560 条真实 TOPSIS "
+            "排名阶段计时与 150 条独立进程峰值内存探测的完整得失分析。"
+        ),
+        "meta_desc_en": (
+            "Controlled Windows 11 empirical study of indirect u64 index sorting over 1,000,000 finite "
+            "f64 TOPSIS scores in Blood 0.0.24: speedups, memory trade-offs, and regressions."
+        ),
+        "meta_desc_zh": (
+            "面向 Blood 0.0.24 百万有限 f64 分数间接索引排序的受控实证研究："
+            "431.35 ms 到 29.00 ms 的加速机制、峰值内存权衡与有序回退。"
+        ),
+        "tutorial_en": "",
+        "tutorial_zh": "",
+        "show_playground_cta": False,
+        "show_research_link": True,
+    },
+]
+
 # ---------------------------------------------------------------------------
 # Data loading directly from audited public CSVs (single source of truth)
 # ---------------------------------------------------------------------------
@@ -395,6 +469,20 @@ def render_markdown_article(md_text: str, base: str, ui_lang: str) -> tuple[str,
             out.append(f"<ol>{''.join(items)}</ol>")
             continue
 
+        # Blockquote (> ...)
+        if stripped.startswith(">"):
+            q_blocks: list[list[str]] = [[]]
+            while i < len(lines) and lines[i].strip().startswith(">"):
+                q_line = re.sub(r"^>\s?", "", lines[i].strip())
+                if q_line:
+                    q_blocks[-1].append(q_line)
+                elif q_blocks[-1]:
+                    q_blocks.append([])
+                i += 1
+            q_html = "".join(f"<p>{render_inline(' '.join(blk))}</p>" for blk in q_blocks if blk)
+            out.append(f"<blockquote>{q_html}</blockquote>")
+            continue
+
         # Disclosure italic block at bottom
         if stripped.startswith("*") and stripped.endswith("*") and not stripped.startswith("**") and ("Disclosure:" in stripped or "透明说明：" in stripped):
             inner = stripped[1:-1]
@@ -408,7 +496,7 @@ def render_markdown_article(md_text: str, base: str, ui_lang: str) -> tuple[str,
         while (
             i < len(lines)
             and lines[i].strip()
-            and not lines[i].strip().startswith(("#", "- ", "```", "|", "---", "!["))
+            and not lines[i].strip().startswith(("#", "- ", "```", "|", "---", "![", ">"))
             and not re.match(r"^\d+\.\s+", lines[i].strip())
         ):
             para_lines.append(lines[i].strip())
@@ -727,10 +815,10 @@ def page_shell(
         <div>
           <h2 class="footer-heading">{"研究与文章" if is_zh else "Research"}</h2>
           <ul class="footer-list">
+            <li><a href="{base}{"/zh/articles/" if is_zh else "/articles/"}">{"全部技术文章" if is_zh else "Engineering Articles"}</a></li>
+            <li><a href="{base}{"/zh/articles/spreadsheet-to-blood/" if is_zh else "/articles/spreadsheet-to-blood/"}">{"从表格到可复算 Blood 代码" if is_zh else "Spreadsheet to Blood"}</a></li>
             <li><a href="{base}{"/zh/research/" if is_zh else "/research/"}">{"性能研究与交互图表" if is_zh else "Performance Studies"}</a></li>
             <li><a href="{base}{"/zh/articles/sorting-a-million-scores-in-blood/" if is_zh else "/articles/sorting-a-million-scores-in-blood/"}">{"百万级排序实证文章" if is_zh else "Sorting a Million Scores"}</a></li>
-            <li><a href="{REPO_URL}/blob/main/docs/research/README.md" target="_blank" rel="noopener noreferrer">{"研究笔记索引" if is_zh else "Research Notes Index"}</a></li>
-            <li><a href="{REPO_URL}/blob/main/docs/research/reproduction.md" target="_blank" rel="noopener noreferrer">{"独立复现指南" if is_zh else "Reproduction Guide"}</a></li>
           </ul>
         </div>
 
@@ -953,7 +1041,37 @@ def build_home_body(base: str, lang: str, playground: bool = False) -> str:
     </div>
   </section>"""
 
-    return hero_html + quick_section + cap_section + research_section
+    latest_pg_btn = ""
+    if playground:
+        latest_pg_btn = (
+            f'<a class="btn btn-secondary" href="{playground_url(base, lang)}">'
+            f'{"在线体验" if is_zh else "Try the Playground"}</a>'
+        )
+    latest_article_section = f"""
+  <section class="section section-tight">
+    <div class="container">
+      <article class="panel" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:1.25rem">
+        <div style="flex:1 1 28rem;min-inline-size:0">
+          <span class="eyebrow">{"最新技术文章 · 2026-12-28" if is_zh else "Latest Engineering Article · 2026-12-28"}</span>
+          <h2 style="margin-block-end:0.45rem;font-size:clamp(1.25rem,2.2vw,1.6rem)">
+            <a href="{prefix}/articles/spreadsheet-to-blood/" style="text-decoration:none;color:var(--ink)">
+              {"同一组数据，为什么换个权重第一名就变了？用 Blood 和 WebAssembly 构建在线决策分析工具" if is_zh else "From a Spreadsheet to Reproducible Blood Code in the Browser"}
+            </a>
+          </h2>
+          <p style="margin:0;color:var(--ink-muted);font-size:0.95rem">
+            {"以三台设备的合成教学案例拆解熵权 TOPSIS 与主观赋权差异，并介绍 44,278 字节（未压缩 43.24 KiB）零导入 WebAssembly 模块如何在浏览器 Web Worker 中本地运行及生成独立复算代码。" if is_zh else "How a 43 KiB zero-import WebAssembly module compiled from native Blood 0.0.23 runs Entropy-TOPSIS in a browser Web Worker and exports reproducible standalone Blood projects."}
+          </p>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:0.65rem;flex-shrink:0">
+          <a class="btn btn-primary" href="{prefix}/articles/spreadsheet-to-blood/">{"阅读文章" if is_zh else "Read Article"}</a>
+          {latest_pg_btn}
+          <a class="btn btn-ghost" href="{prefix}/articles/">{"全部文章" if is_zh else "All Articles"}</a>
+        </div>
+      </article>
+    </div>
+  </section>"""
+
+    return hero_html + latest_article_section + quick_section + cap_section + research_section
 
 
 def build_getting_started_body(base: str, lang: str) -> str:
@@ -1243,67 +1361,120 @@ def build_research_body(base: str, lang: str) -> str:
   </section>"""
 
 
-def build_articles_index_body(base: str, lang: str) -> str:
+def build_articles_index_body(base: str, lang: str, article_titles: dict[str, dict[str, str]], playground: bool = False) -> str:
     is_zh = lang == "zh"
-    en_href = f"{base}/articles/sorting-a-million-scores-in-blood/"
-    zh_href = f"{base}/zh/articles/sorting-a-million-scores-in-blood/"
-    primary_href = zh_href if is_zh else en_href
-    secondary_href = en_href if is_zh else zh_href
+    cards: list[str] = []
+    for art in ARTICLES:
+        slug = art["slug"]
+        en_href = f"{base}/articles/{slug}/"
+        zh_href = f"{base}/zh/articles/{slug}/"
+        primary_href = zh_href if is_zh else en_href
+        secondary_href = en_href if is_zh else zh_href
+        title = article_titles[slug][lang]
+        meta = art["card_meta_zh"] if is_zh else art["card_meta_en"]
+        summary = art["summary_zh"] if is_zh else art["summary_en"]
+        pg_btn = ""
+        if playground and art.get("show_playground_cta"):
+            pg_btn = (
+                f'<a class="btn btn-secondary" href="{playground_url(base, lang)}">'
+                f'{"在线体验" if is_zh else "Try the Playground"}</a>'
+            )
+        cards.append(f"""
+      <article class="panel" style="margin-block:1.5rem">
+        <div style="font-family:var(--font-mono);font-size:0.78rem;color:var(--ink-faint);margin-block-end:0.45rem">
+          {html.escape(meta)}
+        </div>
+        <h2 style="margin-block-start:0;border:0;padding:0">
+          <a href="{primary_href}" style="text-decoration:none;color:var(--ink)">
+            {html.escape(title)}
+          </a>
+        </h2>
+        <p style="color:var(--ink-muted)">
+          {html.escape(summary)}
+        </p>
+        <div style="display:flex;flex-wrap:wrap;gap:0.75rem;align-items:center">
+          <a class="btn btn-primary" href="{primary_href}">{"阅读正文" if is_zh else "Read Article"}</a>
+          {pg_btn}
+          <a class="btn btn-ghost" href="{secondary_href}">{"English Version" if is_zh else "阅读简体中文版"}</a>
+        </div>
+      </article>""")
+
     return f"""
   <section class="section">
     <div class="container prose">
       <span class="eyebrow">{"技术文章" if is_zh else "Technical Articles"}</span>
-      <h1>{"工程实证与性能剖析文章" if is_zh else "First-Party Technical Publishing"}</h1>
+      <h1>{"工程实证与性能剖析文章" if is_zh else "First-Party Engineering Articles"}</h1>
       <p class="lead">
         {"所有文章均以 BloodModel 公开源码、验证基准与脱敏聚合数据为依据，提供中英文独立版本并可从仓库完全复现。" if is_zh else "Technical articles grounded directly in BloodModel's public source code, numerical validation suite, and whitelisted benchmark datasets."}
       </p>
-
-      <article class="panel" style="margin-block:1.5rem">
-        <div style="font-family:var(--font-mono);font-size:0.78rem;color:var(--ink-faint);margin-block-end:0.45rem">
-          {PUBLISH_DATE} · {"作者：" if is_zh else "Author: "}snkh0111 · {"Blood 0.0.23 / 0.0.24 · Windows 11 x86-64" if is_zh else "Blood 0.0.23 / 0.0.24 · Windows 11 x86-64"}
-        </div>
-        <h2 style="margin-block-start:0;border:0;padding:0">
-          <a href="{primary_href}" style="text-decoration:none;color:var(--ink)">
-            {"我用 Blood 写了一个数学建模库，然后发现百万级间接排序可以快 14 倍" if is_zh else "Sorting a Million Scores in Blood: From 431 ms to 29 ms"}
-          </a>
-        </h2>
-        <p style="color:var(--ink-muted)">
-          {"从 TOPSIS 百万方案间接索引排序瓶颈出发，对照 Blood 0.0.24 官方标准库源码拆解 sort_by、sort_unstable_by 与 sort_by_key 的实现机制，并给出 1,280 条合成计时、560 条真实 TOPSIS 排名阶段计时与 150 条独立进程峰值内存探测的完整得失分析。" if is_zh else "An engineering breakdown of indirect u64 index sorting over 1,000,000 finite f64 TOPSIS scores in Blood 0.0.24: standard-library source mechanics, paired geometric-mean speedups, real TOPSIS ranking-phase timings, peak memory trade-offs, and monotone regressions."}
-        </p>
-        <div style="display:flex;flex-wrap:wrap;gap:0.75rem;align-items:center">
-          <a class="btn btn-primary" href="{primary_href}">{"阅读正文" if is_zh else "Read Article"}</a>
-          <a class="btn btn-ghost" href="{secondary_href}">{"English Version" if is_zh else "阅读简体中文版"}</a>
-        </div>
-      </article>
+      {"".join(cards)}
     </div>
   </section>"""
 
 
-def build_article_page_body(base: str, lang: str, title: str, article_html: str) -> str:
+def build_article_page_body(
+    base: str,
+    lang: str,
+    article: dict[str, Any],
+    title: str,
+    article_html: str,
+    playground: bool = False,
+) -> str:
     is_zh = lang == "zh"
+    slug = article["slug"]
+    prefix = f"{base}/zh" if is_zh else base
     alt_href = (
-        f"{base}/articles/sorting-a-million-scores-in-blood/"
+        f"{base}/articles/{slug}/"
         if is_zh
-        else f"{base}/zh/articles/sorting-a-million-scores-in-blood/"
+        else f"{base}/zh/articles/{slug}/"
     )
-    about_href = f"{base}/zh/about/" if is_zh else f"{base}/about/"
-    research_href = f"{base}/zh/research/" if is_zh else f"{base}/research/"
+    articles_href = f"{prefix}/articles/"
+    home_href = f"{prefix}/"
+    about_href = f"{prefix}/about/"
+    research_href = f"{prefix}/research/"
+    eyebrow = article["eyebrow_zh"] if is_zh else article["eyebrow_en"]
+    pub_date = article["publish_date"]
+    tutorial_url = article["tutorial_zh"] if is_zh else article["tutorial_en"]
+
+    extra_meta = []
+    if article.get("show_research_link"):
+        extra_meta.append(f'<span><a href="{research_href}">{"交互式数据图表" if is_zh else "Interactive Charts"}</a></span>')
+    if tutorial_url:
+        extra_meta.append(f'<span><a href="{tutorial_url}" target="_blank" rel="noopener noreferrer">{"完整实战教程" if is_zh else "Full Tutorial"}</a></span>')
+    if playground and article.get("show_playground_cta"):
+        extra_meta.append(f'<span><a href="{playground_url(base, lang)}">{"在线体验" if is_zh else "Try the Playground"}</a></span>')
+
+    bottom_links = [
+        f'<a class="btn btn-secondary" href="{articles_href}">{"← 返回文章列表" if is_zh else "← All Articles"}</a>',
+        f'<a class="btn btn-ghost" href="{home_href}">{"返回官网首页" if is_zh else "Back to Home"}</a>',
+    ]
+    if playground and article.get("show_playground_cta"):
+        bottom_links.insert(0, f'<a class="btn btn-primary" href="{playground_url(base, lang)}">{"在线体验 Playground" if is_zh else "Try the Playground"}</a>')
+    if tutorial_url:
+        bottom_links.append(f'<a class="btn btn-ghost" href="{tutorial_url}" target="_blank" rel="noopener noreferrer">{"配套教程 (GitHub)" if is_zh else "Companion Tutorial (GitHub)"}</a>')
+    if article.get("show_research_link"):
+        bottom_links.append(f'<a class="btn btn-ghost" href="{research_href}">{"交互式数据图表" if is_zh else "Interactive Charts"}</a>')
 
     return f"""
   <article class="section">
     <div class="container prose">
-      <span class="eyebrow">{"技术文章 · 性能实证" if is_zh else "Technical Article · Performance Study"}</span>
+      <span class="eyebrow">{html.escape(eyebrow)}</span>
       <h1>{html.escape(title)}</h1>
 
       <div class="article-meta">
         <span>{"作者：" if is_zh else "Author: "}<a href="{AUTHOR_URL}" target="_blank" rel="noopener noreferrer">snkh0111</a> (<a href="{about_href}">{"关于项目" if is_zh else "About"}</a>)</span>
-        <span>{"发布日期：" if is_zh else "Published: "}{PUBLISH_DATE}</span>
+        <span>{"发布日期：" if is_zh else "Published: "}{pub_date}</span>
         <span>{"项目版本：" if is_zh else "Release: "}BloodModel {RELEASE_TAG}</span>
         <span><a href="{alt_href}">{"English Version" if is_zh else "简体中文版"}</a></span>
-        <span><a href="{research_href}">{"交互式数据图表" if is_zh else "Interactive Charts"}</a></span>
+        <span><a href="{articles_href}">{"文章列表" if is_zh else "All Articles"}</a></span>
+        {"".join(extra_meta)}
       </div>
 
       {article_html}
+
+      <nav class="article-nav" aria-label="{"文章导航" if is_zh else "Article navigation"}">
+        {"".join(bottom_links)}
+      </nav>
     </div>
   </article>"""
 
@@ -1414,6 +1585,11 @@ def build_site(out_dir: Path, base_path: str, playground_dir: Path | None = None
     for fname in WHITELISTED_ADAPTIVE_FIGURES:
         shutil.copy2(REPO_ROOT / "docs" / "research" / "figures" / fname, afig_dst / fname)
 
+    showcase_dst = out_dir / "assets" / "showcase"
+    showcase_dst.mkdir(parents=True, exist_ok=True)
+    for fname in WHITELISTED_SHOWCASE_IMAGES:
+        shutil.copy2(REPO_ROOT / "docs" / "assets" / "showcase" / fname, showcase_dst / fname)
+
     # 3. Export audited CSV data to JSON
     bench_data = build_benchmark_json()
     data_dst = out_dir / "data" / "sorting-benchmark.json"
@@ -1421,10 +1597,16 @@ def build_site(out_dir: Path, base_path: str, playground_dir: Path | None = None
     data_dst.write_text(json.dumps(bench_data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
 
     # 4. Render technical articles
-    en_md = (SITE_ROOT / "content" / "sorting-a-million-scores-en.md").read_text(encoding="utf-8")
-    zh_md = (SITE_ROOT / "content" / "sorting-a-million-scores-zh-CN.md").read_text(encoding="utf-8")
-    en_art_title, en_art_html = render_markdown_article(en_md, base, "en")
-    zh_art_title, zh_art_html = render_markdown_article(zh_md, base, "zh")
+    rendered_articles: dict[str, dict[str, tuple[str, str]]] = {}
+    article_titles: dict[str, dict[str, str]] = {}
+    for art in ARTICLES:
+        slug = art["slug"]
+        en_md = (SITE_ROOT / "content" / art["en_source"]).read_text(encoding="utf-8")
+        zh_md = (SITE_ROOT / "content" / art["zh_source"]).read_text(encoding="utf-8")
+        en_title, en_html = render_markdown_article(en_md, base, "en")
+        zh_title, zh_html = render_markdown_article(zh_md, base, "zh")
+        rendered_articles[slug] = {"en": (en_title, en_html), "zh": (zh_title, zh_html)}
+        article_titles[slug] = {"en": en_title, "zh": zh_title}
 
     software_ld = {
         "@context": "https://schema.org",
@@ -1438,30 +1620,8 @@ def build_site(out_dir: Path, base_path: str, playground_dir: Path | None = None
         "author": {"@type": "Person", "name": "snkh0111", "url": AUTHOR_URL},
     }
 
-    en_article_ld = {
-        "@context": "https://schema.org",
-        "@type": "TechArticle",
-        "headline": en_art_title,
-        "inLanguage": "en",
-        "datePublished": PUBLISH_DATE,
-        "author": {"@type": "Person", "name": "snkh0111", "url": AUTHOR_URL},
-        "mainEntityOfPage": f"{CANONICAL_ORIGIN}{base}/articles/sorting-a-million-scores-in-blood/",
-        "image": f"{CANONICAL_ORIGIN}{base}/assets/brand/bloodmodel-social-preview.png",
-    }
-
-    zh_article_ld = {
-        "@context": "https://schema.org",
-        "@type": "TechArticle",
-        "headline": zh_art_title,
-        "inLanguage": "zh-Hans",
-        "datePublished": PUBLISH_DATE,
-        "author": {"@type": "Person", "name": "snkh0111", "url": AUTHOR_URL},
-        "mainEntityOfPage": f"{CANONICAL_ORIGIN}{base}/zh/articles/sorting-a-million-scores-in-blood/",
-        "image": f"{CANONICAL_ORIGIN}{base}/assets/brand/bloodmodel-social-preview.png",
-    }
-
     # 5. Define and emit all bilingual pages
-    pages = [
+    pages: list[tuple[Any, ...]] = [
         # English
         ("index.html", "en", "home", "/", "/zh/",
          "BloodModel — Mathematical Modeling in Native Blood",
@@ -1486,12 +1646,7 @@ def build_site(out_dir: Path, base_path: str, playground_dir: Path | None = None
         ("articles/index.html", "en", "articles", "/articles/", "/zh/articles/",
          "Technical Articles — BloodModel",
          "First-party technical articles grounded in BloodModel source code and reproducible benchmark datasets.",
-         build_articles_index_body(base, "en"), "website", None, None),
-        ("articles/sorting-a-million-scores-in-blood/index.html", "en", "articles",
-         "/articles/sorting-a-million-scores-in-blood/", "/zh/articles/sorting-a-million-scores-in-blood/",
-         f"{en_art_title} — BloodModel",
-         "Controlled Windows 11 empirical study of indirect u64 index sorting over 1,000,000 finite f64 TOPSIS scores in Blood 0.0.24: speedups, memory trade-offs, and regressions.",
-         build_article_page_body(base, "en", en_art_title, en_art_html), "article", None, en_article_ld),
+         build_articles_index_body(base, "en", article_titles, playground), "website", None, None),
         ("about/index.html", "en", "about", "/about/", "/zh/about/",
          "About — BloodModel",
          "Background, maintainer attribution, engineering principles, and license for BloodModel.",
@@ -1521,17 +1676,53 @@ def build_site(out_dir: Path, base_path: str, playground_dir: Path | None = None
         ("zh/articles/index.html", "zh", "articles", "/zh/articles/", "/articles/",
          "技术文章 — BloodModel",
          "基于 BloodModel 公开源码与可复现基准数据的原创技术文章。",
-         build_articles_index_body(base, "zh"), "website", None, None),
-        ("zh/articles/sorting-a-million-scores-in-blood/index.html", "zh", "articles",
-         "/zh/articles/sorting-a-million-scores-in-blood/", "/articles/sorting-a-million-scores-in-blood/",
-         f"{zh_art_title} — BloodModel",
-         "面向 Blood 0.0.24 百万有限 f64 分数间接索引排序的受控实证研究：431.35 ms 到 29.00 ms 的加速机制、峰值内存权衡与有序回退。",
-         build_article_page_body(base, "zh", zh_art_title, zh_art_html), "article", None, zh_article_ld),
+         build_articles_index_body(base, "zh", article_titles, playground), "website", None, None),
         ("zh/about/index.html", "zh", "about", "/zh/about/", "/about/",
          "关于 BloodModel",
          "BloodModel 项目背景、维护者署名、透明声明与 MIT 开源协议。",
          build_about_body(base, "zh"), "website", None, software_ld),
     ]
+
+    for art in ARTICLES:
+        slug = art["slug"]
+        en_art_title, en_art_html = rendered_articles[slug]["en"]
+        zh_art_title, zh_art_html = rendered_articles[slug]["zh"]
+        en_ld = {
+            "@context": "https://schema.org",
+            "@type": "TechArticle",
+            "headline": en_art_title,
+            "inLanguage": "en",
+            "datePublished": art["publish_date"],
+            "author": {"@type": "Person", "name": "snkh0111", "url": AUTHOR_URL},
+            "mainEntityOfPage": f"{CANONICAL_ORIGIN}{base}/articles/{slug}/",
+            "image": f"{CANONICAL_ORIGIN}{base}/assets/brand/bloodmodel-social-preview.png",
+        }
+        zh_ld = {
+            "@context": "https://schema.org",
+            "@type": "TechArticle",
+            "headline": zh_art_title,
+            "inLanguage": "zh-Hans",
+            "datePublished": art["publish_date"],
+            "author": {"@type": "Person", "name": "snkh0111", "url": AUTHOR_URL},
+            "mainEntityOfPage": f"{CANONICAL_ORIGIN}{base}/zh/articles/{slug}/",
+            "image": f"{CANONICAL_ORIGIN}{base}/assets/brand/bloodmodel-social-preview.png",
+        }
+        pages.append((
+            f"articles/{slug}/index.html", "en", "articles",
+            f"/articles/{slug}/", f"/zh/articles/{slug}/",
+            f"{en_art_title} — BloodModel",
+            art["meta_desc_en"],
+            build_article_page_body(base, "en", art, en_art_title, en_art_html, playground),
+            "article", None, en_ld,
+        ))
+        pages.append((
+            f"zh/articles/{slug}/index.html", "zh", "articles",
+            f"/zh/articles/{slug}/", f"/articles/{slug}/",
+            f"{zh_art_title} — BloodModel",
+            art["meta_desc_zh"],
+            build_article_page_body(base, "zh", art, zh_art_title, zh_art_html, playground),
+            "article", None, zh_ld,
+        ))
 
     emitted_routes: list[str] = []
     for rel, lang, nid, path, alt, ttl, desc, body, ogt, scripts, ld in pages:
@@ -1574,25 +1765,27 @@ def build_site(out_dir: Path, base_path: str, playground_dir: Path | None = None
     write_page(out_dir, "robots.txt", robots)
 
     # sitemap.xml with hreflang alternates
-    url_pairs = [
-        ("/", "/zh/"),
-        ("/getting-started/", "/zh/getting-started/"),
-        ("/algorithms/", "/zh/algorithms/"),
-        ("/examples/", "/zh/examples/"),
-        ("/research/", "/zh/research/"),
-        ("/articles/", "/zh/articles/"),
-        ("/articles/sorting-a-million-scores-in-blood/", "/zh/articles/sorting-a-million-scores-in-blood/"),
-        ("/about/", "/zh/about/"),
+    url_pairs: list[tuple[str, str, str]] = [
+        ("/", "/zh/", PUBLISH_DATE),
+        ("/getting-started/", "/zh/getting-started/", PUBLISH_DATE),
+        ("/algorithms/", "/zh/algorithms/", PUBLISH_DATE),
+        ("/examples/", "/zh/examples/", PUBLISH_DATE),
+        ("/research/", "/zh/research/", PUBLISH_DATE),
+        ("/articles/", "/zh/articles/", ARTICLES[0]["publish_date"]),
+        ("/about/", "/zh/about/", PUBLISH_DATE),
     ]
+    for art in ARTICLES:
+        slug = art["slug"]
+        url_pairs.append((f"/articles/{slug}/", f"/zh/articles/{slug}/", art["publish_date"]))
     sm_entries: list[str] = []
-    for en_p, zh_p in url_pairs:
+    for en_p, zh_p, lastmod in url_pairs:
         en_loc = f"{CANONICAL_ORIGIN}{base}{en_p}"
         zh_loc = f"{CANONICAL_ORIGIN}{base}{zh_p}"
         for loc in (en_loc, zh_loc):
             sm_entries.append(
                 "  <url>\n"
                 f"    <loc>{loc}</loc>\n"
-                f"    <lastmod>{PUBLISH_DATE}</lastmod>\n"
+                f"    <lastmod>{lastmod}</lastmod>\n"
                 f'    <xhtml:link rel="alternate" hreflang="en" href="{en_loc}"/>\n'
                 f'    <xhtml:link rel="alternate" hreflang="zh-Hans" href="{zh_loc}"/>\n'
                 f'    <xhtml:link rel="alternate" hreflang="x-default" href="{en_loc}"/>\n'

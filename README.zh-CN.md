@@ -13,7 +13,7 @@
 粘贴 Excel 数据、对比候选方案、生成可运行的 Blood 代码。  
 计算通过 WebAssembly 在浏览器本地完成，无需安装环境，也无需登录账号。
 
-**[在线体验](https://snkh0111.github.io/BloodModel/playground/?lang=zh)** · [设备选型实战教程](docs/tutorials/equipment-selection.zh-CN.md) · [项目网站](https://snkh0111.github.io/BloodModel/zh/) · [English](README.md)
+**[在线体验](https://snkh0111.github.io/BloodModel/playground/?lang=zh)** · [技术文章](https://snkh0111.github.io/BloodModel/zh/articles/spreadsheet-to-blood/) · [设备选型实战教程](docs/tutorials/equipment-selection.zh-CN.md) · [项目网站](https://snkh0111.github.io/BloodModel/zh/) · [English](README.md)
 
 [![CI](https://github.com/snkh0111/BloodModel/actions/workflows/ci.yml/badge.svg)](https://github.com/snkh0111/BloodModel/actions/workflows/ci.yml)
 [![Latest Release](https://img.shields.io/github/v/release/snkh0111/BloodModel)](https://github.com/snkh0111/BloodModel/releases/latest)
@@ -54,7 +54,7 @@
 | B | 75 | 130 |
 | C | 90 | 140 |
 
-同一组数据在不同赋权假设下会产生截然不同的排名：
+同一组数据在不同赋权假设下会产生显著不同的排名：
 
 | 赋权方式 | 权重 `[性能, 成本]` | 得分 `[A, B, C]` | 排名 `[A, B, C]` |
 |:---|:---|:---|:---|
@@ -150,6 +150,7 @@ Entropy weights [0.435815, 0.564185]  ->  A 0.564185 (#1), B 0.352908 (#3), C 0.
 | 文档 | 内容说明 |
 |---|---|
 | [项目网站](https://snkh0111.github.io/BloodModel/zh/) | 中英文文档入口、交互式排序性能图与原创技术文章 |
+| [技术文章：从表格到可复算 Blood 代码](https://snkh0111.github.io/BloodModel/zh/articles/spreadsheet-to-blood/) | 介绍 43 KiB 零导入 WebAssembly 模块如何在浏览器 Web Worker 中运行熵权 TOPSIS |
 | [设备选型实战教程](docs/tutorials/equipment-selection.zh-CN.md) | 熵权 TOPSIS 与主观赋权对比推导及独立复算步骤 |
 | [快速开始](docs/getting-started.md) | 环境要求、独立项目 `.Git` 接入、完整示例与本地测试命令 |
 | [API 参考](docs/api.md) | 核心类型、函数签名、0 基错误枚举与已知局限 |

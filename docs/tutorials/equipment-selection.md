@@ -118,7 +118,7 @@ Resulting entropy, divergence, and weights (computed with Python `Decimal(prec=5
 Sum of divergence: $\sum (1 - e_j) = 0.965133920711$.
 
 **Why Cost receives the higher weight (0.564185 vs. 0.435815):**
-Normalized **Performance** values (`0, 0.5, 1`) are evenly spaced, giving higher entropy (less concentration). Normalized **Cost** values (`1, 0.25, 0`) are skewed toward the extremes, giving lower entropy and therefore higher dispersion weight.
+Normalized **Performance** values (`0, 0.5, 1`) are evenly spaced, giving higher entropy (less concentration). Normalized **Cost** values (`1, 0.25, 0`) are more concentrated on a single option (proportions `0.8, 0.2, 0`), giving lower entropy and therefore higher dispersion weight.
 
 ---
 
@@ -154,7 +154,7 @@ Note that BloodModel always reports `ranks` in the **original input row order** 
 
 ---
 
-## 8. Ranking Reversal with Manual Weights
+## 8. Ranking Sensitivity with Manual Weights
 
 To show how sensitive rankings are to weight assumptions, compare three weighting schemes on the exact same normalized matrix:
 
@@ -186,7 +186,7 @@ Ranks in **original row order**: **`[1, 3, 1]`** (A and C tie for Rank 1; compet
 | Scenario B: Manual weights | `[0.700000, 0.300000]` | `[3, 2, 1]` | C |
 | Cross-ref: Equal weights | `[0.500000, 0.500000]` | `[1, 3, 1]` | A & C (tie) |
 
-Switching from entropy weights to manual weights `[0.7, 0.3]` completely reverses the ranking from `[1, 3, 2]` to `[3, 2, 1]`. Neither ranking is mathematically "wrong"—they answer different questions.
+With a 70% weight on performance (`[0.7, 0.3]`), **C** becomes the preferred option, while **A** falls from first to third place and **B** rises from third to second place (`[1, 3, 2]` with order `A > C > B` shifts to `[3, 2, 1]` with order `C > B > A`). Note that this is not a complete reversal of the entropy ranking, because **C** remains ahead of **B** in both results. Neither ranking is mathematically "wrong"—they answer different questions.
 
 ---
 
@@ -196,7 +196,7 @@ When exporting results from the BloodModel Playground as CSV or TSV:
 
 - **UTF-8 BOM (`\uFEFF`):** Included in CSV downloads so Microsoft Excel opens Unicode alternative and criterion names without garbled encoding.
 - **Formula injection guard:** Text fields beginning with `=`, `+`, `@`, `-` (including full-width equivalents or characters preceded by whitespace/invisible formatting characters) or control characters are prefixed with a leading single quote (`'`) so spreadsheets treat them as literal text rather than executable formulas.
-- **Excel 15-digit precision limit:** Excel stores IEEE 754 doubles with at most 15 significant decimal digits when parsing CSV numbers. If you need bit-exact reproducibility, do not round-trip numbers through Excel; use the generated Blood project (which prints exact IEEE 754 `u64` bit patterns via `std.f64.to_bits`).
+- **Excel 15-digit precision limit:** Excel truncates parsed CSV numbers to 15 significant decimal digits (losing the 16th–17th digits of IEEE 754 doubles). If you need bit-exact reproducibility, do not round-trip numbers through Excel; use the generated Blood project (which prints exact IEEE 754 `u64` bit patterns via `std.f64.to_bits`).
 
 ---
 

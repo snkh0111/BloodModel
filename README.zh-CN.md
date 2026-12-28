@@ -116,6 +116,10 @@ Entropy weights [0.435815, 0.564185]  ->  A 0.564185 (#1), B 0.352908 (#3), C 0.
 
 使用 `main` 分支源码时，可调用 `mcdm.critic_weights(normalized)?` 或 `mcdm.critic_topsis(matrix)?`。设备案例的性能、成本权重分别为 0.489996 和 0.510004，A、B、C 得分为 0.510004、0.378120、0.489996，排序仍为 A、C、B。详见[接口、边界与复算命令](docs/algorithms/critic-design.zh-CN.md)。v0.2.0 标签和在线工作台暂不包含这些接口。
 
+## 组合赋权（开发分支）
+
+使用 `main` 分支源码时，可通过 `mcdm.combine_weights_linear`、`mcdm.combine_weights_geometric`、`mcdm.combine_weights_alpha` 或 `mcdm.combined_topsis` 聚合手动、等权、熵权、CRITIC 以及通过一致性检查的 AHP 权重来源。运行 `blood run combined_procurement.main` 查看四设备 AHP + Entropy + CRITIC 组合教学案例。详见[组合赋权公式、零权重规则、错误类型与复算命令](docs/algorithms/combined-weighting.zh-CN.md)。组合赋权、AHP 与 CRITIC 均为 `main` 分支能力；v0.2.0 标签和在线工作台暂不包含这些接口。
+
 ## 应用案例
 
 | 案例 | 场景与数据说明 | 方法 | 源码与运行命令 |
@@ -123,6 +127,7 @@ Entropy weights [0.435815, 0.564185]  ->  A 0.564185 (#1), B 0.352908 (#3), C 0.
 | `equipment` | 固定验证基准（`validation/case.csv`，3 设备 × 2 指标） | 等权与 Entropy-TOPSIS | [`examples/equipment`](examples/equipment/equipment.blood) · `blood run equipment.main` |
 | `supplier` | **合成教学数据**（6 供应商 × 5 指标） | 等权、偏好权重与 Entropy-TOPSIS | [`examples/supplier`](examples/supplier/README.md) · `blood run supplier.main` |
 | `sustainability` | **合成教学数据**（6 城市 × 6 指标） | 等权与 Entropy-TOPSIS | [`examples/sustainability`](examples/sustainability/README.md) · `blood run sustainability.main` |
+| `combined_procurement` | **合成教学数据**（4 设备 × 4 指标，复用 AHP 案例） | AHP + Entropy + CRITIC 线性与几何组合 | [`examples/combined_procurement`](examples/combined_procurement/main.blood) · `blood run combined_procurement.main` |
 
 ## 数值可靠性
 
@@ -133,7 +138,7 @@ Entropy weights [0.435815, 0.564185]  ->  A 0.564185 (#1), B 0.352908 (#3), C 0.
 <sub>\* 口径说明：`2.671×` 配对几何平均加速（`295.50 → 113.23 ms`，95% t-CI `[2.493, 2.862]`，`10` 轮独立进程）是 BloodModel 自适应排序（`0.2.0`）相对自身原 `sort_by` 实现的对比——**并非**相对 Rust 或 NumPy 的加速，且**不包含**在 `v0.1.0` 发布标签中。独立 Linux 物理机性能复现尚待完成。详见[方法与局限性](docs/research/adaptive-ranking.zh-CN.md#12-局限性)。</sub>
 
 - 独立 80 位 Python `Decimal` 参考验证（`validation/compare.py`）：**301 个用例**、**147,964 项检查**、**0 失败**、**276/276 排名精确一致**。
-- **66 项自动化 Blood 测试**（`v0.1.0` 为 `58` 项）通过 VM 与原生双引擎，双平台 CI（`ubuntu-24.04`、`windows-2022`）持续验证。
+- **118 项自动化 Blood 测试**（`v0.1.0` 为 `58` 项）通过 VM 与原生双引擎，双平台 CI（`ubuntu-24.04`、`windows-2022`）持续验证。
 - 采用 Neumaier 补偿求和、精确 2 的幂次缩放、防溢出权重归一化、近均匀熵双路径抗抵消保护及 0 基类型化错误枚举。
 - 数值验证覆盖既定用例与容差契约，**并非**对所有可能浮点输入的形式化零误差证明。详见 [docs/validation.md](docs/validation.md)。
 
@@ -164,6 +169,7 @@ Entropy weights [0.435815, 0.564185]  ->  A 0.564185 (#1), B 0.352908 (#3), C 0.
 | [API 参考](docs/api.md) | 核心类型、函数签名、0 基错误枚举与已知局限 |
 | [验证与基准](docs/validation.md) | 数值稳定性契约、`validation/compare.py` 与 `blood bench` 单语言参考 |
 | [算法规格](docs/algorithms/entropy-topsis.md) | 数学公式、复杂度、边界条件与经核实参考文献 |
+| [组合赋权](docs/algorithms/combined-weighting.zh-CN.md) | 多来源线性与几何组合、零权重语义、常数列处理、AHP 一致性检查、错误与复算 |
 | [研究笔记](docs/research/README.md) | 中英文研究报告、可复现图表、公开汇总数据集与生态调研 |
 | [路线图](ROADMAP.md) · [变更日志](CHANGELOG.md) | 技术规划与版本变更记录（`v0.1.0`、`v0.2.0`） |
 

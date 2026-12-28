@@ -1,0 +1,214 @@
+namespace combined_procurement
+
+// Synthetic equipment procurement reused from the AHP example.
+// Columns: Performance (+), Price (-, kUSD), Uptime (+, %), Energy (-, kWh/day).
+priv fn equipment() -> mcdm.DecisionMatrix {
+    mcdm.DecisionMatrix {
+        rows: 4, cols: 4, directions: [.Benefit, .Cost, .Benefit, .Cost],
+        values: [
+            87.0, 36.0, 99.4,  9.0,
+            94.0, 47.0, 99.7, 11.0,
+            81.0, 32.0, 98.9,  7.0,
+            90.0, 43.0, 99.9, 10.0
+        ]
+    }
+}
+
+priv fn judgments() -> mcdm.JudgmentMatrix {
+    mcdm.JudgmentMatrix {
+        size: 4,
+        values: [
+            1.0, 2.0, 0.5, 5.0,
+            0.5, 1.0, 1.0 / 3.0, 2.0,
+            2.0, 3.0, 1.0, 7.0,
+            0.2, 0.5, 1.0 / 7.0, 1.0
+        ]
+    }
+}
+
+pub fn fmt6(x: f64) -> str {
+    let scaled = std.f64.round(x * 1000000.0).to_u64()
+    let int_part = scaled / 1000000
+    let digits = "${scaled % 1000000}"
+    let s = "$int_part."
+    for _ in digits.len()..6u64 { s.push("0") }
+    s.push(digits)
+    s
+}
+
+priv fn vector_line(label: str, v: Vec<f64>) -> str {
+    let s = "$label"
+    for x in v {
+        s.push(" ")
+        s.push(fmt6(x))
+    }
+    s.push("\n")
+    s
+}
+
+priv fn result_line(r: mcdm.CombinedTopsisResult) -> str {
+    let s = "weights["
+    for j in 0..r.combined.weights.len() {
+        if j > 0 { s.push(", ") }
+        s.push(fmt6(r.combined.weights[j]))
+    }
+    s.push("]  scores[")
+    let names = ["A", "B", "C", "D"]
+    for i in 0..4u64 {
+        if i > 0 { s.push(", ") }
+        s.push("${names[i]}=")
+        s.push(fmt6(r.evaluation.scores[i]))
+        s.push("(#${r.evaluation.ranks[i]})")
+    }
+    s.push("]\n")
+    s
+}
+
+priv fn pair_sweep(title: str, d: mcdm.DecisionMatrix, first: Vec<f64>, second: Vec<f64>,
+    method: mcdm.AggregationMethod) -> str fails { mcdm.MatrixError, mcdm.WeightingError, mcdm.TopsisError } {
+    let values = Vec.with_capacity<f64>(8)
+    for j in 0..4u64 { values.push(first[j]) }
+    for j in 0..4u64 { values.push(second[j]) }
+    let sources = mcdm.WeightMatrix { sources: 2, criteria: 4, values: move values }
+    let alphas = [0.0f64, 0.25, 0.5, 0.75, 1.0]
+    let tags = ["0", "0.25", "0.50", "0.75", "1"]
+    let s = "$title\n"
+    for k in 0..5u64 {
+        let a = alphas[k]
+        let r = mcdm.combined_topsis(d, sources, method, [a, 1.0 - a])?
+        s.push("  alpha=${tags[k]}  coeff=${fmt6(r.combined.coefficients[0])}/${fmt6(r.combined.coefficients[1])}  ")
+        s.push(result_line(r))
+    }
+    s
+}
+
+priv fn triple_case(title: str, d: mcdm.DecisionMatrix, ahp: Vec<f64>, entropy: Vec<f64>,
+    critic: Vec<f64>, coefficients: Vec<f64>, method: mcdm.AggregationMethod) -> str fails {
+    mcdm.MatrixError, mcdm.WeightingError, mcdm.TopsisError } {
+    let values = Vec.with_capacity<f64>(12)
+    for j in 0..4u64 { values.push(ahp[j]) }
+    for j in 0..4u64 { values.push(entropy[j]) }
+    for j in 0..4u64 { values.push(critic[j]) }
+    let sources = mcdm.WeightMatrix { sources: 3, criteria: 4, values: move values }
+    let r = mcdm.combined_topsis(d, sources, method, coefficients)?
+    let s = "$title  coeff"
+    for c in r.combined.coefficients {
+        s.push(" ")
+        s.push(fmt6(c))
+    }
+    s.push("  ")
+    s.push(result_line(r))
+    s
+}
+
+pub fn main() fails { std.sys.IoError, mcdm.MatrixError, mcdm.WeightingError, mcdm.TopsisError, mcdm.AhpError, mcdm.CriticError } {
+    let d = equipment()
+    let j = judgments()
+    let ahp = mcdm.ahp_weights(j)?
+    let a = mcdm.ahp_checked_weights(ahp)?
+    let z = mcdm.normalize(d)?
+    let ew = mcdm.entropy_weights(z)?
+    let cw = mcdm.critic_weights(z)?
+    let e = ew.weights.clone()
+    let c = cw.weights.clone()
+    let out = "Equipment procurement: multi-source weighting (synthetic teaching data)\n"
+    out.push("\nBase weights (original criterion order: Performance, Price, Uptime, Energy)\n")
+    out.push(vector_line("  AHP       ", a))
+    out.push(vector_line("  Entropy   ", e))
+    out.push(vector_line("  CRITIC    ", c))
+    let status = match ahp.status {
+        .Passed => "Passed",
+        .Failed => "Failed",
+        .NotApplicable => "NotApplicable",
+    }
+    out.push("  AHP status=$status iterations=${ahp.iterations} lambda=${ahp.lambda_max} CR=${ahp.consistency_ratio ?? -1.0}\n")
+    let ahp_only = mcdm.ahp_topsis(d, j)?
+    let ewm_only = mcdm.entropy_topsis(d)?
+    let critic_only = mcdm.critic_topsis(d)?
+    let out_names = ["A", "B", "C", "D"]
+    out.push("\nSingle-source TOPSIS (scores and ranks)\n")
+    out.push("  AHP      ")
+    for i in 0..4u64 { out.push(" ${out_names[i]}=${fmt6(ahp_only.evaluation.scores[i])}(#${ahp_only.evaluation.ranks[i]})") }
+    out.push("\n  Entropy  ")
+    for i in 0..4u64 { out.push(" ${out_names[i]}=${fmt6(ewm_only.evaluation.scores[i])}(#${ewm_only.evaluation.ranks[i]})") }
+    out.push("\n  CRITIC   ")
+    for i in 0..4u64 { out.push(" ${out_names[i]}=${fmt6(critic_only.evaluation.scores[i])}(#${critic_only.evaluation.ranks[i]})") }
+    out.push("\n")
+    out.push("\n")
+    out.push(pair_sweep("AHP + Entropy: linear combination", d, a, e, .Linear)?)
+    out.push(pair_sweep("AHP + Entropy: weighted geometric combination", d, a, e, .Geometric)?)
+    out.push(pair_sweep("AHP + CRITIC: linear combination", d, a, c, .Linear)?)
+    out.push(pair_sweep("AHP + CRITIC: weighted geometric combination", d, a, c, .Geometric)?)
+    out.push("\nThree sources (AHP, Entropy, CRITIC)\n")
+    out.push(triple_case("  equal coefficients linear", d, a, e, c, [1.0, 1.0, 1.0], .Linear)?)
+    out.push(triple_case("  equal coefficients geometric", d, a, e, c, [1.0, 1.0, 1.0], .Geometric)?)
+    out.push(triple_case("  coefficients 2:3:5 linear", d, a, e, c, [2.0, 3.0, 5.0], .Linear)?)
+    out.push(triple_case("  coefficients 2:3:5 geometric", d, a, e, c, [2.0, 3.0, 5.0], .Geometric)?)
+    out.push("\nCoefficients are modeling assumptions. Without an explicit optimization objective\n")
+    out.push("and supporting evidence, alpha = 0.5 is not an optimal share.\n")
+    out.push("Linear pooling is compensation-friendly; geometric pooling is sensitive to\n")
+    out.push("zero weights and reflects multiplicative score trade-offs, not proven superiority.\n")
+    provide { std.sys.Host } {
+        std.sys.Stdio.write_out(std.bytes.of_str(out))?
+    }
+}
+
+test "procurement base weights and combined endpoint rankings" {
+    let d = equipment()
+    let j = judgments()
+    let ahp = mcdm.ahp_weights(j)?
+    assert ahp.status == .Passed
+    let a = mcdm.ahp_checked_weights(ahp)?
+    let z = mcdm.normalize(d)?
+    let e = mcdm.entropy_weights(z)?
+    let c = mcdm.critic_weights(z)?
+    let a_exp = [0.290786737018948854f64, 0.147305614088366265, 0.494805871156954421, 0.0671017777357304592]
+    let e_exp = [0.224332021559657747f64, 0.269867424296525968, 0.217590188545997241, 0.288210365597819043]
+    let c_exp = [0.251377491722243386f64, 0.255324766428813774, 0.247900405742920817, 0.245397336106022022]
+    for i in 0..4u64 {
+        assert std.f64.abs(a[i] - a_exp[i]) < 1e-13
+        assert std.f64.abs(e.weights[i] - e_exp[i]) < 1e-13
+        assert std.f64.abs(c.weights[i] - c_exp[i]) < 1e-13
+    }
+    // Single-source endpoints.
+    assert mcdm.ahp_topsis(d, j)?.evaluation.ranks == [3, 2, 4, 1]
+    assert mcdm.entropy_topsis(d)?.evaluation.ranks == [2, 4, 1, 3]
+    assert mcdm.critic_topsis(d)?.evaluation.ranks == [1, 4, 3, 2]
+    // Linear midpoint AHP + Entropy.
+    let w2 = mcdm.WeightMatrix { sources: 2, criteria: 4,
+        values: [a[0], a[1], a[2], a[3], e.weights[0], e.weights[1], e.weights[2], e.weights[3]] }
+    let lin = mcdm.combined_topsis(d, w2, .Linear, [0.5, 0.5])?
+    let lin_w = [0.257559379289303f64, 0.208586519192446, 0.356198029851476, 0.177656071666775]
+    let lin_s = [0.527407234780409f64, 0.575694639891422, 0.383980169763054, 0.650102354127877]
+    for i in 0..4u64 {
+        assert std.f64.abs(lin.combined.weights[i] - lin_w[i]) < 1e-12
+        assert std.f64.abs(lin.evaluation.scores[i] - lin_s[i]) < 1e-12
+    }
+    assert lin.evaluation.ranks == [3, 2, 4, 1]
+    // Geometric midpoint AHP + Entropy differs from linear weights.
+    let geo = mcdm.combined_topsis(d, w2, .Geometric, [1.0, 1.0])?
+    let geo_w = [0.277020746730992f64, 0.216254047676398, 0.355890536532223, 0.150834669060388]
+    let geo_s = [0.528162951933792f64, 0.592596975529145, 0.368932599517319, 0.658552490318994]
+    for i in 0..4u64 {
+        assert std.f64.abs(geo.combined.weights[i] - geo_w[i]) < 1e-12
+        assert std.f64.abs(geo.evaluation.scores[i] - geo_s[i]) < 1e-12
+    }
+    assert geo.evaluation.ranks == [3, 2, 4, 1]
+    assert std.f64.abs(lin.combined.weights[0] - geo.combined.weights[0]) > 0.01
+    // Three-source equal and 2:3:5 custom coefficients.
+    let w3 = mcdm.WeightMatrix { sources: 3, criteria: 4, values: [
+        a[0], a[1], a[2], a[3],
+        e.weights[0], e.weights[1], e.weights[2], e.weights[3],
+        c.weights[0], c.weights[1], c.weights[2], c.weights[3]] }
+    let eq = mcdm.combined_topsis(d, w3, .Linear, [1.0, 1.0, 1.0])?
+    assert eq.evaluation.ranks == [3, 2, 4, 1]
+    let custom = mcdm.combined_topsis(d, w3, .Linear, [2.0, 3.0, 5.0])?
+    assert std.f64.abs(custom.combined.coefficients[0] - 0.2) < 1e-15
+    assert std.f64.abs(custom.combined.coefficients[1] - 0.3) < 1e-15
+    assert std.f64.abs(custom.combined.coefficients[2] - 0.5) < 1e-15
+    let custom_s = [0.541019161619426f64, 0.507397244391232, 0.460221855195887, 0.577738848901705]
+    for i in 0..4u64 {
+        assert std.f64.abs(custom.evaluation.scores[i] - custom_s[i]) < 1e-12
+    }
+    assert custom.evaluation.ranks == [2, 3, 4, 1]
+}

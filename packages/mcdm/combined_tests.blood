@@ -1,0 +1,438 @@
+namespace mcdm
+
+priv fn approx(a: Vec<f64>, b: Vec<f64>, tol: f64) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() {
+        if !(std.f64.abs(a[i] - b[i]) <= tol) { return false }
+    }
+    true
+}
+
+priv fn sum_of(v: Vec<f64>) -> f64 {
+    let acc = CompSum { hi: 0.0, lo: 0.0 }
+    for x in v { acc = add_comp(acc, x) }
+    acc.hi + acc.lo
+}
+
+priv fn wm(sources: u64, criteria: u64, values: Vec<f64>) -> WeightMatrix {
+    WeightMatrix { sources: sources, criteria: criteria, values: values.clone() }
+}
+
+priv fn two_source_fixture() -> WeightMatrix {
+    // rows: [0.5, 0.3, 0.2], [0.1, 0.6, 0.3]
+    wm(2, 3, [0.5, 0.3, 0.2, 0.1, 0.6, 0.3])
+}
+
+test "linear single source equivalence and coefficient normalization" {
+    let s = wm(1, 3, [4.0, 2.0, 6.0])
+    let r = combine_weights_linear(s, [5.0])?
+    assert approx(r.weights, [1.0 / 3.0, 1.0 / 6.0, 0.5], 1e-15)
+    assert approx(r.normalized, [1.0 / 3.0, 1.0 / 6.0, 0.5], 1e-15)
+    assert r.coefficients == [1.0]
+    assert r.method == .Linear
+}
+
+test "linear alpha endpoints and midpoint equal convex combination" {
+    let s = two_source_fixture()
+    let a0 = combine_weights_alpha(s, 0.0)?
+    let a1 = combine_weights_alpha(s, 1.0)?
+    let ah = combine_weights_alpha(s, 0.5)?
+    assert approx(a0.weights, [0.1, 0.6, 0.3], 1e-15)
+    assert approx(a1.weights, [0.5, 0.3, 0.2], 1e-15)
+    assert approx(ah.weights, [0.3, 0.45, 0.25], 1e-15)
+    assert approx(ah.coefficients, [0.5, 0.5], 1e-15)
+    // alpha = 0.25 share of the first source
+    let q = combine_weights_alpha(s, 0.25)?
+    assert approx(q.weights, [0.2, 0.525, 0.275], 1e-15)
+}
+
+test "linear accepts unnormalized positive coefficients and is scale invariant" {
+    let s = wm(3, 2, [1.0, 0.0, 0.0, 1.0, 0.5, 0.5])
+    let r = combine_weights_linear(s, [2.0, 3.0, 5.0])?
+    assert approx(r.coefficients, [0.2, 0.3, 0.5], 1e-15)
+    assert approx(r.weights, [0.45, 0.55], 1e-15)
+    let big = combine_weights_linear(s, [6e307, 9e307, 1.5e308])?
+    assert approx(big.coefficients, [0.2, 0.3, 0.5], 1e-15)
+    assert approx(big.weights, [0.45, 0.55], 1e-15)
+}
+
+test "linear source scale invariance and identical sources idempotent" {
+    let base = wm(2, 3, [0.2, 0.5, 0.3, 0.6, 0.1, 0.3])
+    let scaled = wm(2, 3, [2.0, 5.0, 3.0, 60.0, 10.0, 30.0])
+    let a = combine_weights_linear(base, [0.25, 0.75])?
+    let b = combine_weights_linear(scaled, [0.25, 0.75])?
+    assert approx(a.weights, b.weights, 1e-15)
+    let ga = combine_weights_geometric(base, [0.25, 0.75])?
+    let gb = combine_weights_geometric(scaled, [0.25, 0.75])?
+    assert approx(ga.weights, gb.weights, 1e-14)
+    let same = wm(3, 3, [0.2, 0.5, 0.3, 20.0, 50.0, 30.0, 0.4, 1.0, 0.6])
+    let c = combine_weights_linear(same, [1.0, 2.0, 3.0])?
+    assert approx(c.weights, [0.2, 0.5, 0.3], 1e-15)
+}
+
+test "linear result stays inside per-criterion convex hull" {
+    let s = wm(4, 3, [0.9, 0.05, 0.05, 0.1, 0.8, 0.1, 0.2, 0.2, 0.6, 0.4, 0.4, 0.2])
+    let r = combine_weights_linear(s, [1.0, 2.0, 3.0, 4.0])?
+    for j in 0..3 {
+        let lo = 1.0
+        let hi = 0.0
+        for k in 0..4 {
+            let x = r.normalized[k * 3 + j]
+            if x < lo { lo = x }
+            if x > hi { hi = x }
+        }
+        assert r.weights[j] >= lo - 1e-15 && r.weights[j] <= hi + 1e-15
+    }
+    assert std.f64.abs(sum_of(r.weights) - 1.0) < 1e-14
+}
+
+test "geometric analytic product case and endpoints" {
+    // sqrt(0.5)*sqrt(0.25) and sqrt(0.5)*sqrt(0.75): ratio is sqrt(3).
+    let s = wm(2, 2, [0.5, 0.5, 0.25, 0.75])
+    let r = combine_weights_geometric(s, [0.5, 0.5])?
+    let e: Vec<f64> = [1.0 / (1.0 + std.f64.sqrt(3.0)), std.f64.sqrt(3.0) / (1.0 + std.f64.sqrt(3.0))]
+    assert approx(r.weights, e, 1e-15)
+    assert r.method == .Geometric
+    // Endpoints recover the normalized single sources.
+    let z = combine_weights_geometric(s, [0.0, 1.0])?
+    assert approx(z.weights, [0.25, 0.75], 1e-15)
+    let o = combine_weights_geometric(s, [1.0, 0.0])?
+    assert approx(o.weights, [0.5, 0.5], 1e-15)
+}
+
+test "geometric single source and identical sources are idempotent" {
+    let s = wm(1, 3, [4.0, 1.0, 1.0])
+    let r = combine_weights_geometric(s, [7.0])?
+    assert approx(r.weights, [2.0 / 3.0, 1.0 / 6.0, 1.0 / 6.0], 1e-15)
+    let same = wm(3, 3, [0.2, 0.5, 0.3, 2.0, 5.0, 3.0, 10.0, 25.0, 15.0])
+    let g = combine_weights_geometric(same, [0.2, 0.3, 0.5])?
+    assert approx(g.weights, [0.2, 0.5, 0.3], 1e-14)
+}
+
+test "geometric zero weights only clear criteria lacking common support" {
+    // Source 1 has zero on criterion 1, source 2 has zero on criterion 2.
+    let s = wm(2, 3, [0.4, 0.0, 0.6, 0.5, 0.25, 0.0])
+    let r = combine_weights_geometric(s, [0.5, 0.5])?
+    assert r.weights[1] == 0.0 && r.weights[2] == 0.0
+    assert std.f64.abs(r.weights[0] - 1.0) < 1e-15
+    assert std.f64.abs(sum_of(r.weights) - 1.0) < 1e-15
+    // Both zero on criterion 1; the shared criterion survives.
+    let t = wm(2, 2, [0.0, 1.0, 0.0, 2.0])
+    let q = combine_weights_geometric(t, [1.0, 3.0])?
+    assert q.weights == [0.0, 1.0]
+}
+
+test "geometric zero coefficient ignores zero rows and avoids zero to zero power" {
+    let s = wm(2, 2, [1.0, 0.0, 0.0, 0.0])
+    let r = combine_weights_geometric(s, [1.0, 0.0])?
+    assert r.weights == [1.0, 0.0]
+    assert r.coefficients == [1.0, 0.0]
+    // Both rows disjoint but one coefficient is zero: no NoCommonSupport.
+    let d = wm(2, 2, [0.0, 1.0, 1.0, 0.0])
+    let q = combine_weights_geometric(d, [0.0, 1.0])?
+    assert q.weights == [1.0, 0.0]
+    // A positive coefficient on an empty source still fails.
+    let caught = try {
+        let _ = combine_weights_geometric(s, [1.0, 1.0])?
+        false
+    } catch { e => e == WeightingError.ZeroSourceSum { source: 1 } }
+    assert caught
+}
+
+test "geometric detects empty common support" {
+    let s = wm(2, 2, [1.0, 0.0, 0.0, 1.0])
+    let caught = try {
+        let _ = combine_weights_geometric(s, [1.0, 1.0])?
+        false
+    } catch { e => e == WeightingError.NoCommonSupport }
+    assert caught
+    // Linear combination still succeeds on the same disjoint supports.
+    let lin = combine_weights_linear(s, [1.0, 1.0])?
+    assert approx(lin.weights, [0.5, 0.5], 1e-15)
+}
+
+test "geometric distinguishes positive underflow from structural zero" {
+    // Each raw row normalizes to roughly [1e-620, 1] or [1, 1e-620].
+    // Binary64 normalization alone would round both tiny entries to zero and
+    // wrongly report NoCommonSupport; log-space normalization yields [0.5, 0.5].
+    let tiny = std.f64.from_bits(1u64)
+    let huge = 1e300
+    let s = wm(2, 2, [tiny, huge, huge, tiny])
+    let g = combine_weights_geometric(s, [0.5, 0.5])?
+    assert approx(g.weights, [0.5, 0.5], 1e-12)
+    // Analytic two-criterion ratio: w1/w2 = exp(alpha * (ln(a1/b1) - ln(a2/b2))).
+    let tiny2 = 1e-300
+    let t = wm(2, 2, [tiny2, 1.0, 1.0, 1.0])
+    let r = combine_weights_geometric(t, [0.5, 0.5])?
+    let log_ratio = 0.5 * (std.f64.ln(tiny2) - 0.0)
+    let ratio = std.f64.exp(log_ratio)
+    assert std.f64.abs(r.weights[0] / r.weights[1] - ratio) / ratio < 1e-12
+    assert r.weights[0] > 0.0 && r.weights[1] > 0.0
+}
+
+test "geometric supported tiny weight may round to zero without support error" {
+    let tiny = std.f64.from_bits(1u64)
+    let s = wm(1, 4, [1.0, 1.0, 1.0, tiny])
+    let g = combine_weights_geometric(s, [1.0])?
+    assert g.weights[3] == 0.0
+    assert approx(g.weights, [1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0, 0.0], 1e-15)
+    assert std.f64.abs(sum_of(g.weights) - 1.0) < 1e-15
+}
+
+test "source and criterion permutations preserve combined results" {
+    let s = wm(3, 3, [0.6, 0.2, 0.2, 0.1, 0.7, 0.2, 0.3, 0.3, 0.4])
+    let c: Vec<f64> = [1.0, 2.0, 3.0]
+    for m in [AggregationMethod.Linear, .Geometric] {
+        let a = combine_weights(s, m, c)?
+        let ps = wm(3, 3, [0.3, 0.3, 0.4, 0.6, 0.2, 0.2, 0.1, 0.7, 0.2])
+        let b = combine_weights(ps, m, [3.0, 1.0, 2.0])?
+        assert approx(a.weights, b.weights, 1e-14)
+        let pc = wm(3, 3, [0.2, 0.6, 0.2, 0.2, 0.1, 0.7, 0.4, 0.3, 0.3])
+        let d = combine_weights(pc, m, c)?
+        assert approx(d.weights, [a.weights[2], a.weights[0], a.weights[1]], 1e-14)
+    }
+}
+
+test "splitting a source while preserving coefficient share is equivalent" {
+    let s = wm(2, 3, [0.3, 0.5, 0.2, 0.6, 0.1, 0.3])
+    for m in [AggregationMethod.Linear, .Geometric] {
+        let base = combine_weights(s, m, [0.4, 0.6])?
+        let split = wm(3, 3, [0.3, 0.5, 0.2, 0.3, 0.5, 0.2, 0.6, 0.1, 0.3])
+        let r = combine_weights(split, m, [0.1, 0.3, 0.6])?
+        assert approx(r.weights, base.weights, 1e-14)
+    }
+}
+
+test "generic weight errors and zero-coefficient structural checks" {
+    let nan = std.f64.from_bits(9221120237041090560u64)
+    let inf = std.f64.from_bits(9218868437227405312u64)
+    let cases = [
+        try { let _ = combine_weights_linear(wm(0, 2, []), [1.0])?; false } catch { e => e == WeightingError.NoSources },
+        try { let _ = combine_weights_linear(wm(1, 0, []), [1.0])?; false } catch { e => e == WeightingError.NoCriteria },
+        try { let _ = combine_weights_linear(wm(2, 2, [1.0, 2.0, 3.0]), [1.0, 1.0])?; false } catch { e => e == WeightingError.ShapeMismatch },
+        try { let _ = combine_weights_linear(two_source_fixture(), [1.0])?; false } catch { e => e == WeightingError.CoefficientCount },
+        try { let _ = combine_weights_linear(two_source_fixture(), [0.0, 0.0])?; false } catch { e => e == WeightingError.ZeroCoefficientSum },
+        try { let _ = combine_weights_linear(two_source_fixture(), [-1.0, 2.0])?; false } catch { e => e == WeightingError.NegativeCoefficient { index: 0 } },
+        try { let _ = combine_weights_linear(two_source_fixture(), [nan, 2.0])?; false } catch { e => e == WeightingError.NonFiniteCoefficient { index: 0 } },
+        try { let _ = combine_weights_linear(two_source_fixture(), [inf, 2.0])?; false } catch { e => e == WeightingError.NonFiniteCoefficient { index: 0 } },
+        try { let _ = combine_weights_linear(wm(2, 2, [1.0, -1.0, 1.0, 1.0]), [1.0, 1.0])?; false } catch { e => e == WeightingError.NegativeWeight { source: 0, col: 1 } },
+        try { let _ = combine_weights_linear(wm(1, 2, [inf, 1.0]), [1.0])?; false } catch { e => e == WeightingError.NonFiniteWeight { source: 0, col: 0 } },
+        try { let _ = combine_weights_linear(wm(1, 2, [-inf, 1.0]), [1.0])?; false } catch { e => e == WeightingError.NonFiniteWeight { source: 0, col: 0 } },
+        try { let _ = combine_weights_linear(wm(2, 2, [1.0, 1.0, nan, 1.0]), [1.0, 0.0])?; false } catch { e => e == WeightingError.NonFiniteWeight { source: 1, col: 0 } },
+        try { let _ = combine_weights_geometric(wm(2, 2, [1.0, 1.0, -2.0, 1.0]), [1.0, 0.0])?; false } catch { e => e == WeightingError.NegativeWeight { source: 1, col: 0 } },
+        try { let _ = combine_weights_geometric(wm(2, 2, [1.0, 1.0, nan, 1.0]), [0.0, 1.0])?; false } catch { e => e == WeightingError.NonFiniteWeight { source: 1, col: 0 } },
+        try { let _ = combine_weights_linear(wm(2, 2, [0.0, 0.0, 1.0, 1.0]), [0.5, 0.5])?; false } catch { e => e == WeightingError.ZeroSourceSum { source: 0 } },
+        try { let _ = combine_weights_linear(wm(2, 2, [0.0, 0.0, 0.0, 0.0]), [1.0, 1.0])?; false } catch { e => e == WeightingError.ZeroSourceSum { source: 0 } },
+        try { let _ = combine_weights_linear(wm(3, 2, [1.0, 0.0, 0.0, 1.0, 1.0, 0.0]), [1e308, 1e-308, 1.0])?; false } catch { e => e == WeightingError.UnrepresentableCoefficient { index: 1 } },
+    ]
+    for ok in cases { assert ok }
+}
+
+test "alpha shortcut validates range and source count" {
+    let two = two_source_fixture()
+    for a in [-0.001f64, 1.001, std.f64.from_bits(9218868437227405312u64), std.f64.from_bits(9221120237041090560u64)] {
+        let caught = try { let _ = combine_weights_alpha(two, a)?; false } catch { e => e == WeightingError.InvalidAlpha }
+        assert caught
+    }
+    let one = wm(1, 3, [1.0, 2.0, 3.0])
+    assert (try { let _ = combine_weights_alpha(one, 0.5)?; false } catch { e => e == WeightingError.SourceCount })
+    let three = wm(3, 2, [1.0, 0.0, 0.0, 1.0, 0.5, 0.5])
+    assert (try { let _ = combine_weights_alpha(three, 0.5)?; false } catch { e => e == WeightingError.SourceCount })
+}
+
+test "overflowing rows and coefficients stay finite" {
+    let s = wm(3, 2, [1e308, 1e308, 1e308, 1.5e308, 1.7e308, 1.7e308])
+    let lin = combine_weights_linear(s, [1e308, 1e308, 1e308])?
+    assert approx(lin.coefficients, [1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0], 1e-15)
+    for w in lin.weights {
+        assert std.f64.is_finite(w) && w >= 0.0
+    }
+    assert std.f64.abs(sum_of(lin.weights) - 1.0) < 1e-14
+    let geo = combine_weights_geometric(s, [1e308, 1e308, 1e308])?
+    for w in geo.weights {
+        assert std.f64.is_finite(w) && w >= 0.0
+    }
+    assert std.f64.abs(sum_of(geo.weights) - 1.0) < 1e-14
+}
+
+test "combined TOPSIS masks constants per source before aggregation" {
+    // Middle column is constant. Source rows include nonzero weight for it.
+    let d = DecisionMatrix { rows: 3, cols: 3, directions: [.Benefit, .Cost, .Benefit],
+        values: [1.0, 7.0, 3.0, 2.0, 7.0, 1.0, 4.0, 7.0, 2.0] }
+    // Source 1 active part 0.7/0.1 -> [0.875, 0, 0.125]; source 2 0.2/0.3 -> [0.4, 0, 0.6].
+    let s = wm(2, 3, [0.7, 0.2, 0.1, 0.2, 0.5, 0.3])
+    let r = combined_topsis(d, s, .Linear, [0.5, 0.5])?
+    assert r.normalized.constant == [false, true, false]
+    assert approx(r.combined.coefficients, [0.5, 0.5], 1e-15)
+    assert r.combined.weights[1] == 0.0
+    assert approx(r.combined.weights, [0.6375, 0.0, 0.3625], 1e-15)
+    assert approx(r.combined.normalized, [0.875, 0.0, 0.125, 0.4, 0.0, 0.6], 1e-15)
+    assert r.evaluation.weights[1] == 0.0
+    assert approx(r.evaluation.weights, [0.6375, 0.0, 0.3625], 1e-14)
+    // Compare with manually re-normalized effective weights on the existing TOPSIS.
+    let manual = topsis(r.normalized, [0.6375, 0.0, 0.3625])?
+    assert approx(r.evaluation.scores, manual.scores, 1e-14)
+    assert r.evaluation.ranks == manual.ranks
+}
+
+test "combined TOPSIS endpoints equal single-source TOPSIS" {
+    let d = DecisionMatrix { rows: 4, cols: 3, directions: [.Benefit, .Cost, .Benefit],
+        values: [87.0, 36.0, 99.4, 94.0, 47.0, 99.7, 81.0, 32.0, 98.9, 90.0, 43.0, 99.9] }
+    let s = wm(2, 3, [0.5, 0.2, 0.3, 0.1, 0.6, 0.3])
+    let l0 = combined_topsis(d, s, .Linear, [0.0, 1.0])?
+    let l1 = combined_topsis(d, s, .Linear, [1.0, 0.0])?
+    let single = wm(1, 3, [0.1, 0.6, 0.3])
+    let only = combined_topsis(d, single, .Linear, [1.0])?
+    assert approx(l0.combined.weights, only.combined.weights, 1e-15)
+    assert approx(l0.evaluation.scores, only.evaluation.scores, 1e-15)
+    assert l0.evaluation.ranks == only.evaluation.ranks
+    let g0 = combined_topsis(d, s, .Geometric, [0.0, 1.0])?
+    let g1 = combined_topsis(d, s, .Geometric, [1.0, 0.0])?
+    assert approx(g1.combined.weights, [0.5, 0.2, 0.3], 1e-14)
+    assert approx(g0.combined.weights, only.combined.weights, 1e-14)
+    assert approx(g0.evaluation.scores, only.evaluation.scores, 1e-14)
+    assert g0.evaluation.ranks == only.evaluation.ranks
+    // alpha = 0 must equal direct single-source alpha endpoint.
+    let a0 = combined_topsis(d, s, .Linear, [0.0, 1.0])?
+    assert approx(l1.combined.weights, [0.5, 0.2, 0.3], 1e-15)
+    assert approx(a0.combined.weights, l0.combined.weights, 1e-15)
+}
+
+test "unit pool normalization of manual weights with named distribution error" {
+    let d = DecisionMatrix { rows: 2, cols: 2, directions: [.Benefit, .Benefit],
+        values: [0.0, 1.0, 1.0, 0.0] }
+    let missing = wm(1, 2, [0.0, 0.0])
+    let no_weight = try { let _ = combined_topsis(d, missing, .Linear, [1.0])?; false } catch {
+        WeightingError.ZeroSourceSum { source } => source == 0, _ => ?
+    }
+    assert no_weight
+    let mismatch = wm(1, 3, [0.2, 0.3, 0.5])
+    let bad_cols = try { let _ = combined_topsis(d, mismatch, .Linear, [1.0])?; false } catch {
+        WeightingError.CriteriaMismatch => true, _ => ?
+    }
+    assert bad_cols
+    let flat = DecisionMatrix { rows: 2, cols: 2, directions: [.Benefit, .Cost], values: [1.0, 2.0, 1.0, 2.0] }
+    let no_var = try { let _ = combined_topsis(flat, wm(1, 2, [0.5, 0.5]), .Linear, [1.0])?; false } catch {
+        MatrixError.NoVariation => true, _ => ?
+    }
+    assert no_var
+}
+
+test "constant column weights only in participating source fail after masking" {
+    let d = DecisionMatrix { rows: 3, cols: 2, directions: [.Benefit, .Cost],
+        values: [1.0, 5.0, 2.0, 5.0, 4.0, 5.0] }
+    let s = wm(2, 2, [0.0, 1.0, 0.5, 0.5])
+    // Source 1 has no weight on the active criterion; positive coefficient fails.
+    let lin = try { let _ = combined_topsis(d, s, .Linear, [0.5, 0.5])?; false } catch {
+        WeightingError.ZeroSourceSum { source } => source == 0, _ => ?
+    }
+    let geo = try { let _ = combined_topsis(d, s, .Geometric, [0.5, 0.5])?; false } catch {
+        WeightingError.ZeroSourceSum { source } => source == 0, _ => ?
+    }
+    assert lin && geo
+    // With zero coefficient it is ignored and source 2 alone is used.
+    let r = combined_topsis(d, s, .Geometric, [0.0, 1.0])?
+    assert r.combined.weights == [1.0, 0.0]
+    assert r.evaluation.ranks == [3, 2, 1]
+    assert approx(r.evaluation.scores, [0.0, 1.0 / 3.0, 1.0], 1e-14)
+}
+
+test "adding a constant criterion keeps effective evaluation unchanged" {
+    let small = DecisionMatrix { rows: 3, cols: 2, directions: [.Benefit, .Cost],
+        values: [60.0, 100.0, 75.0, 130.0, 90.0, 140.0] }
+    let big = DecisionMatrix { rows: 3, cols: 3, directions: [.Benefit, .Benefit, .Cost],
+        values: [60.0, 7.0, 100.0, 75.0, 7.0, 130.0, 90.0, 7.0, 140.0] }
+    let a = wm(2, 2, [0.6, 0.4, 0.3, 0.7])
+    let b = wm(2, 3, [0.6, 0.7, 0.4, 0.3, 0.9, 0.7])
+    for m in [AggregationMethod.Linear, .Geometric] {
+        let x = combined_topsis(small, a, m, [0.25, 0.75])?
+        let y = combined_topsis(big, b, m, [0.25, 0.75])?
+        assert y.combined.weights[1] == 0.0 && y.evaluation.weights[1] == 0.0
+        assert std.f64.abs(y.combined.weights[0] - x.combined.weights[0]) <= 1e-15
+        assert std.f64.abs(y.combined.weights[2] - x.combined.weights[1]) <= 1e-15
+        assert approx(y.evaluation.scores, x.evaluation.scores, 1e-14)
+        assert y.evaluation.ranks == x.evaluation.ranks
+    }
+}
+
+test "repeated calls are reproducible and identical alternatives tie" {
+    let sources = wm(3, 3, [0.6, 0.2, 0.2, 0.1, 0.7, 0.2, 0.3, 0.3, 0.4])
+    let d = DecisionMatrix { rows: 3, cols: 2, directions: [.Benefit, .Benefit],
+        values: [0.0, 0.0, 1.0, 1.0, 0.0, 0.0] }
+    let two = wm(2, 2, [0.4, 0.6, 0.7, 0.3])
+    for m in [AggregationMethod.Linear, .Geometric] {
+        let r1 = combine_weights(sources, m, [2.0, 3.0, 5.0])?
+        let r2 = combine_weights(sources, m, [2.0, 3.0, 5.0])?
+        assert r1.weights == r2.weights && r1.normalized == r2.normalized
+        assert r1.coefficients == r2.coefficients
+        let t1 = combined_topsis(d, two, m, [1.0, 1.0])?
+        let t2 = combined_topsis(d, two, m, [1.0, 1.0])?
+        assert t1.evaluation.scores == t2.evaluation.scores
+        assert t1.evaluation.ranks == t2.evaluation.ranks
+        assert t1.evaluation.ranks == [2, 1, 2]
+    }
+}
+
+test "AHP checked source enforces consistency status" {
+    let good = JudgmentMatrix { size: 3, values: [1.0, 0.5, 2.0, 2.0, 1.0, 4.0, 0.5, 0.25, 1.0] }
+    let ok = ahp_weights(good)?
+    assert ok.status == .Passed
+    let w = ahp_checked_weights(ok)?
+    assert approx(w, [2.0 / 7.0, 4.0 / 7.0, 1.0 / 7.0], 1e-14)
+    let two = ahp_weights(JudgmentMatrix { size: 2, values: [1.0, 2.0, 0.5, 1.0] })?
+    assert two.status == .NotApplicable
+    let w2 = ahp_checked_weights(two)?
+    assert approx(w2, [2.0 / 3.0, 1.0 / 3.0], 1e-15)
+    let bad = ahp_weights(JudgmentMatrix { size: 3, values: [1.0, 8.0, 0.125, 0.125, 1.0, 8.0, 8.0, 0.125, 1.0] })?
+    assert bad.status == .Failed
+    assert (try { let _ = ahp_checked_weights(bad)?; false } catch { e => e == AhpError.Inconsistent })
+}
+
+test "AHP entropy and CRITIC sources combine with TOPSIS on procurement data" {
+    let d = DecisionMatrix { rows: 4, cols: 4, directions: [.Benefit, .Cost, .Benefit, .Cost],
+        values: [87.0, 36.0, 99.4, 9.0, 94.0, 47.0, 99.7, 11.0, 81.0, 32.0, 98.9, 7.0, 90.0, 43.0, 99.9, 10.0] }
+    let j = JudgmentMatrix { size: 4, values: [1.0, 2.0, 0.5, 5.0, 0.5, 1.0, 1.0 / 3.0, 2.0, 2.0, 3.0, 1.0, 7.0, 0.2, 0.5, 1.0 / 7.0, 1.0] }
+    let a = ahp_checked_weights(ahp_weights(j)?)?
+    let z = normalize(d)?
+    let e = entropy_weights(z)?
+    let c = critic_weights(z)?
+    assert approx(a, [0.290786737018948854, 0.147305614088366265, 0.494805871156954421, 0.0671017777357304592], 1e-12)
+    assert approx(e.weights, [0.224332021559657747, 0.269867424296525968, 0.217590188545997241, 0.288210365597819043], 1e-12)
+    assert approx(c.weights, [0.251377491722243386, 0.255324766428813774, 0.247900405742920817, 0.245397336106022022], 1e-12)
+    let single_ahp = combined_topsis(d, wm(1, 4, a), .Linear, [1.0])?
+    assert single_ahp.evaluation.ranks == [3, 2, 4, 1]
+    let single_entropy = mcdm.entropy_topsis(d)?
+    let single_critic = mcdm.critic_topsis(d)?
+    assert single_entropy.evaluation.ranks == [2, 4, 1, 3]
+    assert single_critic.evaluation.ranks == [1, 4, 3, 2]
+    // Three-source mixed model runs and returns valid probabilities.
+    let sources = wm(3, 4, [a[0], a[1], a[2], a[3], e.weights[0], e.weights[1], e.weights[2], e.weights[3], c.weights[0], c.weights[1], c.weights[2], c.weights[3]])
+    for m in [AggregationMethod.Linear, .Geometric] {
+        let r = combined_topsis(d, sources, m, [1.0, 1.0, 1.0])?
+        assert approx(r.combined.coefficients, [1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0], 1e-15)
+        for w in r.evaluation.weights { assert std.f64.is_finite(w) && w >= 0.0 }
+        assert std.f64.abs(sum_of(r.evaluation.weights) - 1.0) < 1e-13
+        assert r.evaluation.ranks.len() == 4
+    }
+    // AHP + Entropy linear endpoints match individual sourced ranking.
+    let ae_source = wm(2, 4, [a[0], a[1], a[2], a[3], e.weights[0], e.weights[1], e.weights[2], e.weights[3]])
+    let ae0 = combined_topsis(d, ae_source, .Linear, [0.0, 1.0])?
+    assert ae0.evaluation.ranks == single_entropy.evaluation.ranks
+    let ae1 = combined_topsis(d, ae_source, .Geometric, [1.0, 0.0])?
+    assert ae1.evaluation.ranks == single_ahp.evaluation.ranks
+    // AHP + CRITIC and Entropy + CRITIC explicit p = 0.5 mixtures.
+    let ac_source = wm(2, 4, [a[0], a[1], a[2], a[3], c.weights[0], c.weights[1], c.weights[2], c.weights[3]])
+    let ac = combined_topsis(d, ac_source, .Linear, [0.5, 0.5])?
+    let ac_scores: Vec<f64> = [0.523265687788311f64, 0.602405603545798, 0.356610985974382, 0.671504946143369]
+    assert approx(ac.evaluation.scores, ac_scores, 1e-11)
+    assert ac.evaluation.ranks == [3, 2, 4, 1]
+    let ec_source = wm(2, 4, [e.weights[0], e.weights[1], e.weights[2], e.weights[3], c.weights[0], c.weights[1], c.weights[2], c.weights[3]])
+    let ec = combined_topsis(d, ec_source, .Linear, [0.5, 0.5])?
+    let ec_scores: Vec<f64> = [0.552845017658688f64, 0.444670512396236, 0.52939313192726, 0.511787425976596]
+    assert approx(ec.evaluation.scores, ec_scores, 1e-11)
+    assert ec.evaluation.ranks == [1, 4, 2, 3]
+    let ecg = combined_topsis(d, ec_source, .Geometric, [0.5, 0.5])?
+    let ecg_scores: Vec<f64> = [0.553015068249874f64, 0.44467559621017, 0.529402886735015, 0.511765015874065]
+    assert approx(ecg.evaluation.scores, ecg_scores, 1e-11)
+    assert ecg.evaluation.ranks == [1, 4, 2, 3]
+}

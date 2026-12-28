@@ -1,0 +1,303 @@
+namespace mcdm
+
+// Multi-source weighting shared by linear (convex) and weighted geometric pooling.
+// WeightMatrix stores K source rows of M criterion weights in row-major order.
+@derive(Copy, std.Eq)
+pub enum AggregationMethod { Linear, Geometric }
+
+@derive(Copy, std.Eq)
+pub enum WeightingError {
+    NoSources, NoCriteria, ShapeMismatch, CriteriaMismatch,
+    CoefficientCount,
+    NonFiniteWeight { source: u64, col: u64 },
+    NegativeWeight { source: u64, col: u64 },
+    NonFiniteCoefficient { index: u64 },
+    NegativeCoefficient { index: u64 },
+    ZeroCoefficientSum,
+    UnrepresentableCoefficient { index: u64 },
+    InvalidAlpha, SourceCount,
+    ZeroSourceSum { source: u64 }, NoCommonSupport, NumericFailure
+}
+
+pub struct WeightMatrix {
+    sources: u64, criteria: u64, values: Vec<f64>
+}
+
+pub struct CombinedWeights {
+    method: AggregationMethod,
+    normalized: Vec<f64>,
+    coefficients: Vec<f64>,
+    weights: Vec<f64>
+}
+
+pub struct CombinedTopsisResult {
+    normalized: NormalizedMatrix, combined: CombinedWeights, evaluation: TopsisResult
+}
+
+// Structural checks cover every source, including rows whose coefficient is zero.
+priv fn check_weight_matrix(sources: WeightMatrix) fails { WeightingError } {
+    if sources.sources == 0 { fail .NoSources }
+    if sources.criteria == 0 { fail .NoCriteria }
+    if sources.values.len() / sources.criteria != sources.sources { fail .ShapeMismatch }
+    if sources.values.len() % sources.criteria != 0 { fail .ShapeMismatch }
+    for k in 0..sources.values.len() {
+        let x = sources.values[k]
+        if !std.f64.is_finite(x) {
+            fail .NonFiniteWeight { source: k / sources.criteria, col: k % sources.criteria }
+        }
+        if x < 0.0 {
+            fail .NegativeWeight { source: k / sources.criteria, col: k % sources.criteria }
+        }
+    }
+}
+
+// Scale by the largest coefficient before summing so large inputs cannot overflow.
+// A strictly positive coefficient that rounds to zero after normalization is rejected.
+priv fn normalize_coefficients(coefficients: Vec<f64>, count: u64) -> Vec<f64> fails { WeightingError } {
+    if coefficients.len() != count { fail .CoefficientCount }
+    let peak = 0.0
+    for i in 0..coefficients.len() {
+        let c = coefficients[i]
+        if !std.f64.is_finite(c) { fail .NonFiniteCoefficient { index: i } }
+        if c < 0.0 { fail .NegativeCoefficient { index: i } }
+        if c > peak { peak = c }
+    }
+    if peak == 0.0 { fail .ZeroCoefficientSum }
+    let scaled = Vec.filled<f64>(count, 0.0)
+    let acc = CompSum { hi: 0.0, lo: 0.0 }
+    for i in 0..count {
+        let s = coefficients[i] / peak
+        scaled[i] = s
+        acc = add_comp(acc, s)
+    }
+    let total = acc.hi + acc.lo
+    if total <= 0.0 || !std.f64.is_finite(total) { fail .NumericFailure }
+    let alpha = Vec.filled<f64>(count, 0.0)
+    for i in 0..count {
+        let a = scaled[i] / total
+        if coefficients[i] > 0.0 && a == 0.0 {
+            fail .UnrepresentableCoefficient { index: i }
+        }
+        alpha[i] = a
+    }
+    move alpha
+}
+
+// Normalize one source over the active criteria. Dividing by its own peak first
+// keeps overflowing rows finite; tiny normalized values that round to zero below
+// the subnormal range are represented by zero here, as in binary64 arithmetic.
+priv fn normalized_row_linear(sources: WeightMatrix, k: u64, active: Vec<bool>,
+    participating: bool) -> Vec<f64> fails { WeightingError } {
+    let m = sources.criteria
+    let base = k * m
+    let peak = 0.0
+    for j in 0..m {
+        if active[j] {
+            let x = sources.values[base + j]
+            if x > peak { peak = x }
+        }
+    }
+    let row = Vec.filled<f64>(m, 0.0)
+    if peak == 0.0 {
+        if participating { fail .ZeroSourceSum { source: k } }
+        return row
+    }
+    let acc = CompSum { hi: 0.0, lo: 0.0 }
+    for j in 0..m {
+        if active[j] {
+            let s = sources.values[base + j] / peak
+            row[j] = s
+            acc = add_comp(acc, s)
+        }
+    }
+    let total = acc.hi + acc.lo
+    if total <= 0.0 || !std.f64.is_finite(total) { fail .NumericFailure }
+    for j in 0..m {
+        if active[j] { row[j] = row[j] / total }
+    }
+    row
+}
+
+// Geometric pooling works with log normalized weights computed from raw values.
+// If raw / peak underflows while the raw weight is still positive, fall back to
+// ln(raw) - ln(peak) so a positive weight is never mistaken for a structural zero.
+// Returns (log normalized weights, normalized weights for reporting).
+priv fn normalized_row_geometric(sources: WeightMatrix, k: u64, active: Vec<bool>,
+    participating: bool) -> (Vec<f64>, Vec<f64>) fails { WeightingError } {
+    let m = sources.criteria
+    let base = k * m
+    let logs = Vec.filled<f64>(m, 0.0)
+    let row = Vec.filled<f64>(m, 0.0)
+    let peak = 0.0
+    for j in 0..m {
+        if active[j] {
+            let x = sources.values[base + j]
+            if x > peak { peak = x }
+        }
+    }
+    if peak == 0.0 {
+        if participating { fail .ZeroSourceSum { source: k } }
+        return (move logs, move row)
+    }
+    let acc = CompSum { hi: 0.0, lo: 0.0 }
+    for j in 0..m {
+        if active[j] { acc = add_comp(acc, sources.values[base + j] / peak) }
+    }
+    let sum_scaled = acc.hi + acc.lo
+    if sum_scaled <= 0.0 || !std.f64.is_finite(sum_scaled) { fail .NumericFailure }
+    let ln_sum = std.f64.ln(sum_scaled)
+    let ln_peak = std.f64.ln(peak)
+    for j in 0..m {
+        if !active[j] { continue }
+        let x = sources.values[base + j]
+        if x == 0.0 { continue }
+        let s = x / peak
+        let u = if s > 0.0 {
+            std.f64.ln(s) - ln_sum
+        } else {
+            std.f64.ln(x) - ln_peak - ln_sum
+        }
+        logs[j] = u
+        row[j] = std.f64.exp(u)
+    }
+    (move logs, move row)
+}
+
+priv fn aggregate(sources: WeightMatrix, move alpha: Vec<f64>, method: AggregationMethod,
+    active: Vec<bool>) -> CombinedWeights fails { WeightingError } {
+    let k_total = sources.sources
+    let m = sources.criteria
+    let normalized = Vec.filled<f64>(k_total * m, 0.0)
+    let weights = Vec.filled<f64>(m, 0.0)
+    match method {
+        .Linear => {
+            for k in 0..k_total {
+                let row = normalized_row_linear(sources, k, active, alpha[k] > 0.0)?
+                let base = k * m
+                for j in 0..m { normalized[base + j] = row[j] }
+            }
+            for j in 0..m {
+                if !active[j] { continue }
+                let acc = CompSum { hi: 0.0, lo: 0.0 }
+                for k in 0..k_total {
+                    if alpha[k] > 0.0 {
+                        acc = add_comp(acc, alpha[k] * normalized[k * m + j])
+                    }
+                }
+                let w = acc.hi + acc.lo
+                if w < 0.0 || !std.f64.is_finite(w) { fail .NumericFailure }
+                weights[j] = w
+            }
+        },
+        .Geometric => {
+            let logs = Vec.filled<f64>(k_total * m, 0.0)
+            for k in 0..k_total {
+                let (log_row, norm_row) = normalized_row_geometric(sources, k, active, alpha[k] > 0.0)?
+                let base = k * m
+                for j in 0..m {
+                    logs[base + j] = log_row[j]
+                    normalized[base + j] = norm_row[j]
+                }
+            }
+            // A criterion has common support only when every participating source
+            // carries a strictly positive raw weight there. Zero-coefficient sources
+            // never create or remove support, and 0 * log(0) is never evaluated.
+            let supported = Vec.filled<bool>(m, false)
+            let any = false
+            for j in 0..m {
+                if !active[j] { continue }
+                let ok = true
+                for k in 0..k_total {
+                    if alpha[k] > 0.0 && sources.values[k * m + j] == 0.0 { ok = false }
+                }
+                supported[j] = ok
+                if ok { any = true }
+            }
+            if !any { fail .NoCommonSupport }
+            let log_g = Vec.filled<f64>(m, 0.0)
+            let peak = 0.0
+            let first = true
+            for j in 0..m {
+                if !supported[j] { continue }
+                let acc = CompSum { hi: 0.0, lo: 0.0 }
+                for k in 0..k_total {
+                    if alpha[k] > 0.0 {
+                        acc = add_comp(acc, alpha[k] * logs[k * m + j])
+                    }
+                }
+                let l = acc.hi + acc.lo
+                if !std.f64.is_finite(l) { fail .NumericFailure }
+                log_g[j] = l
+                if first || l > peak { peak = l; first = false }
+            }
+            let acc = CompSum { hi: 0.0, lo: 0.0 }
+            for j in 0..m {
+                if !supported[j] { continue }
+                let e = std.f64.exp(log_g[j] - peak)
+                weights[j] = e
+                acc = add_comp(acc, e)
+            }
+            let total = acc.hi + acc.lo
+            if total <= 0.0 || !std.f64.is_finite(total) { fail .NumericFailure }
+            for j in 0..m {
+                if supported[j] { weights[j] = weights[j] / total }
+            }
+        }
+    }
+    CombinedWeights { method: method, normalized: move normalized, coefficients: alpha,
+        weights: move weights }
+}
+
+// Combine K sources without a decision matrix. Coefficients need not sum to one;
+// they are scaled and normalized. Every criterion is treated as active.
+pub fn combine_weights(sources: WeightMatrix, method: AggregationMethod,
+    coefficients: Vec<f64>) -> CombinedWeights fails { WeightingError } {
+    check_weight_matrix(sources)?
+    let alpha = normalize_coefficients(coefficients, sources.sources)?
+    let active = Vec.filled<bool>(sources.criteria, true)
+    let result = aggregate(sources, move alpha, method, active)?
+    result
+}
+
+pub fn combine_weights_linear(sources: WeightMatrix, coefficients: Vec<f64>) -> CombinedWeights fails { WeightingError } {
+    let result = combine_weights(sources, .Linear, coefficients)?
+    result
+}
+
+pub fn combine_weights_geometric(sources: WeightMatrix, coefficients: Vec<f64>) -> CombinedWeights fails { WeightingError } {
+    let result = combine_weights(sources, .Geometric, coefficients)?
+    result
+}
+
+// Two-source convex shortcut: alpha is the share of the first source, strictly in [0, 1].
+pub fn combine_weights_alpha(sources: WeightMatrix, alpha: f64) -> CombinedWeights fails { WeightingError } {
+    check_weight_matrix(sources)?
+    if sources.sources != 2 { fail .SourceCount }
+    if !std.f64.is_finite(alpha) || alpha < 0.0 || alpha > 1.0 { fail .InvalidAlpha }
+    let a = normalize_coefficients([alpha, 1.0 - alpha], 2)?
+    let active = Vec.filled<bool>(sources.criteria, true)
+    let result = aggregate(sources, move a, .Linear, active)?
+    result
+}
+
+// Explicit AHP gate for callers that use AhpResult as a source. Generic Vec<f64>
+// sources carry no history, so only this helper and the caller can enforce status.
+pub fn ahp_checked_weights(r: AhpResult) -> Vec<f64> fails { AhpError } {
+    if r.status == .Failed { fail .Inconsistent }
+    r.weights.clone()
+}
+
+// Normalize the decision matrix, mask constants per participating source,
+// renormalize each source on the remaining criteria, then aggregate and run TOPSIS.
+pub fn combined_topsis(m: DecisionMatrix, sources: WeightMatrix, method: AggregationMethod,
+    coefficients: Vec<f64>) -> CombinedTopsisResult fails { MatrixError, WeightingError, TopsisError } {
+    let z = normalize(m)?
+    check_weight_matrix(sources)?
+    if sources.criteria != m.cols { fail .CriteriaMismatch }
+    let alpha = normalize_coefficients(coefficients, sources.sources)?
+    let active = Vec.filled<bool>(m.cols, false)
+    for j in 0..m.cols { active[j] = !z.constant[j] }
+    let combined = aggregate(sources, move alpha, method, active)?
+    let evaluation = topsis(z, combined.weights)?
+    CombinedTopsisResult { normalized: move z, combined: move combined, evaluation: move evaluation }
+}

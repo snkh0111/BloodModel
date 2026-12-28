@@ -1,0 +1,6 @@
+Package {
+    name: "combined_procurement"
+    version: "0.1.0"
+    entry: "combined_procurement.main"
+    deps: [Dep { name: "mcdm" }]
+}

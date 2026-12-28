@@ -46,11 +46,13 @@ The [BloodModel Playground](https://snkh0111.github.io/BloodModel/playground/) r
 
 Native [CRITIC and CRITIC-TOPSIS](docs/algorithms/critic-design.md) include an independent reference, parity tests and benchmarks. Browser integration is pending.
 
+Multi-source [combined weighting and combined TOPSIS](docs/algorithms/combined-weighting.md) aggregate manual, equal, entropy, CRITIC and consistency-checked AHP sources through linear convex pooling or weighted geometric pooling, with a procurement teaching example, independent high-precision comparison and benchmarks. Browser integration is pending.
+
 ## Planned
 
 Future areas are exploratory and not binding delivery commitments:
 
-- **Multi-method weighting:** Standard deviation, equal, custom, and combination weighting
+- **Multi-method weighting:** Standard deviation, equal, custom templates and further combination-coefficient strategies
 - **Additional decision models:** VIKOR, SAW, Grey Relational Analysis, and MOORA behind a consistent evaluation interface
 - **Robustness & sensitivity analysis:** Weight perturbation sensitivity, rank correlation, and rank-reversal diagnostics
 - **Forecasting & optimization:** Time-series metrics, GM(1,1), smoothing methods, deterministic-seed metaheuristics, and multi-objective optimization

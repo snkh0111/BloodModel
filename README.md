@@ -116,6 +116,10 @@ Run `blood run ahp_procurement.main` on `main` to compare performance, cost, rel
 
 With a checkout of `main`, call `mcdm.critic_weights(normalized)?` or `mcdm.critic_topsis(matrix)?`. For the equipment case, CRITIC gives performance and cost weights of 0.489996 and 0.510004. Scores in A/B/C order are 0.510004, 0.378120 and 0.489996. The order remains A, C, B. See the [API, edge cases and verification commands](docs/algorithms/critic-design.md). The v0.2.0 tag and browser interface do not include these functions.
 
+## Combined weighting (development branch)
+
+With a checkout of `main`, aggregate manual, equal, entropy, CRITIC and consistency-checked AHP weight sources with `mcdm.combine_weights_linear`, `mcdm.combine_weights_geometric`, `mcdm.combine_weights_alpha` or `mcdm.combined_topsis`. Run `blood run combined_procurement.main` for the four-device AHP + Entropy + CRITIC teaching case. See [combined weighting formulas, zero-weight rules, error types and verification commands](docs/algorithms/combined-weighting.md). Combined weighting, AHP and CRITIC are `main` capabilities; the v0.2.0 tag and Playground do not include them.
+
 ## Examples
 
 | Example | Use case | Methods | Source |
@@ -123,6 +127,7 @@ With a checkout of `main`, call `mcdm.critic_weights(normalized)?` or `mcdm.crit
 | `equipment` | Fixed validation case (`validation/case.csv`, 3 devices × 2 criteria) | Equal-weight & Entropy-TOPSIS | [`examples/equipment`](examples/equipment/equipment.blood) · `blood run equipment.main` |
 | `supplier` | **Synthetic** demo (6 suppliers × 5 criteria) | Equal, preference & Entropy-TOPSIS | [`examples/supplier`](examples/supplier/README.md) · `blood run supplier.main` |
 | `sustainability` | **Synthetic** demo (6 cities × 6 criteria) | Equal & Entropy-TOPSIS | [`examples/sustainability`](examples/sustainability/README.md) · `blood run sustainability.main` |
+| `combined_procurement` | **Synthetic** teaching case (4 devices × 4 criteria, reuses AHP data) | AHP + Entropy + CRITIC linear & geometric combination | [`examples/combined_procurement`](examples/combined_procurement/main.blood) · `blood run combined_procurement.main` |
 
 ## Numerical Reliability
 
@@ -133,7 +138,7 @@ With a checkout of `main`, call `mcdm.critic_weights(normalized)?` or `mcdm.crit
 <sub>\* Scope: `2.671×` paired geometric speedup (`295.50 → 113.23 ms`, 95% t-CI `[2.493, 2.862]`, `10` isolated rounds) compares BloodModel's adaptive ranking (`0.2.0`) against its own previous `sort_by` implementation — **not** against Rust or NumPy, and **not** included in the `v0.1.0` release tag. Dedicated Linux performance reproduction remains pending. See [methodology and limitations](docs/research/adaptive-ranking.md#12-limitations).</sub>
 
 - Independent 80-digit Python `Decimal` reference (`validation/compare.py`): **301 cases**, **147,964 checks**, **0 failures**, **276/276 exact rank matches**.
-- **66 automated Blood tests** (`58` in `v0.1.0`) passing on both VM and native engines, plus cross-platform CI (`ubuntu-24.04`, `windows-2022`).
+- **118 automated Blood tests** (`58` in `v0.1.0`) passing on both VM and native engines, plus cross-platform CI (`ubuntu-24.04`, `windows-2022`).
 - Neumaier compensated summation, exact power-of-two scaling, overflow-safe weights, dual-path near-uniform entropy stabilization, and typed zero-based error enums.
 - Empirical validation checks specified cases and tolerances — it is **not** a formal proof of zero error across all floating-point inputs. See [docs/validation.md](docs/validation.md).
 
@@ -164,6 +169,7 @@ In a controlled Windows 11 study (`1,280` synthetic timings, `560` TOPSIS rankin
 | [API Reference](docs/api.md) | Types, functions, zero-based error enums, and known limitations |
 | [Validation & Benchmarks](docs/validation.md) | Numerical contract, `validation/compare.py`, and single-language `blood bench` reference |
 | [Algorithm Specs](docs/algorithms/entropy-topsis.md) | Formulas, complexity, boundary rules, and verified academic citations |
+| [Combined Weighting](docs/algorithms/combined-weighting.md) | Linear and geometric multi-source weighting, zero-weight rules, constant masking, AHP gate, errors and verification |
 | [Research Notes](docs/research/README.md) | Bilingual research reports, reproducible figures, public summary datasets, and ecosystem snapshot |
 | [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) | Planned directions and release history (`v0.1.0`, `v0.2.0`) |
 

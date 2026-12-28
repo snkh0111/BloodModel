@@ -1,0 +1,141 @@
+namespace mcdm_bench
+
+// Combined weighting benchmarks. Every name contains "combined" so
+// blood bench bench/mcdm_bench -k combined selects the whole family.
+// Weight matrices and decision matrices are constructed once outside b.step().
+
+priv fn weight_sources(sources: u64, criteria: u64, seed: u64) -> mcdm.WeightMatrix {
+    let state = seed
+    let values = Vec.with_capacity<f64>(sources * criteria)
+    for _ in 0..sources * criteria {
+        state = (state * 48271u64) % 2147483647u64
+        values.push(state.to_f64() / 2147483647.0 + 0.05)
+    }
+    mcdm.WeightMatrix { sources: sources, criteria: criteria, values: move values }
+}
+
+priv fn unit_coefficients(sources: u64) -> Vec<f64> {
+    let values = Vec.with_capacity<f64>(sources)
+    for i in 0..sources { values.push((i + 1).to_f64()) }
+    values
+}
+
+priv fn digest_combined(v: mcdm.CombinedWeights) -> u64 {
+    let h = fnv_u64(14695981039346656037u64, v.coefficients.len())
+    for c in v.coefficients { h = fnv_f64(h, c) }
+    for w in v.weights { h = fnv_f64(h, w) }
+    for n in v.normalized { h = fnv_f64(h, n) }
+    h
+}
+
+priv fn digest_combined_topsis(v: mcdm.CombinedTopsisResult) -> u64 {
+    let h = digest_topsis(v.evaluation)
+    for c in v.combined.coefficients { h = fnv_f64(h, c) }
+    for w in v.combined.weights { h = fnv_f64(h, w) }
+    for n in v.normalized.values { h = fnv_f64(h, n) }
+    h
+}
+
+priv fn run_combine(mut b: std.perf.Bencher, sources: u64, criteria: u64,
+    method: mcdm.AggregationMethod) -> u64 {
+    let wm = weight_sources(sources, criteria, 700u64 + sources * 17u64 + criteria)
+    let coefficients = unit_coefficients(sources)
+    let last: Option<mcdm.CombinedWeights> = .None
+    while b.step() {
+        let r: Option<mcdm.CombinedWeights> = try mcdm.combine_weights(wm, method, coefficients)
+        if r is .Some(v) {
+            let _ = v.weights[0].black_box()
+            last = .Some(move v)
+        } else { assert false }
+    }
+    if last is .Some(v) { digest_combined(v) } else { 0u64 }
+}
+
+pub fn bench_combined_linear_weights_2x4(mut b: std.perf.Bencher) -> u64 { run_combine(mut b, 2, 4, .Linear) }
+pub fn bench_combined_linear_weights_3x10(mut b: std.perf.Bencher) -> u64 { run_combine(mut b, 3, 10, .Linear) }
+pub fn bench_combined_linear_weights_5x100(mut b: std.perf.Bencher) -> u64 { run_combine(mut b, 5, 100, .Linear) }
+pub fn bench_combined_linear_weights_10x1000(mut b: std.perf.Bencher) -> u64 { run_combine(mut b, 10, 1000, .Linear) }
+
+pub fn bench_combined_geometric_weights_2x4(mut b: std.perf.Bencher) -> u64 { run_combine(mut b, 2, 4, .Geometric) }
+pub fn bench_combined_geometric_weights_3x10(mut b: std.perf.Bencher) -> u64 { run_combine(mut b, 3, 10, .Geometric) }
+pub fn bench_combined_geometric_weights_5x100(mut b: std.perf.Bencher) -> u64 { run_combine(mut b, 5, 100, .Geometric) }
+pub fn bench_combined_geometric_weights_10x1000(mut b: std.perf.Bencher) -> u64 { run_combine(mut b, 10, 1000, .Geometric) }
+
+// Combination + TOPSIS with prepared source rows (no AHP, entropy or CRITIC
+// computation included in this timing).
+priv fn run_prepared_topsis(mut b: std.perf.Bencher, rows: u64, cols: u64, sources: u64,
+    method: mcdm.AggregationMethod) -> u64 {
+    let m = lcg_matrix(rows, cols, 901)
+    let wm = weight_sources(sources, cols, 400u64 + rows + cols)
+    let coefficients = unit_coefficients(sources)
+    let last: Option<mcdm.CombinedTopsisResult> = .None
+    while b.step() {
+        let r: Option<mcdm.CombinedTopsisResult> = try mcdm.combined_topsis(m, wm, method, coefficients)
+        if r is .Some(v) {
+            let _ = v.evaluation.ranks[0].black_box()
+            last = .Some(move v)
+        } else { assert false }
+    }
+    if last is .Some(v) { digest_combined_topsis(v) } else { 0u64 }
+}
+
+pub fn bench_combined_topsis_prepared_linear_1000x10(mut b: std.perf.Bencher) -> u64 { run_prepared_topsis(mut b, 1000, 10, 3, .Linear) }
+pub fn bench_combined_topsis_prepared_geometric_1000x10(mut b: std.perf.Bencher) -> u64 { run_prepared_topsis(mut b, 1000, 10, 3, .Geometric) }
+pub fn bench_combined_topsis_prepared_linear_100x100(mut b: std.perf.Bencher) -> u64 { run_prepared_topsis(mut b, 100, 100, 3, .Linear) }
+pub fn bench_combined_topsis_prepared_geometric_100x100(mut b: std.perf.Bencher) -> u64 { run_prepared_topsis(mut b, 100, 100, 3, .Geometric) }
+
+priv fn full_pipeline(m: mcdm.DecisionMatrix, judgments: mcdm.JudgmentMatrix, with_ahp: bool,
+    method: mcdm.AggregationMethod) -> mcdm.CombinedTopsisResult
+    fails { mcdm.MatrixError, mcdm.AhpError, mcdm.CriticError, mcdm.TopsisError, mcdm.WeightingError } {
+    let z = mcdm.normalize(m)?
+    let ew = mcdm.entropy_weights(z)?
+    let cw = mcdm.critic_weights(z)?
+    let cols = m.cols
+    let values = Vec.with_capacity<f64>(3 * cols)
+    if with_ahp {
+        let ahp = mcdm.ahp_weights(judgments)?
+        let aw = mcdm.ahp_checked_weights(ahp)?
+        for w in aw { values.push(w) }
+    } else {
+        // Equal manual source for the 100-criterion case, where AHP is unavailable.
+        for _ in 0..cols { values.push(1.0) }
+    }
+    for w in ew.weights { values.push(w) }
+    for w in cw.weights { values.push(w) }
+    let sources = mcdm.WeightMatrix { sources: 3, criteria: cols, values: move values }
+    let result = mcdm.combined_topsis(m, sources, method, [2.0, 3.0, 5.0])?
+    result
+}
+
+priv fn run_full_pipeline(mut b: std.perf.Bencher, rows: u64, cols: u64, with_ahp: bool,
+    method: mcdm.AggregationMethod) -> u64 {
+    let m = lcg_matrix(rows, cols, 9901)
+    let j = if with_ahp {
+        let a = Vec.with_capacity<f64>(cols * cols)
+        for i in 0..cols {
+            for k in 0..cols { a.push((i + 1).to_f64() / (k + 1).to_f64()) }
+        }
+        a[1] = 1.0
+        a[cols] = 1.0
+        mcdm.JudgmentMatrix { size: cols, values: move a }
+    } else {
+        mcdm.JudgmentMatrix { size: 1, values: [1.0] }
+    }
+    let last: Option<mcdm.CombinedTopsisResult> = .None
+    while b.step() {
+        let r: Option<mcdm.CombinedTopsisResult> = try full_pipeline(m, j, with_ahp, method)
+        if r is .Some(v) {
+            let _ = v.evaluation.ranks[0].black_box()
+            last = .Some(move v)
+        } else { assert false }
+    }
+    if last is .Some(v) { digest_combined_topsis(v) } else { 0u64 }
+}
+
+// Full flow: normalize + AHP + entropy + CRITIC weights + combined TOPSIS.
+pub fn bench_combined_full_ahp_entropy_critic_linear_1000x10(mut b: std.perf.Bencher) -> u64 { run_full_pipeline(mut b, 1000, 10, true, .Linear) }
+pub fn bench_combined_full_ahp_entropy_critic_geometric_1000x10(mut b: std.perf.Bencher) -> u64 { run_full_pipeline(mut b, 1000, 10, true, .Geometric) }
+
+// Full flow for 100 criteria: normalize + entropy + CRITIC + equal manual source + combined TOPSIS.
+pub fn bench_combined_full_entropy_critic_equal_linear_100x100(mut b: std.perf.Bencher) -> u64 { run_full_pipeline(mut b, 100, 100, false, .Linear) }
+pub fn bench_combined_full_entropy_critic_equal_geometric_100x100(mut b: std.perf.Bencher) -> u64 { run_full_pipeline(mut b, 100, 100, false, .Geometric) }

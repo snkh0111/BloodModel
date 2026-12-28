@@ -1,0 +1,143 @@
+namespace mcdm
+
+@derive(Copy, std.Eq)
+pub enum CriticError { NoVariation, NoConflict }
+
+pub struct CriticWeights {
+    sigma: Vec<f64>, conflict: Vec<f64>, information: Vec<f64>, weights: Vec<f64>
+}
+
+pub struct CriticTopsisResult {
+    normalized: NormalizedMatrix, critic: CriticWeights, evaluation: TopsisResult
+}
+
+@derive(Copy)
+priv struct CriticColumn {
+    index: u64, low: f64, span: f64, mean: f64, norm: f64
+}
+
+// Positive affine scaling preserves Pearson correlation. Center in [0,1]
+// even for subnormal ranges, then restore the span for the population SD.
+priv fn critic_column(m: NormalizedMatrix, j: u64, low: f64, span: f64) -> CriticColumn {
+    let sum = CompSum { hi: 0.0, lo: 0.0 }
+    for i in 0..m.rows {
+        sum = add_comp(sum, (m.values[i * m.cols + j] - low) / span)
+    }
+    let mean = (sum.hi + sum.lo) / m.rows.to_f64()
+    let ss = CompSum { hi: 0.0, lo: 0.0 }
+    for i in 0..m.rows {
+        let x = (m.values[i * m.cols + j] - low) / span - mean
+        ss = add_comp(ss, x * x)
+    }
+    CriticColumn { index: j, low: low, span: span, mean: mean, norm: std.f64.sqrt(ss.hi + ss.lo) }
+}
+
+priv fn coordinate(m: NormalizedMatrix, base: u64, c: CriticColumn) -> f64 {
+    (m.values[base + c.index] - c.low) / c.span
+}
+
+// 1 - Pearson r = half the squared distance between centered unit vectors.
+priv fn critic_gap(m: NormalizedMatrix, a: CriticColumn, b: CriticColumn) -> f64 fails { TopsisError } {
+    let sum = CompSum { hi: 0.0, lo: 0.0 }
+    let distinct = false
+    for i in 0..m.rows {
+        let base = i * m.cols
+        let x = coordinate(m, base, a)
+        let y = coordinate(m, base, b)
+        if x != y { distinct = true }
+        let diff = (x - a.mean) / a.norm - (y - b.mean) / b.norm
+        sum = add_comp(sum, diff * diff)
+    }
+    if !distinct { return 0.0 }
+    let gap = (sum.hi + sum.lo) * 0.5
+    if gap < 1e-8 {
+        // Near parallel: center y-x directly and recover the relative norm
+        // change from (y-x) dot (y+x), avoiding subtraction of close norms.
+        let delta = CompSum { hi: 0.0, lo: 0.0 }
+        let change = CompSum { hi: 0.0, lo: 0.0 }
+        for i in 0..m.rows {
+            let base = i * m.cols
+            let x = coordinate(m, base, a)
+            let y = coordinate(m, base, b)
+            delta = add_comp(delta, y - x)
+            change = add_comp(change, (y - x) * ((x - a.mean) + (y - b.mean)))
+        }
+        let mean = (delta.hi + delta.lo) / m.rows.to_f64()
+        let ratio = (change.hi + change.lo) / ((a.norm + b.norm) * a.norm)
+        let residual = CompSum { hi: 0.0, lo: 0.0 }
+        for i in 0..m.rows {
+            let base = i * m.cols
+            let x = coordinate(m, base, a)
+            let y = coordinate(m, base, b)
+            let diff = ((y - x) - mean - ratio * (x - a.mean)) / b.norm
+            residual = add_comp(residual, diff * diff)
+        }
+        gap = (residual.hi + residual.lo) * 0.5
+    }
+    if gap <= 0.0 || !std.f64.is_finite(gap) { fail .NumericFailure }
+    if gap > 2.0 { 2.0 } else { gap }
+}
+
+priv fn critic_checked(m: NormalizedMatrix, lo: Vec<f64>, hi: Vec<f64>) -> CriticWeights fails { CriticError, TopsisError } {
+    let columns = Vec.with_capacity<CriticColumn>(m.cols)
+    let peak = 0.0
+    for j in 0..m.cols {
+        if m.constant[j] { continue }
+        let span = hi[j] - lo[j]
+        if span > peak { peak = span }
+        columns.push(critic_column(m, j, lo[j], span))
+    }
+    if columns.len() == 0 { fail CriticError.NoVariation }
+    let sums = Vec.filled<CompSum>(m.cols, CompSum { hi: 0.0, lo: 0.0 })
+    for p in 0..columns.len() {
+        let a = columns[p]
+        for q in (p + 1)..columns.len() {
+            let b = columns[q]
+            let gap = critic_gap(m, a, b)?
+            sums[a.index] = add_comp(sums[a.index], gap)
+            sums[b.index] = add_comp(sums[b.index], gap)
+        }
+    }
+    let sigma = Vec.filled<f64>(m.cols, 0.0)
+    let conflict = Vec.filled<f64>(m.cols, 0.0)
+    let information = Vec.filled<f64>(m.cols, 0.0)
+    let weights = Vec.filled<f64>(m.cols, 0.0)
+    let max_gap = 0.0
+    for c in columns {
+        let j = c.index
+        conflict[j] = sums[j].hi + sums[j].lo
+        if conflict[j] > max_gap { max_gap = conflict[j] }
+    }
+    if columns.len() > 1 && max_gap == 0.0 { fail CriticError.NoConflict }
+    let root = std.f64.sqrt(m.rows.to_f64())
+    let total = CompSum { hi: 0.0, lo: 0.0 }
+    for c in columns {
+        let j = c.index
+        let sd = c.norm / root
+        sigma[j] = sd * c.span
+        information[j] = (sd * conflict[j]) * c.span
+        // Normalize before multiplication: diagnostics may round to zero.
+        let w = if columns.len() == 1 { 1.0 }
+            else { sd * (c.span / peak) * (conflict[j] / max_gap) }
+        weights[j] = w
+        total = add_comp(total, w)
+    }
+    let denom = total.hi + total.lo
+    if denom <= 0.0 || !std.f64.is_finite(denom) { fail TopsisError.NumericFailure }
+    for c in columns { weights[c.index] = weights[c.index] / denom }
+    CriticWeights { sigma: move sigma, conflict: move conflict,
+        information: move information, weights: move weights }
+}
+
+pub fn critic_weights(m: NormalizedMatrix) -> CriticWeights fails { CriticError, TopsisError } {
+    let (lo, hi) = checked_bounds(m)?
+    critic_checked(m, lo, hi)?
+}
+
+pub fn critic_topsis(m: DecisionMatrix) -> CriticTopsisResult fails { MatrixError, CriticError, TopsisError } {
+    let z = normalize(m)?
+    let (lo, hi) = checked_bounds(z)?
+    let critic = critic_checked(z, lo, hi)?
+    let evaluation = topsis_checked(z, lo, hi, critic.weights)?
+    CriticTopsisResult { normalized: move z, critic: move critic, evaluation: move evaluation }
+}

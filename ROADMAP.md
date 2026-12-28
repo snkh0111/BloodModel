@@ -40,13 +40,15 @@ The [BloodModel Playground](https://snkh0111.github.io/BloodModel/playground/) r
 - **Reproducible benchmarking & integrity auditing:** Separate in-memory timing harnesses, deterministic UTF-8 LF configuration hashing, standalone staged Peak RSS probing, read-only integrity auditing, and round-level statistical analysis tools.
 - **Follow-up cross-platform replication:** Planned bare-metal Linux performance reproduction and continued evaluation of sorting throughput versus Rust baselines.
 
-## Planned
+## On main (unreleased)
 
-The [CRITIC design and executable reference](docs/algorithms/critic-design.md) define the next weighting method. Native integration and benchmarks are pending. AHP needs a separate pairwise-comparison input and consistency checks before integration with TOPSIS.
+Native [CRITIC and CRITIC-TOPSIS](docs/algorithms/critic-design.md) include an independent reference, parity tests and benchmarks. Browser integration is pending.
+
+## Planned
 
 Future areas are exploratory and not binding delivery commitments:
 
-- **Multi-method weighting:** Statistical foundations, CRITIC, AHP with consistency ratio (`CI`/`CR`) checks, standard deviation, equal, custom, and combination weighting
+- **Multi-method weighting:** AHP with reciprocal comparisons and consistency ratio (`CI`/`CR`) checks, standard deviation, equal, custom, and combination weighting
 - **Additional decision models:** VIKOR, SAW, Grey Relational Analysis, and MOORA behind a consistent evaluation interface
 - **Robustness & sensitivity analysis:** Weight perturbation sensitivity, rank correlation, and rank-reversal diagnostics
 - **Forecasting & optimization:** Time-series metrics, GM(1,1), smoothing methods, deterministic-seed metaheuristics, and multi-objective optimization

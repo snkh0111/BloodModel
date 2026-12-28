@@ -1,5 +1,43 @@
 namespace mcdm_bench
 
+priv fn run_critic(mut b: std.perf.Bencher, rows: u64, cols: u64, full: bool) -> u64 {
+    let m = lcg_matrix(rows, cols, 901)
+    if full {
+        let last: Option<mcdm.CriticTopsisResult> = .None
+        while b.step() {
+            let r: Option<mcdm.CriticTopsisResult> = try mcdm.critic_topsis(m)
+            if r is .Some(v) {
+                let _ = v.evaluation.ranks[0].black_box()
+                last = .Some(move v)
+            } else { assert false }
+        }
+        if last is .Some(v) { return digest_topsis(v.evaluation) }
+    } else {
+        let z = try mcdm.normalize(m)
+        let last: Option<mcdm.CriticWeights> = .None
+        if z is .Ok(nz) {
+            while b.step() {
+                let r: Option<mcdm.CriticWeights> = try mcdm.critic_weights(nz)
+                if r is .Some(v) {
+                    let _ = v.weights[0].black_box()
+                    last = .Some(move v)
+                } else { assert false }
+            }
+        } else { assert false }
+        if last is .Some(v) {
+            let h = 14695981039346656037u64
+            for w in v.weights { h = fnv_f64(h, w) }
+            return h
+        }
+    }
+    0u64
+}
+
+pub fn bench_critic_weights_1000x10(mut b: std.perf.Bencher) -> u64 { run_critic(mut b, 1000, 10, false) }
+pub fn bench_critic_weights_50x200(mut b: std.perf.Bencher) -> u64 { run_critic(mut b, 50, 200, false) }
+pub fn bench_critic_topsis_1000x10(mut b: std.perf.Bencher) -> u64 { run_critic(mut b, 1000, 10, true) }
+pub fn bench_critic_topsis_50x200(mut b: std.perf.Bencher) -> u64 { run_critic(mut b, 50, 200, true) }
+
 // Run from the repository root: blood bench bench/mcdm_bench
 // Matrices are built once outside the timed loop with a fixed MINSTD seed.
 // Checksums are computed from a single result digest (not accumulated across

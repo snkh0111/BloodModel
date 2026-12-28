@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Native `mcdm.critic_weights` and `mcdm.critic_topsis`, including signed Pearson conflict diagnostics, explicit degenerate cases, VM/native reference checks and separate weighting and end-to-end benchmarks. The browser ABI is unchanged.
+
 ## [0.2.0] - 2026-12-27
 
 ### Changed

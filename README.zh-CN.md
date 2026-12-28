@@ -108,6 +108,10 @@ Entropy weights [0.435815, 0.564185]  ->  A 0.564185 (#1), B 0.352908 (#3), C 0.
 
 完整 `package.blood` 依赖配置、Blood `0.0.23` `.Path` 限制、错误处理示例与本地测试命令见 [docs/getting-started.md](docs/getting-started.md)。
 
+## CRITIC 赋权（开发分支）
+
+使用 `main` 分支源码时，可调用 `mcdm.critic_weights(normalized)?` 或 `mcdm.critic_topsis(matrix)?`。设备案例的性能、成本权重分别为 0.489996 和 0.510004，A、B、C 得分为 0.510004、0.378120、0.489996，排序仍为 A、C、B。详见[接口、边界与复算命令](docs/algorithms/critic-design.zh-CN.md)。v0.2.0 标签和在线工作台暂不包含这些接口。
+
 ## 应用案例
 
 | 案例 | 场景与数据说明 | 方法 | 源码与运行命令 |

@@ -1,0 +1,101 @@
+namespace mcdm
+
+test "CRITIC equipment directions and separate composition" {
+    let r = critic_topsis(DecisionMatrix { rows: 3, cols: 2, directions: [.Benefit, .Cost],
+        values: [60.0, 100.0, 75.0, 130.0, 90.0, 140.0] })?
+    assert r.normalized.values == [0.0, 1.0, 0.5, 0.25, 1.0, 0.0]
+    assert std.f64.abs(r.critic.sigma[0] - 0.408248290463863) < 1e-14
+    assert std.f64.abs(r.critic.conflict[1] - 1.9607689228305228) < 1e-14
+    assert std.f64.abs(r.critic.information[0] - 0.8004805607402311) < 1e-14
+    assert std.f64.abs(r.critic.weights[0] - 0.4899959967967964) < 1e-14
+    assert r.evaluation.ranks == [1, 3, 2]
+    let w = critic_weights(r.normalized)?
+    assert w.weights == r.critic.weights
+    let separate = topsis(r.normalized, w.weights)?
+    assert r.evaluation.scores == separate.scores
+}
+
+test "CRITIC signed conflict preserves duplicate columns, constant and ties" {
+    let r = critic_topsis(DecisionMatrix { rows: 2, cols: 4, directions: [.Benefit, .Benefit, .Cost, .Cost],
+        values: [0.0, 0.0, 4.0, 0.0, 1.0, 1.0, 4.0, 1.0] })?
+    assert r.critic.weights == [0.25, 0.25, 0.0, 0.5]
+    assert r.critic.conflict[2] == 0.0 && r.critic.information[2] == 0.0
+    assert std.f64.abs(r.critic.conflict[3] - 4.0) < 1e-14
+    let tie = critic_topsis(DecisionMatrix { rows: 2, cols: 2, directions: [.Benefit, .Cost],
+        values: [0.0, 0.0, 1.0, 1.0] })?
+    assert tie.evaluation.ranks == [1, 1]
+}
+
+test "CRITIC single active column" {
+    let r = critic_topsis(DecisionMatrix { rows: 3, cols: 2, directions: [.Benefit, .Cost],
+        values: [7.0, 3.0, 7.0, 1.0, 7.0, 3.0] })?
+    assert r.critic.weights == [0.0, 1.0]
+    assert r.critic.information == [0.0, 0.0]
+    assert r.evaluation.ranks == [2, 1, 2]
+}
+
+test "CRITIC rejects perfectly positively correlated columns" {
+    let caught = try {
+        let _ = critic_weights(NormalizedMatrix { rows: 3, cols: 2, constant: [false, false],
+            values: [0.0, 0.25, 0.5, 0.5, 1.0, 0.75] })?
+        false
+    } catch { CriticError.NoConflict => true, _ => ? }
+    assert caught
+}
+
+test "CRITIC distinguishes zero variation and invalid masks" {
+    let raw = try {
+        let _ = critic_topsis(DecisionMatrix { rows: 2, cols: 1, directions: [.Benefit], values: [2.0, 2.0] })?
+        false
+    } catch { MatrixError.NoVariation => true, _ => ? }
+    let empty = try {
+        let _ = critic_weights(NormalizedMatrix { rows: 2, cols: 1, constant: [true], values: [0.0, 0.0] })?
+        false
+    } catch { CriticError.NoVariation => true, _ => ? }
+    let mask = try {
+        let _ = critic_weights(NormalizedMatrix { rows: 2, cols: 1, constant: [false], values: [0.0, 0.0] })?
+        false
+    } catch { TopsisError.InvalidMask { col } => col == 0, _ => ? }
+    assert raw && empty && mask
+}
+
+test "CRITIC validates normalized shape and values before conflict" {
+    let shape = try {
+        let _ = critic_weights(NormalizedMatrix { rows: 2, cols: 1, constant: [false], values: [1.0] })?
+        false
+    } catch { TopsisError.InvalidShape => true, _ => ? }
+    let bad = try {
+        let _ = critic_weights(NormalizedMatrix { rows: 2, cols: 1, constant: [false], values: [0.0, 1.1] })?
+        false
+    } catch { TopsisError.InvalidValue { row, col } => row == 1 && col == 0, _ => ? }
+    assert shape && bad
+}
+
+test "CRITIC tiny columns retain unequal relative spans" {
+    let x = std.f64.from_bits(1u64)
+    let c = critic_weights(NormalizedMatrix { rows: 2, cols: 2, constant: [false, false],
+        values: [x, 0.0, 0.0, x + x] })?
+    assert std.f64.abs(c.weights[0] - 1.0 / 3.0) < 1e-14
+    assert std.f64.abs(c.weights[1] - 2.0 / 3.0) < 1e-14
+}
+
+test "CRITIC near parallel columns retain positive conflict" {
+    let c = critic_weights(NormalizedMatrix { rows: 3, cols: 2, constant: [false, false],
+        values: [0.0, 0.0, 0.5, 0.5000000000000009, 1.0, 1.0] })?
+    assert c.conflict[0] > 0.0 && c.conflict[0] < 1e-29
+    assert std.f64.abs(c.weights[0] - 0.5) < 1e-14
+}
+
+test "CRITIC rejects nonfinite raw inputs and unrepresentable gaps" {
+    let raw = try {
+        let _ = critic_topsis(DecisionMatrix { rows: 2, cols: 1, directions: [.Benefit],
+            values: [0.0, std.f64.from_bits(9218868437227405312u64)] })?
+        false
+    } catch { MatrixError.NonFinite { row, col } => row == 1 && col == 0, _ => ? }
+    let gap = try {
+        let _ = critic_weights(NormalizedMatrix { rows: 3, cols: 2, constant: [false, false],
+            values: [0.0, 0.0, 0.0, 1e-200, 1.0, 1.0] })?
+        false
+    } catch { TopsisError.NumericFailure => true, _ => ? }
+    assert raw && gap
+}

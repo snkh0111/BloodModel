@@ -45,6 +45,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 validation/compare.py
+          python3 validation/test_critic_reference.py -v
       - name: Verify cross-language benchmark infrastructure
         run: |
           set -euo pipefail
@@ -232,6 +233,7 @@ jobs:
             }
           }
           Invoke-Checked 'validation/compare.py' { python validation/compare.py }
+          Invoke-Checked 'CRITIC reference' { python validation/test_critic_reference.py -v }
       - name: Verify cross-language benchmark infrastructure
         shell: pwsh
         run: |

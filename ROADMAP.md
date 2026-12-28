@@ -42,6 +42,8 @@ The [BloodModel Playground](https://snkh0111.github.io/BloodModel/playground/) r
 
 ## Planned
 
+The [CRITIC design and executable reference](docs/algorithms/critic-design.md) define the next weighting method. Native integration and benchmarks are pending. AHP needs a separate pairwise-comparison input and consistency checks before integration with TOPSIS.
+
 Future areas are exploratory and not binding delivery commitments:
 
 - **Multi-method weighting:** Statistical foundations, CRITIC, AHP with consistency ratio (`CI`/`CR`) checks, standard deviation, equal, custom, and combination weighting

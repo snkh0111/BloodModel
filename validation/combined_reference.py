@@ -1,11 +1,12 @@
 """Independent high-precision reference for multi-source weighting and combined TOPSIS.
 
-Every numeric decision is computed with mpmath at 110 decimal digits (>= 80).
+Use exact rationals for linear pooling and mpmath for geometric pooling and
+TOPSIS (110 decimal digits by default, higher for boundary checks).
 The module never imports or mechanically translates Blood code; it implements
 the mathematical contract directly:
 
-* coefficient normalization rejects non-finite/negative coefficients, scales by
-  the peak and rejects strictly positive coefficients that would round to zero
+* coefficient normalization rejects non-finite/negative coefficients, uses exact
+  input ratios and rejects strictly positive coefficients that would round to zero
   in binary64;
 * linear pooling normalizes every source independently over active criteria and
   forms the convex combination without a second normalization;
@@ -23,6 +24,7 @@ binary64 for comparison while the high-precision values drive error statistics.
 from __future__ import annotations
 
 import math
+from fractions import Fraction
 
 from mpmath import mp
 
@@ -49,7 +51,11 @@ def is_error(result):
 def to_f64(values):
     """Lower an mpf (or sequence of mpf) to binary64 for assertions."""
     if isinstance(values, (list, tuple)):
-        return [float(x) for x in values]
+        return [to_f64(x) for x in values]
+    # Avoid converting via a 53-bit significand and rounding a second
+    # time to the subnormal lattice. Round once in units of 2**-1074.
+    if isinstance(values, mp.mpf) and abs(values) < math.ldexp(1., -1022):
+        return math.ldexp(int(mp.nint(mp.ldexp(values, 1074))), -1074)
     return float(values)
 
 
@@ -97,6 +103,11 @@ def check_weight_matrix(sources):
     return None
 
 
+def _mp_ratio(q):
+    return mp.fdiv(mp.mpf(q.numerator, prec=q.numerator.bit_length() or 1),
+                   mp.mpf(q.denominator, prec=q.denominator.bit_length()))
+
+
 def normalize_coefficients(coefficients, count, digits=DIGITS):
     """Normalize K coefficients to simplex shares with f64 representability guard."""
     coeffs = list(coefficients)
@@ -112,61 +123,42 @@ def normalize_coefficients(coefficients, count, digits=DIGITS):
             peak = c
     if peak == 0.0:
         return _err("WeightingError", "ZeroCoefficientSum")
-    # Representability is an IEEE binary64 semantic question: a strictly
-    # positive coefficient whose normalized share rounds to 0 must be rejected.
-    # This is the only float arithmetic used here and it decides an error state,
-    # never a numeric result.
-    scaled = [c / peak for c in coeffs]
-    total_f = math.fsum(scaled)
-    if total_f <= 0.0 or not math.isfinite(total_f):
-        return _err("WeightingError", "NumericFailure")
-    for i, c in enumerate(coeffs):
-        if c > 0.0 and scaled[i] / total_f == 0.0:
+    exact = [Fraction(c) for c in coeffs]
+    total = sum(exact)
+    shares = [c / total for c in exact]
+    for i, share in enumerate(shares):
+        if share and float(share) == 0.0:
             return _err("WeightingError", "UnrepresentableCoefficient", index=i)
     with mp.workdps(digits):
-        exact = [mp.mpf(c) for c in coeffs]
-        total = mp.fsum(exact)
-        alpha = [c / total for c in exact]
-    return {"coefficients": alpha}
+        return {"coefficients": [_mp_ratio(a) for a in shares], "exact": shares}
 
 
-# ---------------------------------------------------------------------------
-# linear aggregation
-# ---------------------------------------------------------------------------
-
-def _aggregate(sources, alpha, method, active, digits=DIGITS):
+def _aggregate(sources, shares, method, active, digits=DIGITS):
     k_total = len(sources)
     m = len(sources[0])
-    participating = [a > 0 for a in alpha]
+    participating = [a > 0 for a in shares]
     with mp.workdps(digits):
+        alpha = [_mp_ratio(a) for a in shares]
         normalized = [mp.mpf(0)] * (k_total * m)
         weights = [mp.mpf(0)] * m
         if method == "linear":
-            for k in range(k_total):
-                row = sources[k]
-                peak = 0.0
-                for j in range(m):
-                    if active[j] and row[j] > peak:
-                        peak = row[j]
-                if peak == 0.0:
+            pooled = [Fraction(0)] * m
+            for k, source in enumerate(sources):
+                row = [Fraction(x) if active[j] else Fraction(0)
+                       for j, x in enumerate(source)]
+                total = sum(row)
+                if not total:
                     if participating[k]:
                         return _err("WeightingError", "ZeroSourceSum", source=k)
                     continue
-                total = mp.fsum(mp.mpf(row[j]) if active[j] else mp.mpf(0)
-                                for j in range(m))
-                if total <= 0 or not mp.isfinite(total):
-                    return _err("WeightingError", "NumericFailure")
-                for j in range(m):
-                    if active[j]:
-                        normalized[k * m + j] = mp.mpf(row[j]) / total
-            for j in range(m):
-                if not active[j]:
-                    continue
-                w = mp.fsum(alpha[k] * normalized[k * m + j]
-                            for k in range(k_total) if participating[k])
-                if w < 0 or not mp.isfinite(w):
-                    return _err("WeightingError", "NumericFailure")
-                weights[j] = w
+                for j, x in enumerate(row):
+                    normalized[k * m + j] = _mp_ratio(x / total)
+                    pooled[j] += shares[k] * x / total
+            weights = [_mp_ratio(x) for x in pooled]
+            # Verify that lowering the high-precision result agrees with
+            # one final binary64 rounding of the exact convex combination.
+            if to_f64(weights) != [float(x) for x in pooled]:
+                raise ArithmeticError("increase precision for linear rounding")
         elif method == "geometric":
             logs = [mp.mpf(0)] * (k_total * m)
             for k in range(k_total):
@@ -247,7 +239,7 @@ def combine_weights(sources, method, coefficients, digits=DIGITS):
     if is_error(normalized):
         return normalized
     active = [True] * len(sources[0])
-    return _aggregate(sources, normalized["coefficients"], method_key, active, digits)
+    return _aggregate(sources, normalized["exact"], method_key, active, digits)
 
 
 def combine_weights_linear(sources, coefficients, digits=DIGITS):
@@ -270,7 +262,7 @@ def combine_weights_alpha(sources, alpha, digits=DIGITS):
     if is_error(normalized):
         return normalized
     active = [True] * len(sources[0])
-    return _aggregate(sources, normalized["coefficients"], "linear", active, digits)
+    return _aggregate(sources, normalized["exact"], "linear", active, digits)
 
 
 def ahp_checked_weights(status, weights, digits=DIGITS):
@@ -417,7 +409,7 @@ def combined_topsis(rows, cols, values, directions, sources, method, coefficient
     if is_error(normalized):
         return normalized
     active = [not c for c in matrix["constant"]]
-    combined = _aggregate(sources, normalized["coefficients"], method_key, active, digits)
+    combined = _aggregate(sources, normalized["exact"], method_key, active, digits)
     if is_error(combined):
         return combined
     evaluation = reference_topsis(matrix["values"], rows, cols, matrix["constant"],

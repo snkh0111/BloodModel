@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Geometric weighting preserves the relative size of positive inputs when division by a row maximum rounds into the subnormal range. This prevents false TOPSIS ties for opposing extreme weight profiles.
+- Linear weighting scales contributions before accumulation so individually tiny products can add up to a representable weight. Regression checks cover binary64 bit patterns and end-to-end rankings on both engines.
+
 ### Added
 
 - Native AHP eigenvector and row geometric mean weights, consistency diagnostics, and strict AHP-TOPSIS ranking. Includes a procurement example, independent high-precision comparisons and native benchmarks.

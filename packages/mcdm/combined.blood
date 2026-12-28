@@ -51,6 +51,22 @@ priv fn check_weight_matrix(sources: WeightMatrix) fails { WeightingError } {
     }
 }
 
+// Work in units of 2^128 for each factor of the linear pool. Even a
+// contribution of 2^-1074 divided among 2^64 sources remains normal in
+// these units. For a subnormal ratio, repeat the division with the scale
+// on the numerator: x < peak * 2^-1022 guarantees that this cannot overflow.
+priv fn pool_scale() -> f64 {
+    std.f64.from_bits(5183643171103440896u64) // (1023 + 128) << 52
+}
+
+priv fn scaled_share(x: f64, peak: f64, ratio: f64, total: f64) -> f64 {
+    let scale = pool_scale()
+    if ratio < std.f64.from_bits(4503599627370496u64) && x > 0.0 {
+        return (x * scale / peak) / total
+    }
+    (ratio * scale) / total
+}
+
 // Scale by the largest coefficient before summing so large inputs cannot overflow.
 // A strictly positive coefficient that rounds to zero after normalization is rejected.
 priv fn normalize_coefficients(coefficients: Vec<f64>, count: u64) -> Vec<f64> fails { WeightingError } {
@@ -74,8 +90,8 @@ priv fn normalize_coefficients(coefficients: Vec<f64>, count: u64) -> Vec<f64> f
     if total <= 0.0 || !std.f64.is_finite(total) { fail .NumericFailure }
     let alpha = Vec.filled<f64>(count, 0.0)
     for i in 0..count {
-        let a = scaled[i] / total
-        if coefficients[i] > 0.0 && a == 0.0 {
+        let a = scaled_share(coefficients[i], peak, scaled[i], total)
+        if coefficients[i] > 0.0 && a / pool_scale() == 0.0 {
             fail .UnrepresentableCoefficient { index: i }
         }
         alpha[i] = a
@@ -83,11 +99,9 @@ priv fn normalize_coefficients(coefficients: Vec<f64>, count: u64) -> Vec<f64> f
     move alpha
 }
 
-// Normalize one source over the active criteria. Dividing by its own peak first
-// keeps overflowing rows finite; tiny normalized values that round to zero below
-// the subnormal range are represented by zero here, as in binary64 arithmetic.
-priv fn normalized_row_linear(sources: WeightMatrix, k: u64, active: Vec<bool>,
-    participating: bool) -> Vec<f64> fails { WeightingError } {
+// Return scaled shares and the raw peak on active criteria.
+priv fn scaled_row(sources: WeightMatrix, k: u64, active: Vec<bool>,
+    participating: bool) -> (Vec<f64>, f64) fails { WeightingError } {
     let m = sources.criteria
     let base = k * m
     let peak = 0.0
@@ -100,7 +114,7 @@ priv fn normalized_row_linear(sources: WeightMatrix, k: u64, active: Vec<bool>,
     let row = Vec.filled<f64>(m, 0.0)
     if peak == 0.0 {
         if participating { fail .ZeroSourceSum { source: k } }
-        return row
+        return (move row, peak)
     }
     let acc = CompSum { hi: 0.0, lo: 0.0 }
     for j in 0..m {
@@ -113,54 +127,9 @@ priv fn normalized_row_linear(sources: WeightMatrix, k: u64, active: Vec<bool>,
     let total = acc.hi + acc.lo
     if total <= 0.0 || !std.f64.is_finite(total) { fail .NumericFailure }
     for j in 0..m {
-        if active[j] { row[j] = row[j] / total }
+        if active[j] { row[j] = scaled_share(sources.values[base + j], peak, row[j], total) }
     }
-    row
-}
-
-// Geometric pooling works with log normalized weights computed from raw values.
-// If raw / peak underflows while the raw weight is still positive, fall back to
-// ln(raw) - ln(peak) so a positive weight is never mistaken for a structural zero.
-// Returns (log normalized weights, normalized weights for reporting).
-priv fn normalized_row_geometric(sources: WeightMatrix, k: u64, active: Vec<bool>,
-    participating: bool) -> (Vec<f64>, Vec<f64>) fails { WeightingError } {
-    let m = sources.criteria
-    let base = k * m
-    let logs = Vec.filled<f64>(m, 0.0)
-    let row = Vec.filled<f64>(m, 0.0)
-    let peak = 0.0
-    for j in 0..m {
-        if active[j] {
-            let x = sources.values[base + j]
-            if x > peak { peak = x }
-        }
-    }
-    if peak == 0.0 {
-        if participating { fail .ZeroSourceSum { source: k } }
-        return (move logs, move row)
-    }
-    let acc = CompSum { hi: 0.0, lo: 0.0 }
-    for j in 0..m {
-        if active[j] { acc = add_comp(acc, sources.values[base + j] / peak) }
-    }
-    let sum_scaled = acc.hi + acc.lo
-    if sum_scaled <= 0.0 || !std.f64.is_finite(sum_scaled) { fail .NumericFailure }
-    let ln_sum = std.f64.ln(sum_scaled)
-    let ln_peak = std.f64.ln(peak)
-    for j in 0..m {
-        if !active[j] { continue }
-        let x = sources.values[base + j]
-        if x == 0.0 { continue }
-        let s = x / peak
-        let u = if s > 0.0 {
-            std.f64.ln(s) - ln_sum
-        } else {
-            std.f64.ln(x) - ln_peak - ln_sum
-        }
-        logs[j] = u
-        row[j] = std.f64.exp(u)
-    }
-    (move logs, move row)
+    (move row, peak)
 }
 
 priv fn aggregate(sources: WeightMatrix, move alpha: Vec<f64>, method: AggregationMethod,
@@ -169,10 +138,11 @@ priv fn aggregate(sources: WeightMatrix, move alpha: Vec<f64>, method: Aggregati
     let m = sources.criteria
     let normalized = Vec.filled<f64>(k_total * m, 0.0)
     let weights = Vec.filled<f64>(m, 0.0)
+    let scale = pool_scale()
     match method {
         .Linear => {
             for k in 0..k_total {
-                let row = normalized_row_linear(sources, k, active, alpha[k] > 0.0)?
+                let (row, _) = scaled_row(sources, k, active, alpha[k] > 0.0)?
                 let base = k * m
                 for j in 0..m { normalized[base + j] = row[j] }
             }
@@ -180,23 +150,36 @@ priv fn aggregate(sources: WeightMatrix, move alpha: Vec<f64>, method: Aggregati
                 if !active[j] { continue }
                 let acc = CompSum { hi: 0.0, lo: 0.0 }
                 for k in 0..k_total {
-                    if alpha[k] > 0.0 {
-                        acc = add_comp(acc, alpha[k] * normalized[k * m + j])
-                    }
+                    let i = k * m + j
+                    let share = normalized[i]
+                    acc = add_comp(acc, alpha[k] * share)
+                    normalized[i] = share / scale
                 }
-                let w = acc.hi + acc.lo
+                let w = (acc.hi + acc.lo) / (scale * scale)
                 if w < 0.0 || !std.f64.is_finite(w) { fail .NumericFailure }
                 weights[j] = w
             }
+            for k in 0..k_total { alpha[k] = alpha[k] / scale }
         },
         .Geometric => {
+            // Each source's normalization contributes a criterion-independent
+            // constant to log_g. Center at the peak instead. A positive but
+            // subnormal ratio may already have lost most of its significant bits.
             let logs = Vec.filled<f64>(k_total * m, 0.0)
             for k in 0..k_total {
-                let (log_row, norm_row) = normalized_row_geometric(sources, k, active, alpha[k] > 0.0)?
+                alpha[k] = alpha[k] / scale
+                let (row, row_peak) = scaled_row(sources, k, active, alpha[k] > 0.0)?
                 let base = k * m
                 for j in 0..m {
-                    logs[base + j] = log_row[j]
-                    normalized[base + j] = norm_row[j]
+                    normalized[base + j] = row[j] / scale
+                    let x = sources.values[base + j]
+                    if !active[j] || x == 0.0 || alpha[k] == 0.0 { continue }
+                    let ratio = x / row_peak
+                    logs[base + j] = if ratio >= std.f64.from_bits(4503599627370496u64) {
+                        std.f64.ln(ratio)
+                    } else {
+                        std.f64.ln(x) - std.f64.ln(row_peak)
+                    }
                 }
             }
             // A criterion has common support only when every participating source
@@ -240,7 +223,13 @@ priv fn aggregate(sources: WeightMatrix, move alpha: Vec<f64>, method: Aggregati
             let total = acc.hi + acc.lo
             if total <= 0.0 || !std.f64.is_finite(total) { fail .NumericFailure }
             for j in 0..m {
-                if supported[j] { weights[j] = weights[j] / total }
+                if !supported[j] { continue }
+                // Avoid rounding a subnormal exponential before division.
+                weights[j] = if weights[j] < std.f64.from_bits(4503599627370496u64) {
+                    std.f64.exp((log_g[j] - peak) - std.f64.ln(total))
+                } else {
+                    weights[j] / total
+                }
             }
         }
     }

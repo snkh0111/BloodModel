@@ -138,7 +138,7 @@ With a checkout of `main`, aggregate manual, equal, entropy, CRITIC and consiste
 <sub>\* Scope: `2.671×` paired geometric speedup (`295.50 → 113.23 ms`, 95% t-CI `[2.493, 2.862]`, `10` isolated rounds) compares BloodModel's adaptive ranking (`0.2.0`) against its own previous `sort_by` implementation — **not** against Rust or NumPy, and **not** included in the `v0.1.0` release tag. Dedicated Linux performance reproduction remains pending. See [methodology and limitations](docs/research/adaptive-ranking.md#12-limitations).</sub>
 
 - Independent 80-digit Python `Decimal` reference (`validation/compare.py`): **301 cases**, **147,964 checks**, **0 failures**, **276/276 exact rank matches**.
-- **118 automated Blood tests** (`58` in `v0.1.0`) passing on both VM and native engines, plus cross-platform CI (`ubuntu-24.04`, `windows-2022`).
+- [Automated Blood tests](docs/validation.md) run on both VM and native engines in cross-platform CI (`ubuntu-24.04`, `windows-2022`).
 - Neumaier compensated summation, exact power-of-two scaling, overflow-safe weights, dual-path near-uniform entropy stabilization, and typed zero-based error enums.
 - Empirical validation checks specified cases and tolerances — it is **not** a formal proof of zero error across all floating-point inputs. See [docs/validation.md](docs/validation.md).
 

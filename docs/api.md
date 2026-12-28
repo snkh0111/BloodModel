@@ -12,6 +12,12 @@ Pure native Blood package (`packages/mcdm`) with zero external runtime dependenc
 - **`EntropyWeights`**: `{ entropy: Vec<f64>, weights: Vec<f64> }`
 - **`TopsisResult`**: `{ weights: Vec<f64>, d_plus: Vec<f64>, d_minus: Vec<f64>, scores: Vec<f64>, ranks: Vec<u64> }`
 - **`EntropyTopsisResult`**: `{ normalized: NormalizedMatrix, entropy: EntropyWeights, evaluation: TopsisResult }`
+- **`CriticWeights`** stores per-criterion `sigma`, `conflict`, `information` and `weights` vectors.
+- **`JudgmentMatrix`** stores a square reciprocal comparison matrix in row-major `values` with `size` from 1 to 15.
+- **`AhpResult`** includes `weights`, `lambda_max`, `iterations`, `residual`, `consistency_index`, optional `consistency_ratio` and `status` (`Passed`, `Failed` or `NotApplicable`).
+- **`WeightMatrix`** stores `sources` rows of `criteria` nonnegative weights in row-major `values`.
+- **`CombinedWeights`** contains the `method` (`AggregationMethod.Linear` or `.Geometric`), normalized source rows in `normalized`, normalized `coefficients` and final `weights`.
+- **`CriticTopsisResult`**, **`AhpTopsisResult`** and **`CombinedTopsisResult`** each return a `normalized` decision matrix, a weighting result (`critic`, `ahp` or `combined`) and an `evaluation` of type `TopsisResult`.
 
 ## Functions
 
@@ -23,6 +29,25 @@ Pure native Blood package (`packages/mcdm`) with zero external runtime dependenc
 | `topsis` | `(NormalizedMatrix, Vec<f64>) -> TopsisResult fails { TopsisError }` | Uses pre-normalized matrix directly (no double normalization); ignores constant-column weights; non-chaining competition ranking (`1e-12`) |
 | `entropy_topsis` | `(DecisionMatrix) -> EntropyTopsisResult fails { MatrixError, TopsisError }` | Runs normalization and bounds checking once; returns `normalized`, `entropy`, and `evaluation` |
 
+### Additional native functions on main
+
+These APIs are outside the v0.2.0 tag and the browser ABI.
+
+| Function | Signature | Notes |
+|---|---|---|
+| `critic_weights` | `(NormalizedMatrix) -> CriticWeights fails { CriticError, TopsisError }` | Uses signed Pearson correlation |
+| `critic_topsis` | `(DecisionMatrix) -> CriticTopsisResult fails { MatrixError, CriticError, TopsisError }` | Normalizes before CRITIC |
+| `validate_judgment` | `(JudgmentMatrix) fails { AhpError }` | Checks shape, positivity, diagonal and reciprocity |
+| `ahp_weights` | `(JudgmentMatrix) -> AhpResult fails { AhpError }` | Principal eigenvector with consistency diagnostics |
+| `ahp_weights_with` | `(JudgmentMatrix, f64, u64, f64) -> AhpResult fails { AhpError }` | Tolerance, iteration limit and consistency threshold default to `1e-14`, `10000`, `0.10` in `ahp_weights` |
+| `ahp_geometric_weights` | `(JudgmentMatrix) -> Vec<f64> fails { AhpError }` | Row geometric means |
+| `ahp_checked_weights` | `(AhpResult) -> Vec<f64> fails { AhpError }` | Rejects `Failed` with `Inconsistent` |
+| `ahp_topsis` | `(DecisionMatrix, JudgmentMatrix) -> AhpTopsisResult fails { MatrixError, AhpError, TopsisError }` | Requires matching criteria and passes through the consistency gate |
+| `combine_weights` | `(WeightMatrix, AggregationMethod, Vec<f64>) -> CombinedWeights fails { WeightingError }` | One coefficient per source |
+| `combine_weights_linear`, `combine_weights_geometric` | `(WeightMatrix, Vec<f64>) -> CombinedWeights fails { WeightingError }` | Selects the named method |
+| `combine_weights_alpha` | `(WeightMatrix, f64) -> CombinedWeights fails { WeightingError }` | Two-source linear pooling with shares α and 1 − α |
+| `combined_topsis` | `(DecisionMatrix, WeightMatrix, AggregationMethod, Vec<f64>) -> CombinedTopsisResult fails { MatrixError, WeightingError, TopsisError }` | Masks constant criteria in each source before pooling |
+
 ## Error Enums
 
 All error coordinates (`row`, `col`) are **zero-based**:
@@ -30,10 +55,17 @@ All error coordinates (`row`, `col`) are **zero-based**:
 - **`MatrixError`**: `TooFewRows`, `NoColumns`, `ShapeMismatch`, `DirectionMismatch`, `NonFinite { row, col }`, `RangeOverflow { col }`, `NoVariation`.
 - **`TopsisError`**: `InvalidShape`, `InvalidMask { col }`, `InvalidValue { row, col }`, `InvalidWeights`, `NumericFailure`.
 
+- **`CriticError`** — `NoVariation`, `NoConflict`.
+- **`AhpError`** — `InvalidSize`, `InvalidShape`, `NonFinite { row, col }`, `NonPositive { row, col }`, `InvalidDiagonal { row, col }`, `NonReciprocal { row, col }`, `InvalidTolerance`, `InvalidIterationLimit`, `InvalidThreshold`, `NonConvergence`, `NumericFailure`, `CriteriaMismatch`, `Inconsistent`.
+- **`WeightingError`** — `NoSources`, `NoCriteria`, `ShapeMismatch`, `CriteriaMismatch`, `CoefficientCount`, `NonFiniteWeight { source, col }`, `NegativeWeight { source, col }`, `NonFiniteCoefficient { index }`, `NegativeCoefficient { index }`, `ZeroCoefficientSum`, `UnrepresentableCoefficient { index }`, `InvalidAlpha`, `SourceCount`, `ZeroSourceSum { source }`, `NoCommonSupport`, `NumericFailure`. Source and coefficient indices also start at zero.
+
 ## Mathematical Specifications
 
 - [Normalization](algorithms/normalization.md)
 - [Entropy Weighting](algorithms/entropy-weighting.md)
+- [CRITIC](algorithms/critic-design.md)
+- [AHP](algorithms/ahp.md)
+- [Combined Weighting](algorithms/combined-weighting.md)
 - [TOPSIS](algorithms/topsis.md)
 - [Entropy-TOPSIS Pipeline](algorithms/entropy-topsis.md)
 - [Numerical Stability Contract](algorithms/numerical-stability.md)
@@ -45,4 +77,4 @@ All error coordinates (`row`, `col`) are **zero-based**:
 - `1.0 - z` subtraction in `d_plus` amplifies rounding error when `z` is very close to `1.0` (observed max relative error `7.017e-13`, inside the `1e-10` contract).
 - Binary floating-point representation at the exact `1e-12` tie boundary follows IEEE-754 `f64` arithmetic (e.g., `0.5 - (0.5 - 1e-12) ≈ 1.0000889e-12 > 1e-12`).
 - Example datasets for `supplier` and `sustainability` are synthetic and intended solely for demonstration.
-- Missing-value imputation, interval/fuzzy criteria, AHP, CRITIC, plotting, and optimization solvers are not yet included. See [ROADMAP.md](../ROADMAP.md).
+- Missing-value imputation, interval/fuzzy criteria, plotting, and optimization solvers are not yet included. See [ROADMAP.md](../ROADMAP.md).

@@ -34,6 +34,7 @@ jobs:
           blood lint
           blood test --engine vm
           blood test
+          blood test --release -k extreme
       - name: Run examples and Decimal checks
         run: |
           set -euo pipefail
@@ -206,6 +207,7 @@ jobs:
           Invoke-Checked 'blood lint' { blood lint }
           Invoke-Checked 'blood test --engine vm' { blood test --engine vm }
           Invoke-Checked 'blood test (native)' { blood test }
+          Invoke-Checked 'Extreme-range regressions (Release)' { blood test --release -k extreme }
       - name: Run examples and Decimal checks
         shell: pwsh
         run: |

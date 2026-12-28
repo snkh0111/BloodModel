@@ -37,6 +37,8 @@ With $\alpha_k\ge 0$ and $\sum_k\alpha_k=1$ this is a convex combination of norm
 
 `combine_weights_alpha` returns the exact endpoint weights at $\alpha=0$ and $\alpha=1$. A single source returns its normalized row.
 
+Let $d=2^{-1074}$. For two copies of $[d,1]$ with equal coefficients, each product $d/2$ would round to zero. The implementation scales coefficients and source shares by $2^{128}$ each and divides the compensated sum by $2^{256}$. If division by the peak produces a subnormal ratio or underflows, it scales the numerator before dividing. This preserves $d$ in the first component. Diagnostic fields are rounded separately. The convex hull and scaling identities hold up to binary64 rounding.
+
 ## Weighted geometric combination (logarithmic pooling)
 
 For participating sources, let $\tilde\ell_{kj}=\log\tilde w_{kj}$ be the log normalized source weight. The weighted geometric combination is
@@ -58,8 +60,8 @@ Geometric pooling is sensitive to zero weights. The implementation applies these
 2. For a criterion $j$, a participating source ($\alpha_k>0$) with raw weight $w_{kj}=0$ contributes a true zero factor: $g_j=0$ and $w_j=0$. `log(0)` is never evaluated.
 3. Criterion $j$ has **common support** only when every participating source has a strictly positive raw weight there. If no active criterion has common support, the call fails with `NoCommonSupport`. Uniform weights are never substituted.
 4. No epsilon is added to any weight.
-5. To distinguish a true zero from floating-point underflow, log normalized weights are computed from the raw rows. If `raw / peak` underflows to zero while the raw weight is still positive, the implementation falls back to `ln(raw) - ln(peak) - ln(sum_scaled)`. For example, rows `[5e-324, 1e300]` and `[1e300, 5e-324]` contain positive weights where an intermediate binary64 normalization would round both tiny entries to zero; geometric pooling still yields `[0.5, 0.5]` instead of `NoCommonSupport`.
-6. A supported criterion can still round to zero in the final binary64 vector when its mathematical share lies below the smallest subnormal number and the normalization sum is larger than one. That is ordinary rounding of a positive weight, not a support failure, and it does not raise `NoCommonSupport`. The reported diagnostic row `CombinedWeights.normalized` may show `0.0` in such extreme cases even though the log-space calculation kept the positive contribution.
+5. Let $p_k$ be the largest active weight in source $k$. Replacing the row sum with $p_k$ shifts every supported $L_j$ by the same constant, which cancels when subtracting the maximum. Use `ln(raw / peak)` for normal ratios and `ln(raw) - ln(peak)` when the quotient is subnormal or rounds to zero. For example, with equal shares of $[d,1.5]$ and $[1,d]$, the quotient $d/1.5$ rounds to $d$. Using the raw logs recovers the first weight $1/(1+\sqrt{1.5})\approx0.44949$.
+6. For an exponential below the normal range, subtract the log of the normalization sum before exponentiating again. The diagnostic `CombinedWeights.normalized` can display zero while a positive raw input still contributes. Under nearest-even rounding, a final share at or below $d/2$ rounds to zero without triggering `NoCommonSupport`. Logarithms and exponentials can still introduce errors near rounding midpoints.
 
 ## Combined TOPSIS and constant criteria
 
@@ -181,7 +183,7 @@ At $\alpha=0$ the Entropy endpoint ranks C first and the CRITIC endpoint ranks A
 
 Coefficients are **modeling assumptions**. Without an additional optimization objective and supporting basis, $\alpha=0.5$ cannot be claimed to be optimal, and this fixed grid is not a sensitivity-analysis system. AHP weight extraction uses `ahp_checked_weights`, so an inconsistent judgment matrix stops the combined evaluation.
 
-## Local benchmark notes
+## Local benchmark notes (historical revision `a23eafd`)
 
 Blood 0.0.23 `-O3` on Windows 11 build 26300, AMD Ryzen 9 8945HX, 5 samples with `--warmup-ms 20 --min-ms 50`; medians in ns per call. These numbers describe only this local workload. Peak process RSS was 3.8–4.2 MiB for every benchmark.
 
@@ -217,9 +219,7 @@ python validation/compare_combined.py
 blood bench bench/mcdm_bench -k combined --samples 5 --warmup-ms 20 --min-ms 50
 ```
 
-[combined_reference.py](../../validation/combined_reference.py) implements linear pooling, log-space geometric pooling, per-source normalization, constant masking, combined TOPSIS and error states with high-precision mpmath arithmetic, independent of the Blood code. [test_combined_reference.py](../../validation/test_combined_reference.py) checks analytic cases and identities; [compare_combined.py](../../validation/compare_combined.py) generates fixed-seed cases and runs them on both VM and native engines with the project tolerance $|x-x_{\text{ref}}|\le10^{-12}+10^{-10}|x_{\text{ref}}|$, exact rank matches, exact structural zeros and extra relative-error and sign checks for tiny positive weights.
-
-Seed 20261229 generates 180 cases (154 numeric, 26 error-state) spanning 1–5 sources, 2–10 criteria, 3–12 alternatives, mixed directions, constant-column positions, permutations, splits, idempotence, scaling, ties, endpoints, large/small coefficients, subnormal weights, extreme ranges and explicit error enums. Both VM and native pass 180/180; each engine performs 6,211 numerical checks and 64 ranking assertions (366 exact rank entries). Native maximum absolute error is 2.227e-16 and maximum relative error for $|x_{\text{ref}}|\ge10^{-12}$ is 7.361e-15. In the tiny-positive band $10^{-250}<x_{\text{ref}}<10^{-12}$, 174 checks all have positive actual values with relative error at most 1.08e-13 (assertion bound 1e-8); 1,336 structural-zero checks are exactly `0.0`. The reference unit suite runs 31 tests.
+The [independent reference](../../validation/combined_reference.py) starts from the actual binary64 inputs and uses rational arithmetic for linear pooling and high-precision mpmath for geometric pooling and TOPSIS. [Unit tests](../../validation/test_combined_reference.py) check analytic results and identities. [Cross-language comparisons](../../validation/compare_combined.py) exercise splits, scaling, support, constant masks, error states and extreme ranges on both engines with fixed seeds. Ordinary values retain the [project tolerance](numerical-stability.md). Ranks and structural zeros must match exactly. Subnormal comparisons check positivity and ULP error, with bit equality for selected analytic cases.
 
 [Benchmarks](../../bench/mcdm_bench/combined.blood) cover linear and geometric weighting for $2\times4$, $3\times10$, $5\times100$ and $10\times1000$ weight matrices; combination plus TOPSIS for $1000\times10$ and $100\times100$ with prepared sources; and a full flow that includes the original source computations. The prepared-source and full-flow timings are named separately and must not be confused: the prepared $1000\times10$ case does not include AHP, entropy or CRITIC computation, while the full $1000\times10$ case includes AHP + entropy + CRITIC + combined TOPSIS and the full $100\times100$ case includes entropy + CRITIC + equal weights + combined TOPSIS because AHP is limited to 15 criteria.
 

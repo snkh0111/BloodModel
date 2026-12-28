@@ -16,8 +16,10 @@ Full specification: [docs/algorithms/numerical-stability.md](algorithms/numerica
 ## Running Verification
 
 ```sh
-blood test --engine vm                       # 66 automated tests (VM)
-blood test                                   # 66 automated tests (native)
+blood check
+blood lint
+blood test --engine vm
+blood test
 python3 validation/compare.py                # fixture + 301 validation cases (147,964 checks)
 python3 validation/compare.py --fixture-only # fixed case.csv fixture only
 python3 validation/compare.py --vm-only      # VM representative checks only
@@ -26,9 +28,27 @@ python3 examples/sustainability/verify.py --check-blood
 python3 -m unittest discover -s benchmarks/cross-language/tests -v
 ```
 
-Counts kept distinct:
+For the native weighting APIs on `main`, run the following in an activated Python virtual environment from the repository root. Each comparison script executes both Blood engines.
 
-- **66 automated Blood tests** (`55` in `packages/mcdm`, `5` in `examples/equipment`, `3` in `examples/supplier`, `3` in `examples/sustainability`). The `v0.1.0` release tag had `58` automated tests (`47` in `packages/mcdm`).
+```sh
+python3 -m pip install mpmath==1.3.0
+python3 validation/test_critic_reference.py -v
+python3 validation/compare_critic.py
+python3 validation/test_ahp_reference.py -v
+python3 validation/compare_ahp.py
+python3 validation/test_combined_reference.py -v
+python3 validation/compare_combined.py
+```
+
+## Coverage
+
+- **Blood tests** cover the native package and examples. The test runner reports the current count for each engine.
+- **CRITIC** checks dispersion, signed conflict, degenerate cases and the TOPSIS pipeline.
+- **AHP** checks pairwise judgments, eigenvector and geometric weights, consistency and ranking.
+- **Combined weighting** checks source scaling, coefficient splits, masking, common support, extreme ratios, recoverable underflow and exact ranks. The [numerical contract](algorithms/numerical-stability.md) explains why checking tiny weights requires more than an absolute tolerance.
+
+The original normalization, entropy and TOPSIS suite in `compare.py` reports two separate counts.
+
 - **301 validation cases:** fixed-seed randomized matrices, extreme scales, error contracts, and property tests in `validation/m4_suite.py` (`53` representative cases also run on VM).
 - **147,964 numerical checks:** individual field comparisons against an independent 80-digit Python `Decimal` reference (`0` failures, `276/276` exact rank matches, `47` property pairs with max drift `7.094e-12`).
 

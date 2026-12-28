@@ -1,7 +1,8 @@
 """Generate isolated VM/native assertions from the independent combined oracle.
 
-Seed 20261229 produces exactly 180 cases: 90 combine_weights/alpha cases,
-64 combined_topsis cases and 26 error-state cases.  Each engine runs in an
+Seed 20261229 retains the original 180 cases: 90 combine_weights/alpha cases,
+64 combined_topsis cases and 26 error-state cases. A separate deterministic
+extreme-range suite follows, checked at two precisions. Each engine runs in an
 isolated temporary copy of packages/mcdm (non-test sources plus generated
 oracle_tests.blood).  VM tests assert the standard tolerances and exact ranks;
 native tests additionally serialize actual binary64 bit patterns so Python can
@@ -23,7 +24,7 @@ from mpmath import mp
 from combined_reference import (
     DIGITS, MIN_SUBNORMAL, combine_weights, combine_weights_alpha,
     combine_weights_geometric, combine_weights_linear, combined_topsis,
-    is_error,
+    is_error, to_f64,
 )
 from m4_suite import bits_to_f64, f64_to_bits
 
@@ -130,29 +131,26 @@ priv fn oracle_verify(actual: Vec<f64>, expected: Vec<f64>, flags: Vec<u64>) {
     for i in 0..actual.len() {
         let e = expected[i]
         let x = actual[i]
-        assert std.f64.abs(x - e) <= 1e-12 + 1e-10 * std.f64.abs(e)
-        if flags[i] != 0u64 {
-            assert x == 0.0
-        }
-        if e > 1e-250 && e < 1e-12 {
+        let delta = std.f64.abs(x - e)
+        assert delta <= 1e-12 + 1e-10 * std.f64.abs(e)
+        if e == 0.0 { assert x == 0.0 }
+        if flags[i] == 2u64 { assert std.f64.to_bits(x) == std.f64.to_bits(e) }
+        if e > 0.0 && e < 1e-12 {
             assert x > 0.0
-            assert std.f64.abs(x - e) <= 1e-8 * e
+            if e < std.f64.from_bits(4503599627370496u64) {
+                // In the subnormal range the ulp is constant. Allow for
+                // log/exp error toward the upper end of this range.
+                assert delta <= std.f64.from_bits(1u64) + 5e-13 * e
+            } else {
+                assert delta <= 1e-8 * e
+            }
         }
     }
 }
 priv fn oracle_close(actual: Vec<f64>, expected: Vec<f64>, flags: Vec<u64>, mut out: std.bytes.Bytes) {
-    assert actual.len() == expected.len()
+    oracle_verify(actual, expected, flags)
     for i in 0..actual.len() {
-        let e = expected[i]
         let x = actual[i]
-        assert std.f64.abs(x - e) <= 1e-12 + 1e-10 * std.f64.abs(e)
-        if flags[i] != 0u64 {
-            assert x == 0.0
-        }
-        if e > 1e-250 && e < 1e-12 {
-            assert x > 0.0
-            assert std.f64.abs(x - e) <= 1e-8 * e
-        }
         out.push_u64(std.f64.to_bits(x))
         out.push_str("__NL__")
     }
@@ -164,10 +162,11 @@ def make_checks(case, result):
     checks = []
 
     def add(name, expr, values):
-        with mp.workdps(DIGITS + 30):
-            hp = [mp.mpf(x) for x in values]
-            f64 = [float(x) for x in hp]
-            flags = [1 if x == 0 else 0 for x in hp]
+        hp = list(values)
+        f64 = to_f64(hp)
+        flags = [1 if x == 0 else
+                 2 if "exact-small" in case.tags and e < MIN_NORMAL else 0
+                 for x, e in zip(hp, f64)]
         checks.append({"name": name, "expr": expr, "hp": hp, "f64": f64,
                        "flags": flags})
 
@@ -263,6 +262,7 @@ def native_report(tmp, expected_entries):
     max_rel_tiny = mp.mpf(0)
     tiny_checks = 0
     zero_checks = 0
+    subnormal_checks = exact_checks = max_subnormal_ulp = 0
     with mp.workdps(DIGITS + 30):
         tol_abs = mp.mpf("1e-12")
         tol_rel = mp.mpf("1e-10")
@@ -286,10 +286,24 @@ def native_report(tmp, expected_entries):
                 if error > limit:
                     raise AssertionError(
                         (index, name, actual_f, float(hp), float(error), float(limit)))
-                if zero_flag:
+                if zero_flag == 1:
                     zero_checks += 1
                     if actual_f != 0.0:
                         raise AssertionError((index, name, "structural zero", actual_f))
+                if zero_flag == 2:
+                    exact_checks += 1
+                    if int(text) != f64_to_bits(f64_expected):
+                        raise AssertionError((index, name, "bits", actual_f, f64_expected))
+                if f64_expected == 0 and actual_f != 0:
+                    raise AssertionError((index, name, "rounded zero", actual_f))
+                if 0 < f64_expected < MIN_NORMAL:
+                    subnormal_checks += 1
+                    ulps = abs(int(text) - f64_to_bits(f64_expected))
+                    max_subnormal_ulp = max(max_subnormal_ulp, ulps)
+                    if actual_f <= 0 or abs(actual_f - f64_expected) > TINY + 5e-13 * f64_expected:
+                        raise AssertionError((index, name, "subnormal", actual_f, f64_expected))
+                if MIN_NORMAL <= f64_expected <= 1e-250 and error > tiny_tol * hp:
+                    raise AssertionError((index, name, "tiny relative", actual_f, f64_expected))
                 if error > max_abs:
                     max_abs = error
                 if hp != 0:
@@ -317,6 +331,9 @@ def native_report(tmp, expected_entries):
         "max_rel_tiny": max_rel_tiny,
         "tiny_checks": tiny_checks,
         "zero_checks": zero_checks,
+        "subnormal_checks": subnormal_checks,
+        "max_subnormal_ulp": max_subnormal_ulp,
+        "exact_checks": exact_checks,
     }
 
 
@@ -1073,26 +1090,71 @@ def build_cases():
     assert len(weight_cases) == TARGET_WEIGHT_CASES, len(weight_cases)
     assert len(topsis_cases) == TARGET_TOPSIS_CASES, len(topsis_cases)
     assert len(error_cases) == TARGET_ERROR_CASES, len(error_cases)
-    return weight_cases + topsis_cases + error_cases
+    historical = weight_cases + topsis_cases + error_cases
+    assert len(historical) == TARGET_CASES
+    weight_cases, topsis_cases = [], []
+    rng = random.Random(SEED)
+    exact = ("exact-small",)
+    add_weight("cross-min", [[TINY, 1.5], [1., TINY]], "geometric", [1., 1.])
+    add_weight("cross-normal", [[1e-300, 1.5e23], [1e23, 1e-300]],
+               "geometric", [1., 1.])
+    add_topsis("cross-ranking", 2, 2, [1., 0., 0., 1.], [0, 0],
+               [[1e-300, 1.5e23], [1.5e23, 1.01e-300]], "geometric", [1., 1.])
+    for k in (2, 3, 4, 8, 16):
+        for units in (1, 2, 3, 7, 31):
+            add_weight(f"identical-{k}-{units}", [[units * TINY, 1.]] * k,
+                       "linear", [1.] * k, exact)
+            # Arithmetic progression with an integral mean in subnormal ulps.
+            rows = [[(units + 2 * i) * TINY, 1.] for i in range(k)]
+            add_weight(f"mixed-{k}-{units}", rows, "linear", [1.] * k, exact)
+    for units in (1, 3, 7, 11, 37):
+        a, b = [TINY * units, 1.], [TINY * (units + 3), 1.]
+        add_weight(f"before-split-{units}", [a, b], "linear", [2., 1.], exact)
+        add_weight(f"after-split-{units}", [a, a, b], "linear", [1.] * 3, exact)
+    add_weight("final-underflow", [[TINY, 1.], [0., 1.]], "linear", [1., 3.], exact)
+    add_weight("tiny-share", [[1., 0.], [0., 1.], [0., 1.]],
+               "linear", [TINY, .75, .75], exact)
+    for method in ("linear", "geometric"):
+        add_weight(f"tiny-row-{method}", [[TINY, .75, .75]], method, [1.], exact)
+        add_weight(f"mixed-range-{method}", [[MIN_NORMAL, 1.], [TINY, 1.]],
+                   method, [1e-300, 1.], exact)
+    for i in range(24):
+        # Both raw rows are normal. Their ratios to the peak lie near
+        # the subnormal floor. Scaling a row must not change the result.
+        a = rng.uniform(1., 8.) * 1e-300
+        b = rng.uniform(1., 8.) * 1e-300
+        x = rng.uniform(1., 5.) * 1e23
+        y = rng.uniform(1., 5.) * 1e23
+        for shift in (0, 400):
+            rows = [[math.ldexp(a, shift), math.ldexp(x, shift)], [y, b]]
+            add_weight(f"cross-{i}-{shift}", rows, "geometric", [1., 1.])
+    for i in range(8):
+        rows = [[1e308, math.nextafter(1e308, 0.)], [TINY, TINY], [0., 0.]]
+        add_weight(f"close-{i}", rows, "geometric", [i + 1., 1., 0.])
+    extreme = weight_cases + topsis_cases
+    assert len(extreme) >= 100
+    for case in extreme:
+        case.tags.add("pattern:extreme-range")
+    return historical + extreme
 
 
 # ---------------------------------------------------------------------------
 # reference evaluation
 # ---------------------------------------------------------------------------
 
-def evaluate_ref(case):
+def evaluate_ref(case, digits=DIGITS):
     if case.api == "combine_linear":
-        return combine_weights_linear(case.sources, case.coefficients)
+        return combine_weights_linear(case.sources, case.coefficients, digits)
     if case.api == "combine_geometric":
-        return combine_weights_geometric(case.sources, case.coefficients)
+        return combine_weights_geometric(case.sources, case.coefficients, digits)
     if case.api == "combine":
-        return combine_weights(case.sources, case.method, case.coefficients)
+        return combine_weights(case.sources, case.method, case.coefficients, digits)
     if case.api == "alpha":
-        return combine_weights_alpha(case.sources, case.alpha)
+        return combine_weights_alpha(case.sources, case.alpha, digits)
     if case.api == "topsis":
         return combined_topsis(case.rows, case.cols, case.values,
                                case.directions, case.sources, case.method,
-                               case.coefficients)
+                               case.coefficients, digits)
     raise ValueError(case.api)
 
 
@@ -1114,7 +1176,7 @@ def count_prefix(cases, prefix):
 
 def main():
     cases = build_cases()
-    assert len(cases) == TARGET_CASES, len(cases)
+    print(f"Historical: {TARGET_CASES}, extreme: {len(cases) - TARGET_CASES}")
     tests = []
     expected_entries = []
     numeric_checks = 0
@@ -1122,7 +1184,16 @@ def main():
     rank_entries = 0
     error_tests = 0
     for index, case in enumerate(cases):
-        result = evaluate_ref(case)
+        if index < TARGET_CASES:
+            result = evaluate_ref(case)
+        else:
+            low = evaluate_ref(case, 720)
+            result = evaluate_ref(case, 900)
+            assert not is_error(result), (case.label, result)
+            for a, b in zip(make_checks(case, low), make_checks(case, result)):
+                assert a["f64"] == b["f64"], (case.label, a["name"])
+            if case.api == "topsis":
+                assert low["evaluation"]["ranks"] == result["evaluation"]["ranks"]
         enrich_tags(case, result)
         body, checks, failed = build_test(index, case, result)
         tests.append({"body": body, "error": failed})
@@ -1156,6 +1227,9 @@ def main():
             print(f"Native tiny-positive checks (actual > 0, rel <= 1e-8): "
                   f"{stats['tiny_checks']}")
             print(f"Native structural-zero exact checks: {stats['zero_checks']}")
+            print(f"Native subnormals: {stats['subnormal_checks']}, "
+                  f"max ulp error: {stats['max_subnormal_ulp']}, "
+                  f"exact bit checks: {stats['exact_checks']}")
     print(f"Per engine: {numeric_checks} numerical checks, "
           f"{rank_vectors} ranking assertions ({rank_entries} rank entries)")
     print("Coverage:")

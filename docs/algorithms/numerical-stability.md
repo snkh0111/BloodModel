@@ -62,6 +62,12 @@ All scaling factors are constructed via IEEE-754 bit patterns $(1023 + k) \ll 52
 | Small entropy column | `hi < 1e-100` | $2^{400}$ | (cancels in ratio) | `6408622269748215808` |
 | Tiny TOPSIS gap | `peak < 2^-450` | $2^{600}$ | $2^{-600}$ | `2580562586483294208` / `7309342195222315008` / `1905022642377719808` |
 
+### Extreme ranges in combined weighting
+
+Let $d=2^{-1074}$ be the least positive binary64 value. A compensated sum cannot recover products already rounded to zero. For instance, two equal contributions of $d/2$ each round to zero in isolation, although their sum is exactly $d$. Linear pooling scales the factors by powers of two before multiplication and restores the output scale after compensated summation.
+
+Geometric pooling uses raw positive inputs to determine common support. When a positive ratio to a row maximum falls below the normal range, even a nonzero quotient may have lost most of its significant bits. The implementation takes the difference of the two logs in this range. The row-dependent centering constant cancels when normalizing across criteria. See [combined weighting](combined-weighting.md) for formulas and examples.
+
 ## 3. Symbol Definitions
 
 | Symbol | Meaning |
@@ -109,6 +115,8 @@ $$
 
 and require **exact integer rank agreement** (`276/276` across the 301-case suite). Fixed golden fixture `validation/expected.json` uses 50-digit `Decimal` and is never overwritten automatically.
 
+Combined weighting additionally checks structural zeros exactly and compares subnormal outputs with binary64 references in units of $d$. Selected analytic regressions require bit equality. With nearest-even rounding, shares at or below $d/2$ round to zero. General floating-point evaluation does not guarantee correct rounding at every midpoint, especially after logarithms and exponentials.
+
 ## 10. Reproducible Verification
 
 ```sh
@@ -116,6 +124,8 @@ blood test --engine vm
 blood test
 python3 validation/compare.py
 ```
+
+For independent CRITIC, AHP and combined weighting checks, see the [validation commands](../validation.md#running-verification).
 
 In-package regression tests in `packages/mcdm/stability_tests.blood` verify exact power-of-two constants against repeated doubling, bit-exact round-tripping for `3e-301`, tiny weighted gaps (`3e-200`, `4e-200`), 500-row near-uniform columns (`1 - 1e-14`), near-zero entropy (`~2.5e-148`), extreme skew, 200-column wide matrices, subnormals (`1e-320`), huge offsets (`1e12`), and the 10-step non-chaining tie ladder.
 

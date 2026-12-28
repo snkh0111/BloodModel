@@ -631,6 +631,42 @@ class ErrorContracts(ReferenceTestCase):
         self.assertEqual(disjoint["error"], "WeightingError.NoCommonSupport")
 
 
+class ExtremeRange(ReferenceTestCase):
+    def test_cross_products(self):
+        for digits in (720, 900):
+            with mp.workdps(digits):
+                for a, b, c, d in (
+                        (MIN_SUBNORMAL, 1.5, 1., MIN_SUBNORMAL),
+                        (1e-300, 1.5e23, 1e23, 1e-300),
+                        (1e-300, 1.5e23, 1.5e23, 1.01e-300)):
+                    left = mp.sqrt(mp.mpf(a) * c)
+                    right = mp.sqrt(mp.mpf(b) * d)
+                    expected = [left / (left + right), right / (left + right)]
+                    result = combine_weights_geometric([[a, b], [c, d]], [1., 1.], digits)
+                    self.assertVecClose(result["weights"], expected, "1e-700")
+                    self.assertEqual(to_f64(result["weights"]), to_f64(expected))
+
+    def test_subnormal_rounding(self):
+        with mp.workdps(720):
+            x = mp.mpf(MIN_SUBNORMAL)
+            # Distinguish exact halfway from an increment lost in a
+            # prematurely rounded 53-bit significand.
+            self.assertEqual(to_f64([x / 2, x / 2 + x*x, 3*x / 2, 3*x / 2 - x*x]),
+                             [0., MIN_SUBNORMAL, 2 * MIN_SUBNORMAL, MIN_SUBNORMAL])
+        for digits in (720, 900):
+            for k in (2, 3, 4, 8, 16):
+                result = combine_weights_linear([[MIN_SUBNORMAL, 1.]] * k,
+                                                [1.] * k, digits)
+                self.assertEqual(to_f64(result["weights"]), [MIN_SUBNORMAL, 1.])
+
+    def test_coefficient_representability(self):
+        rows = [[1., 0.], [0., 1.], [0., 1.]]
+        ok = combine_weights_linear(rows, [MIN_SUBNORMAL, .75, .75], 720)
+        self.assertEqual(to_f64(ok["weights"]), [MIN_SUBNORMAL, 1.])
+        bad = combine_weights_linear(rows, [MIN_SUBNORMAL, 1., 1.], 720)
+        self.assertEqual(bad["error"], "WeightingError.UnrepresentableCoefficient")
+
+
 class PrecisionAndGate(ReferenceTestCase):
     def test_precision_and_types(self):
         case = hand_sqrt3_geometric()

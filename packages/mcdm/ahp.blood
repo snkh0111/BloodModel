@@ -1,0 +1,148 @@
+namespace mcdm
+
+pub struct JudgmentMatrix {
+    size: u64, values: Vec<f64>
+}
+
+@derive(Copy, std.Eq)
+pub enum AhpError {
+    InvalidSize, InvalidShape,
+    NonFinite { row: u64, col: u64 }, NonPositive { row: u64, col: u64 },
+    InvalidDiagonal { row: u64, col: u64 }, NonReciprocal { row: u64, col: u64 },
+    InvalidTolerance, InvalidIterationLimit, InvalidThreshold,
+    NonConvergence, NumericFailure, CriteriaMismatch, Inconsistent
+}
+
+@derive(Copy, std.Eq)
+pub enum ConsistencyStatus { Passed, Failed, NotApplicable }
+
+pub struct AhpResult {
+    weights: Vec<f64>, lambda_max: f64, iterations: u64, residual: f64,
+    consistency_index: f64, consistency_ratio: Option<f64>, status: ConsistencyStatus
+}
+
+pub fn validate_judgment(m: JudgmentMatrix) fails { AhpError } {
+    let n = m.size
+    // Bound n before the square, using the domain of the RI table.
+    if n == 0 || n > 15 { fail .InvalidSize }
+    if m.values.len() != n * n { fail .InvalidShape }
+    for k in 0..m.values.len() {
+        let x = m.values[k]
+        if !std.f64.is_finite(x) { fail .NonFinite { row: k / n, col: k % n } }
+        if x <= 0.0 { fail .NonPositive { row: k / n, col: k % n } }
+    }
+    for i in 0..n {
+        if std.f64.abs(m.values[i * n + i] - 1.0) > 1e-12 {
+            fail .InvalidDiagonal { row: i, col: i }
+        }
+        for j in (i + 1)..n {
+            let x = m.values[i * n + j]
+            let y = m.values[j * n + i]
+            // If both factors exceed one, check the larger range before multiplying.
+            if (x > 2.0 && y > 1.0) || (y > 2.0 && x > 1.0) {
+                fail .NonReciprocal { row: i, col: j }
+            }
+            if std.f64.abs(x * y - 1.0) > 1e-12 {
+                fail .NonReciprocal { row: i, col: j }
+            }
+        }
+    }
+}
+
+pub fn ahp_geometric_weights(m: JudgmentMatrix) -> Vec<f64> fails { AhpError } {
+    validate_judgment(m)?
+    let n = m.size
+    let w = Vec.filled<f64>(n, 0.0)
+    let peak = 0.0
+    for i in 0..n {
+        let row = CompSum { hi: 0.0, lo: 0.0 }
+        for j in 0..n { row = add_comp(row, std.f64.ln(m.values[i * n + j])) }
+        w[i] = (row.hi + row.lo) / n.to_f64()
+        if i == 0 || w[i] > peak { peak = w[i] }
+    }
+    let total = CompSum { hi: 0.0, lo: 0.0 }
+    for i in 0..n {
+        w[i] = std.f64.exp(w[i] - peak)
+        total = add_comp(total, w[i])
+    }
+    for i in 0..n {
+        w[i] = w[i] / (total.hi + total.lo)
+        if w[i] <= 0.0 || !std.f64.is_finite(w[i]) { fail .NumericFailure }
+    }
+    move w
+}
+
+priv fn ahp_result(move w: Vec<f64>, lambda: f64, iterations: u64, residual: f64,
+    threshold: f64) -> AhpResult fails { AhpError } {
+    let n = w.len().to_f64()
+    let delta = lambda - n
+    // Allow 32 binary64 epsilons for rounding in normalization and dot products.
+    if delta < -32.0 * 2.220446049250313e-16 * n { fail .NumericFailure }
+    let ci = if n <= 1.0 || delta <= 0.0 { 0.0 } else { delta / (n - 1.0) }
+    let status = ConsistencyStatus.NotApplicable
+    let ratio: Option<f64> = .None
+    if w.len() >= 3 {
+        // Saaty, Notices of the AMS (2013), Table 4, indexed from order 3.
+        let ri = [0.52f64, 0.89, 1.11, 1.25, 1.35, 1.40, 1.45, 1.49, 1.52, 1.54, 1.56, 1.58, 1.59]
+        let cr = ci / ri[w.len() - 3]
+        ratio = .Some(cr)
+        status = if cr < threshold { ConsistencyStatus.Passed } else { ConsistencyStatus.Failed }
+    }
+    AhpResult { weights: move w, lambda_max: lambda, iterations: iterations, residual: residual,
+        consistency_index: ci, consistency_ratio: ratio, status: status }
+}
+
+pub fn ahp_weights_with(m: JudgmentMatrix, tolerance: f64, limit: u64,
+    threshold: f64) -> AhpResult fails { AhpError } {
+    validate_judgment(m)?
+    if !std.f64.is_finite(tolerance) || tolerance <= 0.0 || tolerance >= 1.0 { fail .InvalidTolerance }
+    if limit == 0 { fail .InvalidIterationLimit }
+    if !std.f64.is_finite(threshold) || threshold <= 0.0 { fail .InvalidThreshold }
+    let n = m.size
+    let w = Vec.filled<f64>(n, 1.0 / n.to_f64())
+    let y = Vec.filled<f64>(n, 0.0)
+    for k in 0..limit {
+        let total = CompSum { hi: 0.0, lo: 0.0 }
+        let peak = 0.0
+        for i in 0..n {
+            let row = CompSum { hi: 0.0, lo: 0.0 }
+            for j in 0..n { row = add_comp(row, m.values[i * n + j] * w[j]) }
+            y[i] = row.hi + row.lo
+            if y[i] <= 0.0 || !std.f64.is_finite(y[i]) { fail .NumericFailure }
+            if y[i] > peak { peak = y[i] }
+            total = add_comp(total, y[i])
+        }
+        let lambda = total.hi + total.lo
+        if !std.f64.is_finite(lambda) {
+            // Intermediate row sums can overflow in aggregate before convergence.
+            total = CompSum { hi: 0.0, lo: 0.0 }
+            for i in 0..n { total = add_comp(total, y[i] / peak) }
+            for i in 0..n {
+                w[i] = (y[i] / peak) / (total.hi + total.lo)
+                if w[i] <= 0.0 { fail .NumericFailure }
+            }
+            continue
+        }
+        let change = 0.0
+        let residual = 0.0
+        for i in 0..n {
+            let step = std.f64.abs(y[i] / lambda - w[i])
+            if step > change { change = step }
+            // Relative componentwise eigen-equation error also protects tiny weights.
+            let r = std.f64.abs(y[i] / w[i] - lambda) / lambda
+            if r > residual { residual = r }
+        }
+        if change <= tolerance && residual <= tolerance {
+            return ahp_result(move w, lambda, k + 1, residual, threshold)?
+        }
+        for i in 0..n {
+            w[i] = y[i] / lambda
+            if w[i] <= 0.0 { fail .NumericFailure }
+        }
+    }
+    fail .NonConvergence
+}
+
+pub fn ahp_weights(m: JudgmentMatrix) -> AhpResult fails { AhpError } {
+    ahp_weights_with(m, 1e-14, 10000, 0.10)?
+}

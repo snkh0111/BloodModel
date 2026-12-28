@@ -1,0 +1,6 @@
+Package {
+    name: "ahp_procurement"
+    version: "0.1.0"
+    entry: "ahp_procurement.main"
+    deps: [Dep { name: "mcdm" }]
+}

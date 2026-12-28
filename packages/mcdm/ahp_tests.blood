@@ -1,0 +1,168 @@
+namespace mcdm
+
+priv fn ahp_rejects(m: JudgmentMatrix, error: AhpError) -> bool {
+    let principal = try { let _ = ahp_weights(m)?; false } catch { e => e == error }
+    let geometric = try { let _ = ahp_geometric_weights(m)?; false } catch { e => e == error }
+    principal && geometric
+}
+
+priv fn ahp_pair(x: f64, y: f64) -> JudgmentMatrix {
+    JudgmentMatrix { size: 2, values: [1.0, x, y, 1.0] }
+}
+
+test "AHP rejects empty oversized and nonsquare inputs before indexing" {
+    assert ahp_rejects(JudgmentMatrix { size: 0, values: [] }, .InvalidSize)
+    assert ahp_rejects(JudgmentMatrix { size: 16, values: [] }, .InvalidSize)
+    assert ahp_rejects(JudgmentMatrix { size: 18446744073709551615u64, values: [1.0] }, .InvalidSize)
+    assert ahp_rejects(JudgmentMatrix { size: 2, values: [1.0, 1.0] }, .InvalidShape)
+    assert ahp_rejects(JudgmentMatrix { size: 1, values: [1.0, 1.0] }, .InvalidShape)
+}
+
+test "AHP reports coordinates of nonfinite and nonpositive judgments" {
+    let inf = std.f64.from_bits(9218868437227405312u64)
+    let nan = std.f64.from_bits(9221120237041090560u64)
+    for x in [inf, -inf, nan] {
+        assert ahp_rejects(ahp_pair(1.0, x), .NonFinite { row: 1, col: 0 })
+    }
+    for x in [0.0f64, -1.0] {
+        assert ahp_rejects(ahp_pair(x, 1.0), .NonPositive { row: 0, col: 1 })
+    }
+}
+
+test "AHP diagonal and reciprocal tolerance never edits input" {
+    let m = JudgmentMatrix { size: 2, values: [1.0, 2.0, 0.5000000000004, 1.0000000000009] }
+    validate_judgment(m)?
+    assert m.values[2] == 0.5000000000004
+    assert ahp_rejects(JudgmentMatrix { size: 1, values: [1.000000000002] },
+        .InvalidDiagonal { row: 0, col: 0 })
+    assert ahp_rejects(ahp_pair(2.0, 0.5000000000006), .NonReciprocal { row: 0, col: 1 })
+    assert ahp_rejects(ahp_pair(1e300, 1e300), .NonReciprocal { row: 0, col: 1 })
+}
+
+test "AHP small orders have no consistency ratio" {
+    let one = ahp_weights(JudgmentMatrix { size: 1, values: [1.0] })?
+    assert one.weights == [1.0] && one.lambda_max == 1.0 && one.consistency_index == 0.0
+    assert one.status == .NotApplicable && one.consistency_ratio.is_none()
+    let two = ahp_weights(ahp_pair(2.5, 0.4))?
+    assert two.status == .NotApplicable && two.consistency_ratio.is_none()
+    assert std.f64.abs(two.weights[0] - 5.0 / 7.0) < 1e-15
+}
+
+test "AHP recovers analytic priorities for all supported orders" {
+    for n in 1..16u64 {
+        let a = Vec.filled<f64>(n * n, 0.0)
+        for i in 0..n {
+            for j in 0..n { a[i * n + j] = (i + 1).to_f64() / (j + 1).to_f64() }
+        }
+        let m = JudgmentMatrix { size: n, values: move a }
+        let r = ahp_weights(m)?
+        let g = ahp_geometric_weights(m)?
+        let total = 0.0
+        for i in 0..n {
+            let expected = 2.0 * (i + 1).to_f64() / (n * (n + 1)).to_f64()
+            assert std.f64.abs(r.weights[i] - expected) < 1e-15
+            assert std.f64.abs(g[i] - expected) < 1e-15
+            total = total + r.weights[i]
+        }
+        assert std.f64.abs(total - 1.0) < 1e-15
+        assert std.f64.abs(r.lambda_max - n.to_f64()) < 1e-14
+        assert r.consistency_index < 1e-14 && r.residual <= 1e-14
+    }
+}
+
+test "AHP handles subnormal priorities without multiplying entire rows" {
+    let m = ahp_pair(1e308, 1e-308)
+    let r = ahp_weights(m)?
+    let g = ahp_geometric_weights(m)?
+    assert std.f64.abs(r.weights[1] * 1e308 - 1.0) < 1e-14
+    assert std.f64.abs(g[1] * 1e308 - 1.0) < 1e-12
+}
+
+test "AHP refuses unrepresentable positive weights" {
+    let h = 1e300
+    let l = 1e-300
+    let m = JudgmentMatrix { size: 3, values: [1.0, h, h, l, 1.0, h, l, l, 1.0] }
+    assert ahp_rejects(m, .NumericFailure)
+}
+
+test "AHP refuses materially negative CI even inside input tolerance" {
+    let m = ahp_pair(1.0, 0.9999999999992)
+    validate_judgment(m)?
+    let caught = try { let _ = ahp_weights(m)?; false } catch { AhpError.NumericFailure => true, _ => ? }
+    assert caught
+}
+
+priv fn ahp_cycle(x: f64) -> JudgmentMatrix {
+    let y = 1.0 / x
+    JudgmentMatrix { size: 3, values: [1.0, x, y, y, 1.0, x, x, y, 1.0] }
+}
+
+test "AHP strict CR threshold uses the order three random index" {
+    let below = ahp_weights(ahp_cycle(1.378655782))?
+    let above = ahp_weights(ahp_cycle(1.378655783))?
+    assert below.status == .Passed && above.status == .Failed
+    let bad = ahp_cycle(9.0)
+    let r = ahp_weights(bad)?
+    let cr = r.consistency_ratio.unwrap_or(-1.0)
+    assert std.f64.abs(cr - (9.0 + 1.0 / 9.0 - 2.0) / 1.04) < 1e-14
+    let equal = ahp_weights_with(bad, 1e-14, 10, cr)?
+    assert equal.status == .Failed && r.iterations == 1
+}
+
+test "AHP invalid controls and insufficient iteration budget fail explicitly" {
+    let m = ahp_pair(2.0, 0.5)
+    for x in [0.0f64, -1.0, std.f64.from_bits(9218868437227405312u64), std.f64.from_bits(9221120237041090560u64)] {
+        let t = try { let _ = ahp_weights_with(m, x, 1, 0.1)?; false } catch { AhpError.InvalidTolerance => true, _ => ? }
+        let c = try { let _ = ahp_weights_with(m, 1e-14, 1, x)?; false } catch { AhpError.InvalidThreshold => true, _ => ? }
+        assert t && c
+    }
+    let zero = try { let _ = ahp_weights_with(m, 1e-14, 0, 0.1)?; false } catch { AhpError.InvalidIterationLimit => true, _ => ? }
+    let short = try { let _ = ahp_weights_with(m, 1e-14, 1, 0.1)?; false } catch { AhpError.NonConvergence => true, _ => ? }
+    assert zero && short
+}
+
+test "AHP incompatible judgments distinguish RGMM and eigenvector and respect permutations" {
+    let m = JudgmentMatrix { size: 4, values: [
+        1.0, 2.0, 1.0, 1.0, 0.5, 1.0, 1.0, 1.0,
+        1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0] }
+    let r = ahp_weights(m)?
+    let g = ahp_geometric_weights(m)?
+    assert std.f64.abs(r.weights[0] - g[0]) > 1e-5
+    let p = [2u64, 3, 1, 0]
+    let a = Vec.filled<f64>(16, 0.0)
+    for i in 0..4u64 {
+        let y = 0.0
+        for j in 0..4u64 {
+            a[4 * i + j] = m.values[4 * p[i] + p[j]]
+            y = y + m.values[4 * i + j] * r.weights[j]
+        }
+        assert std.f64.abs(y - r.lambda_max * r.weights[i]) < 2e-14
+    }
+    let b = JudgmentMatrix { size: 4, values: move a }
+    let s = ahp_weights(b)?
+    let h = ahp_geometric_weights(b)?
+    for i in 0..4u64 {
+        assert std.f64.abs(s.weights[i] - r.weights[p[i]]) < 1e-14
+        assert std.f64.abs(h[i] - g[p[i]]) < 1e-14
+    }
+}
+
+test "AHP rescales overflowing first aggregate and retains equal priorities" {
+    // Six large entries divided by five overflow in total, but not by row.
+    let h = 1.6e308
+    let l = 1.0 / h
+    let m = JudgmentMatrix { size: 5, values: [
+        1.0, 1.0, h, h, h,
+        1.0, 1.0, h, h, h,
+        l, l, 1.0, 1.0, 1.0,
+        l, l, 1.0, 1.0, 1.0,
+        l, l, 1.0, 1.0, 1.0] }
+    let r = ahp_weights(m)?
+    assert r.weights[0] == 0.5 && r.weights[1] == 0.5
+    assert std.f64.abs(r.weights[4] * h - 0.5) < 1e-14
+    assert std.f64.abs(r.lambda_max - 5.0) < 1e-14
+    let equal = JudgmentMatrix { size: 4, values: Vec.filled<f64>(16, 1.0) }
+    let e = ahp_weights(equal)?
+    let g = ahp_geometric_weights(equal)?
+    assert e.weights == [0.25, 0.25, 0.25, 0.25] && e.weights == g
+}

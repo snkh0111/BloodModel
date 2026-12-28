@@ -4,6 +4,7 @@
 
 ### Added
 
+- Native AHP eigenvector and row geometric mean weights, consistency diagnostics, and strict AHP-TOPSIS ranking. Includes a procurement example, independent high-precision comparisons and native benchmarks.
 - Native `mcdm.critic_weights` and `mcdm.critic_topsis`, including signed Pearson conflict diagnostics, explicit degenerate cases, VM/native reference checks and separate weighting and end-to-end benchmarks. The browser ABI is unchanged.
 
 ## [0.2.0] - 2026-12-27

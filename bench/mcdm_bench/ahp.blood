@@ -1,0 +1,89 @@
+namespace mcdm_bench
+
+// Compare exactly consistent ratios with a single perturbed reciprocal pair.
+// Both pass the default CR check. Construct all inputs outside the timed loop.
+priv fn comparisons(n: u64, perturbed: bool) -> mcdm.JudgmentMatrix {
+    let a = Vec.with_capacity<f64>(n * n)
+    for i in 0..n {
+        for j in 0..n {
+            a.push((i + 1).to_f64() / (j + 1).to_f64())
+        }
+    }
+    if perturbed {
+        a[1] = 1.0
+        a[n] = 1.0
+    }
+    mcdm.JudgmentMatrix { size: n, values: move a }
+}
+
+priv fn bench_eigen_case(mut b: std.perf.Bencher, n: u64, perturbed: bool) -> u64 {
+    let a = comparisons(n, perturbed)
+    let last: Option<mcdm.AhpResult> = .None
+    while b.step() {
+        let r: Option<mcdm.AhpResult> = try mcdm.ahp_weights(a)
+        if r is .Some(v) {
+            let _ = v.weights[0].black_box()
+            last = .Some(move v)
+        } else { assert false }
+    }
+    if last is .Some(v) {
+        assert v.status is .Passed
+        let h = fnv_u64(14695981039346656037u64, v.iterations)
+        for w in v.weights { h = fnv_f64(h, w) }
+        return h
+    }
+    0u64
+}
+
+priv fn bench_geometric_case(mut b: std.perf.Bencher, n: u64) -> u64 {
+    let a = comparisons(n, true)
+    let last: Option<Vec<f64>> = .None
+    while b.step() {
+        let r: Option<Vec<f64>> = try mcdm.ahp_geometric_weights(a)
+        if r is .Some(v) {
+            let _ = v[0].black_box()
+            last = .Some(move v)
+        } else { assert false }
+    }
+    if last is .Some(v) {
+        let h = 14695981039346656037u64
+        for w in v { h = fnv_f64(h, w) }
+        return h
+    }
+    0u64
+}
+
+priv fn bench_full_case(mut b: std.perf.Bencher, n: u64) -> u64 {
+    let a = comparisons(n, true)
+    let m = lcg_matrix(1000, n, 901)
+    let last: Option<mcdm.AhpTopsisResult> = .None
+    while b.step() {
+        let r: Option<mcdm.AhpTopsisResult> = try mcdm.ahp_topsis(m, a)
+        if r is .Some(v) {
+            let _ = v.evaluation.ranks[0].black_box()
+            last = .Some(move v)
+        } else { assert false }
+    }
+    if last is .Some(v) { return digest_topsis(v.evaluation) }
+    0u64
+}
+
+pub fn bench_ahp_eigen_consistent_3(mut b: std.perf.Bencher) -> u64 { bench_eigen_case(mut b, 3, false) }
+pub fn bench_ahp_eigen_perturbed_3(mut b: std.perf.Bencher) -> u64 { bench_eigen_case(mut b, 3, true) }
+pub fn bench_ahp_geometric_3(mut b: std.perf.Bencher) -> u64 { bench_geometric_case(mut b, 3) }
+pub fn bench_ahp_topsis_1000x3(mut b: std.perf.Bencher) -> u64 { bench_full_case(mut b, 3) }
+
+pub fn bench_ahp_eigen_consistent_5(mut b: std.perf.Bencher) -> u64 { bench_eigen_case(mut b, 5, false) }
+pub fn bench_ahp_eigen_perturbed_5(mut b: std.perf.Bencher) -> u64 { bench_eigen_case(mut b, 5, true) }
+pub fn bench_ahp_geometric_5(mut b: std.perf.Bencher) -> u64 { bench_geometric_case(mut b, 5) }
+pub fn bench_ahp_topsis_1000x5(mut b: std.perf.Bencher) -> u64 { bench_full_case(mut b, 5) }
+
+pub fn bench_ahp_eigen_consistent_10(mut b: std.perf.Bencher) -> u64 { bench_eigen_case(mut b, 10, false) }
+pub fn bench_ahp_eigen_perturbed_10(mut b: std.perf.Bencher) -> u64 { bench_eigen_case(mut b, 10, true) }
+pub fn bench_ahp_geometric_10(mut b: std.perf.Bencher) -> u64 { bench_geometric_case(mut b, 10) }
+pub fn bench_ahp_topsis_1000x10(mut b: std.perf.Bencher) -> u64 { bench_full_case(mut b, 10) }
+
+pub fn bench_ahp_eigen_consistent_15(mut b: std.perf.Bencher) -> u64 { bench_eigen_case(mut b, 15, false) }
+pub fn bench_ahp_eigen_perturbed_15(mut b: std.perf.Bencher) -> u64 { bench_eigen_case(mut b, 15, true) }
+pub fn bench_ahp_geometric_15(mut b: std.perf.Bencher) -> u64 { bench_geometric_case(mut b, 15) }
+pub fn bench_ahp_topsis_1000x15(mut b: std.perf.Bencher) -> u64 { bench_full_case(mut b, 15) }

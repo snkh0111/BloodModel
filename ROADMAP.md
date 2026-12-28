@@ -42,13 +42,15 @@ The [BloodModel Playground](https://snkh0111.github.io/BloodModel/playground/) r
 
 ## On main (unreleased)
 
+[AHP and AHP-TOPSIS](docs/algorithms/ahp.md) support 1–15 criteria, eigenvector and geometric weights, consistency diagnostics and a procurement example.
+
 Native [CRITIC and CRITIC-TOPSIS](docs/algorithms/critic-design.md) include an independent reference, parity tests and benchmarks. Browser integration is pending.
 
 ## Planned
 
 Future areas are exploratory and not binding delivery commitments:
 
-- **Multi-method weighting:** AHP with reciprocal comparisons and consistency ratio (`CI`/`CR`) checks, standard deviation, equal, custom, and combination weighting
+- **Multi-method weighting:** Standard deviation, equal, custom, and combination weighting
 - **Additional decision models:** VIKOR, SAW, Grey Relational Analysis, and MOORA behind a consistent evaluation interface
 - **Robustness & sensitivity analysis:** Weight perturbation sensitivity, rank correlation, and rank-reversal diagnostics
 - **Forecasting & optimization:** Time-series metrics, GM(1,1), smoothing methods, deterministic-seed metaheuristics, and multi-objective optimization

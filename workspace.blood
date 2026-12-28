@@ -2,6 +2,7 @@ Workspace {
     members: [
         "packages/mcdm",
         "examples/equipment",
+        "examples/ahp_procurement",
         "examples/supplier",
         "examples/sustainability",
         "bench/mcdm_bench"

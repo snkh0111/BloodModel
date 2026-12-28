@@ -108,6 +108,10 @@ Entropy weights [0.435815, 0.564185]  ->  A 0.564185 (#1), B 0.352908 (#3), C 0.
 
 For full `package.blood` setup, Blood `0.0.23` `.Path` limitations, error handling, and repository test commands, see [docs/getting-started.md](docs/getting-started.md).
 
+## AHP procurement example (development branch)
+
+Run `blood run ahp_procurement.main` on `main` to compare performance, cost, reliability and energy use. [AHP and AHP-TOPSIS](docs/algorithms/ahp.md) show how to construct reciprocal judgments, compare eigenvector and geometric weights, and review inconsistent preferences before ranking. AHP and CRITIC are absent from the v0.2.0 tag and Playground.
+
 ## CRITIC weighting (development branch)
 
 With a checkout of `main`, call `mcdm.critic_weights(normalized)?` or `mcdm.critic_topsis(matrix)?`. For the equipment case, CRITIC gives performance and cost weights of 0.489996 and 0.510004. Scores in A/B/C order are 0.510004, 0.378120 and 0.489996. The order remains A, C, B. See the [API, edge cases and verification commands](docs/algorithms/critic-design.md). The v0.2.0 tag and browser interface do not include these functions.

@@ -1,0 +1,82 @@
+namespace ahp_procurement
+
+// Synthetic equipment procurement. The same four criteria index both axes
+// of the judgment matrix and the columns of the decision matrix.
+priv fn equipment() -> mcdm.DecisionMatrix {
+    mcdm.DecisionMatrix {
+        rows: 4, cols: 4, directions: [.Benefit, .Cost, .Benefit, .Cost],
+        values: [
+            87.0, 36.0, 99.4,  9.0,
+            94.0, 47.0, 99.7, 11.0,
+            81.0, 32.0, 98.9,  7.0,
+            90.0, 43.0, 99.9, 10.0
+        ]
+    }
+}
+
+priv fn judgments(performance_over_energy: f64) -> mcdm.JudgmentMatrix {
+    let p = performance_over_energy
+    mcdm.JudgmentMatrix {
+        size: 4,
+        values: [
+            1.0,     2.0, 0.5,       p,
+            0.5,     1.0, 1.0 / 3.0, 2.0,
+            2.0,     3.0, 1.0,       7.0,
+            1.0 / p, 0.5, 1.0 / 7.0, 1.0
+        ]
+    }
+}
+
+priv fn diagnostics(r: mcdm.AhpResult) -> str {
+    let status = match r.status {
+        .Passed => "Passed",
+        .Failed => "Failed",
+        .NotApplicable => "N/A",
+    }
+    let s = "lambda_max=${r.lambda_max} CI=${r.consistency_index} RI=0.89"
+    if r.consistency_ratio is .Some(cr) { s.push(" CR=$cr") }
+    s.push(" $status (iterations=${r.iterations}, residual=${r.residual})\n")
+    s
+}
+
+pub fn main() fails { std.sys.IoError, mcdm.MatrixError, mcdm.TopsisError, mcdm.AhpError } {
+    let a = judgments(5.0)
+    let d = equipment()
+    let r = mcdm.ahp_topsis(d, a)?
+    let g = mcdm.ahp_geometric_weights(a)?
+    let names = ["A", "B", "C", "D"]
+    let criteria = ["Performance (+)", "Price, kUSD (-)", "Uptime, % (+)", "Energy, kWh/day (-)"]
+    let out = "Equipment procurement (synthetic)\n"
+    for j in 0..4u64 {
+        out.push("${criteria[j]}  eigen=${r.ahp.weights[j]}  geometric=${g[j]}  effective=${r.evaluation.weights[j]}\n")
+    }
+    out.push(diagnostics(r.ahp))
+    for i in 0..4u64 {
+        let k = i * 4
+        out.push("${names[i]}  ${d.values[k]} ${d.values[k+1]} ${d.values[k+2]} ${d.values[k+3]}")
+        out.push("  score=${r.evaluation.scores[i]} rank=${r.evaluation.ranks[i]}\n")
+    }
+    out.push("Judgments (performance, price, uptime, energy)\n")
+    for i in 0..4u64 {
+        let k = i * 4
+        out.push("${a.values[k]} ${a.values[k+1]} ${a.values[k+2]} ${a.values[k+3]}\n")
+    }
+    let bad = mcdm.ahp_weights(judgments(1.0 / 9.0))?
+    out.push("Change performance/energy to 1/9 and energy/performance to 9\n")
+    out.push(diagnostics(bad))
+    out.push("Review the triad: performance/price * price/energy = 2 * 2, far from 1/9. Ranking withheld.\n")
+    provide { std.sys.Host } {
+        std.sys.Stdio.write_out(std.bytes.of_str(out))?
+    }
+}
+
+test "procurement ranks and reversed preference diagnostic" {
+    let r = mcdm.ahp_topsis(equipment(), judgments(5.0))?
+    assert r.evaluation.ranks == [3, 2, 4, 1]
+    let expected = [0.5050193828585588f64, 0.7213620809307971, 0.219992377449521, 0.7824244410754608]
+    for i in 0..4u64 {
+        assert std.f64.abs(r.evaluation.scores[i] - expected[i]) < 1e-14
+    }
+    let bad = mcdm.ahp_weights(judgments(1.0 / 9.0))?
+    assert bad.status is .Failed
+}

@@ -1,0 +1,16 @@
+namespace mcdm
+
+pub struct AhpTopsisResult {
+    normalized: NormalizedMatrix, ahp: AhpResult, evaluation: TopsisResult
+}
+
+// Comparisons always refer to the original columns, including constants.
+// Only TOPSIS masks constants and renormalizes the remaining weights.
+pub fn ahp_topsis(m: DecisionMatrix, judgments: JudgmentMatrix) -> AhpTopsisResult fails { MatrixError, AhpError, TopsisError } {
+    if judgments.size != m.cols { fail .CriteriaMismatch }
+    let z = normalize(m)?
+    let ahp = ahp_weights(judgments)?
+    if ahp.status == .Failed { fail .Inconsistent }
+    let evaluation = topsis(z, ahp.weights)?
+    AhpTopsisResult { normalized: move z, ahp: move ahp, evaluation: move evaluation }
+}

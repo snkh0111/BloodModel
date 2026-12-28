@@ -19,7 +19,7 @@ This article explains how BloodModel takes a decision matrix straight from a spr
 Multi-criteria decision analysis (MCDA/MCDM) methods such as **TOPSIS** (*Technique for Order of Preference by Similarity to Ideal Solution*) are widely used in engineering trade-offs, procurement evaluations, and mathematical modeling courses. Yet spreadsheet workflows often hide critical steps:
 
 - A cost column gets oriented as a benefit column by mistake.
-- Changing the candidate set shifts min–max bounds and changes the relative weights.
+- When entropy weights are recomputed, changing the candidate set may shift min–max bounds, alter the sample distribution, and change the resulting entropy weights.
 - Excel parses CSV numbers to at most 15 significant decimal digits, dropping the 16th–17th digits of IEEE 754 `f64` values.
 - Only the final ranking is pasted into a report, without intermediate normalized values, entropies, weights, or ideal distances.
 
@@ -85,7 +85,7 @@ Two takeaways matter in practice:
 1. **Entropy weights reflect dispersion, not importance.** Normalized Performance (`0, 0.5, 1`) is evenly spaced, with proportions `[0, 1/3, 2/3]` and entropy `0.579380`. Normalized Cost (`1, 0.25, 0`) is more concentrated on a single option (`[0.8, 0.2, 0]`), giving lower entropy (`0.455486`) and therefore a higher weight (`0.564185`). That does not mean cost is more important to your business.
 2. **Changing weights can shift the top choice without being a full reversal.** With a 70% weight on performance, **C** becomes the preferred option, while **A** falls from first to third place and **B** rises from third to second place. Because **C** remains ahead of **B** in both `[1, 3, 2]` and `[3, 2, 1]`, the two rankings are not exact inverses of one another. Under equal weights, **A** and **C** tie at `0.500000`.
 
-Rankings also depend on the candidate set itself: adding or removing an alternative changes column minima, maxima, and entropy weights.
+Rankings also depend on the candidate set itself: when entropy weights are recomputed, adding or removing an alternative may alter criterion distributions, normalization bounds, and entropy weights, which can change final scores and rankings. Even if column minima and maxima stay the same, changes in the sample distribution can still affect entropy weights.
 
 ---
 

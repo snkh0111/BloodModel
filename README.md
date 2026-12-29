@@ -1,3 +1,5 @@
+[![BloodPkg](https://bloodpkg.org/badge/snkh0111/bloodmodel.svg)](https://bloodpkg.org/pkg/snkh0111/bloodmodel/)
+
 <div align="center">
 
 <picture>

@@ -101,3 +101,62 @@ test "reject invalid normalized values" {
             [1.0], .InvalidValue { row: 1, col: 0 })
     }
 }
+
+test "extreme T1 subnormal effective weight avoids double rounding" {
+    let x = std.f64.from_bits(2u64)
+    let r = topsis(NormalizedMatrix { rows: 2, cols: 3, values: [1.0, 0.0, 0.0, 0.0, 1.0, 1.0],
+        constant: [false, false, false] }, [x, 1.5, 1.5])?
+    assert std.f64.to_bits(r.weights[0]) == 1u64
+    assert r.ranks == [2, 1]
+}
+
+test "extreme T2 subnormal weighted gaps keep score ratio before rounding" {
+    let r = topsis(NormalizedMatrix { rows: 2, cols: 2,
+        values: [std.f64.from_bits(3u64), 0.0, 0.0, std.f64.from_bits(4u64)],
+        constant: [false, false] }, [1.0, 1.0])?
+    assert near(r.scores[0], 3.0 / 7.0)
+    assert near(r.scores[1], 4.0 / 7.0)
+    assert r.scores[0] > 0.0 && r.scores[1] > 0.0
+    assert r.ranks == [2, 1]
+}
+
+test "extreme T3 equivalent scaled matrix matches T2" {
+    let a = topsis(NormalizedMatrix { rows: 2, cols: 2,
+        values: [std.f64.from_bits(3u64), 0.0, 0.0, std.f64.from_bits(4u64)],
+        constant: [false, false] }, [1.0, 1.0])?
+    let b = topsis(NormalizedMatrix { rows: 2, cols: 2,
+        values: [0.75, 0.0, 0.0, 1.0], constant: [false, false] }, [1.0, 1.0])?
+    assert near(a.scores[0], b.scores[0]) && near(a.scores[1], b.scores[1])
+    assert a.ranks == b.ranks
+    assert b.ranks == [2, 1]
+}
+
+test "extreme both distances round to zero while score stays exact" {
+    let d = std.f64.from_bits(1u64)
+    let r = topsis(NormalizedMatrix { rows: 3, cols: 2,
+        values: [0.0, 0.0, 0.0, d, d, d], constant: [false, false] }, [1.0, 1.0])?
+    assert std.f64.to_bits(r.d_plus[1]) == 0u64
+    assert std.f64.to_bits(r.d_minus[1]) == 0u64
+    assert std.f64.to_bits(r.scores[1]) == 4602678819172646912u64
+    assert r.ranks == [3, 2, 1]
+}
+
+test "extreme one-sided weighted gap rounds to zero but score stays positive" {
+    let d = std.f64.from_bits(1u64)
+    let r = topsis(NormalizedMatrix { rows: 3, cols: 2,
+        values: [0.0, 0.0, d, 1.0, d, 0.0], constant: [false, false] }, [1.0, 1.0])?
+    assert std.f64.to_bits(r.d_minus[2]) == 0u64
+    assert std.f64.to_bits(r.scores[2]) == 1u64
+    assert r.ranks == [2, 1, 2]
+}
+
+test "extreme lossy normalized weight still contributes to distance ratio" {
+    let d = std.f64.from_bits(1u64)
+    let r = topsis(NormalizedMatrix { rows: 3, cols: 2,
+        values: [0.0, 0.0, 0.5, std.f64.from_bits(2u64), 1.0, std.f64.from_bits(5u64)],
+        constant: [false, false] }, [d, 3.0])?
+    assert std.f64.to_bits(r.weights[0]) == 0u64
+    assert std.f64.to_bits(r.weights[1]) == 4607182418800017408u64
+    assert std.f64.to_bits(r.scores[1]) == 4600885679301781254u64
+    assert r.ranks == [3, 2, 1]
+}

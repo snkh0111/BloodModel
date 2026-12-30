@@ -53,12 +53,11 @@ Given a `NormalizedMatrix` $Z = [z_{ij}] \in [0, 1]^{n \times m}$, constant mask
 ## 4. Algorithm Flow
 
 1. `checked_bounds(m)`: validate shape, $[0, 1]$ bounds, finiteness, compute `lo[j]` / `hi[j]`, and check `constant[j] == (lo[j] == hi[j])`.
-2. `effective_weights(m, weights)`: validate length, finiteness, non-negativity, find largest active weight `peak`, divide active weights by `peak`, sum via Neumaier compensation, and normalize.
-3. For each row $i$ (single pass in the normal case):
-   - Accumulate `sp = Σ (w_j (hi_j - x))^2` and `sm = Σ (w_j (x - lo_j))^2` with Neumaier compensation while tracking `peak_p` and `peak_m`.
-   - If `peak_p == 0.0`, set `dp = 0.0`; else if `peak_p < 2^-450`, recompute `dp` via `rescaled_distance` (multiplying weighted gaps by `2^600` and scaling the root by `2^-600`); else `dp = sqrt(sp.hi + sp.lo)`. Same for `dm`.
-   - Reject `denom = dp + dm <= 0.0` or non-finite (`NumericFailure`).
-   - Store `dp`, `dm`, and `dm / denom`.
+2. `effective_weights(m, weights)`: validate length, finiteness, non-negativity, find largest active weight `peak`, divide active weights by `peak`, sum via Neumaier compensation, and normalize. If a positive quotient after these two divisions is below the minimum normal `2^-1022`, recompute that quotient from the raw weight with a `2^600` pre-scale applied before the divisions and a final `2^-600` scale, so it rounds once into the subnormal lattice instead of being lost by double rounding. Constant columns remain `0.0`; all-zero active weights fail with `InvalidWeights`.
+3. For each row $i$:
+   - **Fast path:** accumulate `sp = Σ (w_j (hi_j - x))^2` and `sm = Σ (w_j (x - lo_j))^2` with Neumaier compensation while tracking `peak_p` and `peak_m`. If `peak_p == 0.0`, set `dp = 0.0`; otherwise `dp = sqrt(sp.hi + sp.lo)`. Same for `dm`. Store `dp`, `dm`, and `dm / (dp + dm)`, rejecting a non-positive or non-finite denominator with `NumericFailure`.
+   - **Cold path:** used when any positive normalized weight is subnormal, a side's positive weighted gaps all underflow to zero (zero peak while a positive-weight gap is positive), or a side's largest weighted gap is below `2^-450`. Active raw weights and positive gaps are split into $m \cdot 2^e$ with $m \in [1, 2)$ via bit-exponent normalization (subnormals are shifted into the normal range by an exact power of two first). Products are formed from mantissas and aligned to each side's largest floor exponent with exact powers of two; terms more than 600 binary exponents below the side maximum are omitted as below output significance, and squares are accumulated with Neumaier compensation. Both side norms are scaled to their common maximum exponent to compute the closeness score before any subnormal restoration. Each output distance is restored separately from the raw-weight norm divided by the active raw-weight total $S = \text{factor} \cdot 2^{\text{exp}}$ using one nearest rounding. Exact zero sides give score `1.0` when $D^+=0$ and `0.0` when $D^-=0$; both sides exactly zero fail with `NumericFailure`. A positive exact distance below half the smallest subnormal may legitimately round to `0.0` while the score still reflects its ratio.
+   - The cold path also preserves a positive criterion whose normalized weight rounds to `0.0` (or loses bits as a subnormal) in `result.weights`: distances and scores use the raw-weight ratio, while the returned effective-weight vector remains the rounded binary64 value documented above.
 4. Compute `competition_ranks(scores)`.
 
 ## 5. Inputs and Outputs
@@ -80,6 +79,8 @@ $O(n + m)$ beyond the input matrix.
 - **Scale-invariant weights:** Scaling all active weights by a positive constant (including `[1e308, 1e308]` or `[1e-300, 1e-300]`) leaves results unchanged because weights are divided by `peak` before summing.
 - **Constant columns with positive caller weight:** Caller weight on a constant column is ignored (`effective_weight = 0.0`).
 - **All-zero active weights:** Fails with `TopsisError.InvalidWeights` even if a constant column had a non-zero caller weight.
+- **Exact zero versus final underflow:** A row at the positive ideal has $D_i^+ = 0$ exactly (score `1.0`); a row at the negative ideal has $D_i^- = 0$ exactly (score `0.0`). If a positive exact distance lies below half the smallest binary64 subnormal $\delta/2$, its stored `d_plus`/`d_minus` may round to `0.0`; a score above that boundary is still preserved as a nonzero `f64`.
+- **Subnormal effective weights:** A positive normalized weight may round to `0.0` or a subnormal `f64` in `result.weights`. The cold path still uses its exact raw-weight ratio when computing distances and scores, so a criterion whose returned weight is zero can still affect a score ratio relative to another tiny term.
 - **Duplicate alternatives:** Receive identical `d_plus`, `d_minus`, `scores`, and `ranks`.
 - **Single-criterion matrices:** Work identically ($D_i^+ = 1 - z_{i0}$, $D_i^- = z_{i0}$, $C_i = z_{i0}$).
 - **Non-chaining ties:** Grouping compares strictly against `scores[order[leader]]`, never against the previous adjacent item, preventing transitive chaining across a sequence of `7e-13` steps.
@@ -93,7 +94,7 @@ $O(n + m)$ beyond the input matrix.
   - $V > \lfloor (n - 1) / 20 \rfloor$: stop scanning immediately and use `order.sort_unstable_by`.
   Because tied scores receive identical competition ranks via the non-chaining `leader` rule and results are written back by original index `order[k]`, all three paths produce identical `ranks` for every valid finite input.
 - **No overflow for normal weights:** Because $w_j \in [0, 1]$ and $z_j^+ - z_{ij} \in [0, 1]$, every weighted gap is at most `1.0` and squared sums cannot overflow `f64`.
-- **Underflow guard:** Only rows whose largest weighted gap falls below $2^{-450}$ trigger the cold `rescaled_distance` path ($2^{600}$ up-scale, $2^{-600}$ down-scale).
+- **Underflow-safe fast and cold paths:** Normal rows keep the single-pass compensated fast path. Only rows with a subnormal positive normalized weight, all-zero positive products on a side, or a largest weighted gap below $2^{-450}$ take the cold path. The cold path avoids intermediate multiplication and subnormal rounding by normalizing mantissas and exponents before multiplication, computes both norms in a common binary scale and the score before restoring distances, and restores each output distance with one rounding. Skipping terms more than 600 exponents below a side maximum loses no output significance because their squared contribution is below `2^-1200` relative to a side sum of at least `1`.
 - **Binary floating-point tie boundary note:** In IEEE-754 `f64`, expressions like `0.5 - (0.5 - 1e-12)` evaluate to approximately `1.0000889e-12 > 1e-12`, so the exact threshold applies to the rounded `f64` scores actually produced.
 
 ## 10. Reproducible Example
@@ -108,6 +109,7 @@ Hand-worked two-alternative test (`packages/mcdm/topsis_tests.blood`):
 
 - **Adopted variant:** Min-max normalized TOPSIS with observed-extrema ideal points and Euclidean ($L_2$) distance. Results may differ from implementations that use vector ($L_2$) normalization or fixed external target points.
 - **Rank reversal:** Because ideal points are defined by observed column extrema, adding or deleting alternatives can change existing rankings.
+- **Final rounding limitations:** Distances and returned effective weights are binary64 values; exact positive values below $d/2$ ($d = 2^{-1074}$) round to zero even though the score computed in the cold path remains meaningful. General `f64` arithmetic does not guarantee correct rounding at every exact midpoint, especially near the subnormal boundary.
 - **Not supported in v0.1.0:** Fuzzy TOPSIS, interval TOPSIS, or alternative distance metrics ($L_1$, $L_\infty$, Mahalanobis).
 
 ## 12. References

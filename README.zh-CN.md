@@ -138,6 +138,7 @@ Entropy weights [0.435815, 0.564185]  ->  A 0.564185 (#1), B 0.352908 (#3), C 0.
 <sub>\* 口径说明：`2.671×` 配对几何平均加速（`295.50 → 113.23 ms`，95% t-CI `[2.493, 2.862]`，`10` 轮独立进程）是 BloodModel 自适应排序（`0.2.0`）相对自身原 `sort_by` 实现的对比——**并非**相对 Rust 或 NumPy 的加速，且**不包含**在 `v0.1.0` 发布标签中。独立 Linux 物理机性能复现尚待完成。详见[方法与局限性](docs/research/adaptive-ranking.zh-CN.md#12-局限性)。</sub>
 
 - 独立 80 位 Python `Decimal` 参考验证（`validation/compare.py`）：**301 个用例**、**147,964 项检查**、**0 失败**、**276/276 排名精确一致**。
+- TOPSIS 极端数值独立参考（`validation/test_topsis_reference.py`、`validation/compare_topsis.py`）：**149 个用例**，覆盖次正规/正规边界、极端与易丢失权重、单侧零距离与双侧极小距离、最终下溢、真实并列、容差阶梯、整体缩放与行列置换；VM 与原生引擎均 **149/149 排名精确一致**，结构零 `235` 项、合法最终下溢 `70` 项，最大相对误差 `2.51e-16`，次正规最大 ULP `1`。
 - 双平台 CI（`ubuntu-24.04`、`windows-2022`）在 VM 与原生引擎上持续运行 [Blood 自动化测试](docs/validation.md)。
 - 采用 Neumaier 补偿求和、精确 2 的幂次缩放、防溢出权重归一化、近均匀熵双路径抗抵消保护及 0 基类型化错误枚举。
 - 数值验证覆盖既定用例与容差契约，**并非**对所有可能浮点输入的形式化零误差证明。详见 [docs/validation.md](docs/validation.md)。

@@ -47,6 +47,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 validation/compare.py
+          python3 validation/test_topsis_reference.py -v
+          python3 validation/compare_topsis.py
           python3 validation/test_critic_reference.py -v
           python3 validation/compare_critic.py
           blood run ahp_procurement.main
@@ -246,6 +248,8 @@ jobs:
             }
           }
           Invoke-Checked 'validation/compare.py' { python validation/compare.py }
+          Invoke-Checked 'TOPSIS extreme reference tests' { python validation/test_topsis_reference.py -v }
+          Invoke-Checked 'TOPSIS extreme parity' { python validation/compare_topsis.py }
           Invoke-Checked 'CRITIC reference' { python validation/test_critic_reference.py -v }
           Invoke-Checked 'CRITIC parity' { python validation/compare_critic.py }
           Invoke-Checked 'AHP procurement' { blood run ahp_procurement.main }

@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- TOPSIS preserves subnormal effective-weight and weighted-gap ratios. Effective weight normalization pre-scales positive subnormal quotients before division to avoid double rounding; the cold path normalizes raw weights and gaps as mantissas with binary exponents, computes both side norms and the closeness score on a common scale before separately restoring output distances, and keeps criteria whose returned effective weight rounds to zero from disappearing from score ratios. Regression tests cover bit patterns, one-sided zero distances, final underflow, both-sided tiny distances, lossy normalized weights and exact tie rules. Added `validation/topsis_reference.py`, `validation/test_topsis_reference.py` and `validation/compare_topsis.py` (149 extreme cases on both engines).
 - Geometric weighting preserves the relative size of positive inputs when division by a row maximum rounds into the subnormal range. This prevents false TOPSIS ties for opposing extreme weight profiles.
 - Linear weighting scales contributions before accumulation so individually tiny products can add up to a representable weight. Regression checks cover binary64 bit patterns and end-to-end rankings on both engines.
 

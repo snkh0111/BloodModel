@@ -5,8 +5,8 @@
 - **No double normalization:** `topsis` and `entropy_topsis` operate directly on min-max normalized matrices.
 - **Compensated summation:** column sums, KL divergences, direct entropies, weight totals, and squared Euclidean distances use Neumaier compensated summation.
 - **Cancellation protection:** near-uniform columns evaluate $n D_{\mathrm{KL}}(p \| U)$ via `std.f64.fma` plus a 12th-order Horner polynomial / `log1p`; near-zero entropy columns ($d > 0.5$) switch to direct compensated Shannon summation.
-- **Exact power-of-two scaling:** tiny entropy columns scale by `2^400` or `2^800`; TOPSIS rows whose largest weighted gap is below `2^-450` rescale by `2^600` / `2^-600`.
-- **Overflow-safe weights:** active weights are divided by the largest active weight before summation (`[1e308, 1e308]` normalizes safely to `[0.5, 0.5]`).
+- **Exact power-of-two scaling:** tiny entropy columns scale by `2^400` or `2^800`; TOPSIS normal rows keep the single-pass compensated fast path, while rows with subnormal/lossy positive weights, underflowing weighted gaps or a peak below `2^-450` use a cold mantissa/exponent path that computes scores on a common scale and restores output distances separately.
+- **Overflow-safe weights:** active weights are divided by the largest active weight before summation (`[1e308, 1e308]` normalizes safely to `[0.5, 0.5]`); positive subnormal quotients are recomputed with a `2^600` pre-scale to avoid double rounding.
 - **Ranking (`0.2.0`, post-`v0.1.0`):** exact descending sort on unrounded `f64` scores using a lightweight `O(1)`-space adjacent-violation dispatcher (skip sort when `V = 0`, `sort_by` when `V <= floor((n - 1) / 20)`, early exit to `sort_unstable_by` otherwise), followed by non-chaining competition ranking (`1e-12` tolerance). Full ranking space remains `O(n)`.
 
 Note: Empirical numerical validation tests the specified cases and tolerances; it is **not** a formal proof of zero error across all possible floating-point inputs.
@@ -23,6 +23,8 @@ blood test
 python3 validation/compare.py                # fixture + 301 validation cases (147,964 checks)
 python3 validation/compare.py --fixture-only # fixed case.csv fixture only
 python3 validation/compare.py --vm-only      # VM representative checks only
+python3 validation/test_topsis_reference.py -v
+python3 validation/compare_topsis.py         # 149 extreme TOPSIS cases, VM + native
 python3 examples/supplier/verify.py --check-blood
 python3 examples/sustainability/verify.py --check-blood
 python3 -m unittest discover -s benchmarks/cross-language/tests -v
@@ -46,6 +48,7 @@ python3 validation/compare_combined.py
 - **CRITIC** checks dispersion, signed conflict, degenerate cases and the TOPSIS pipeline.
 - **AHP** checks pairwise judgments, eigenvector and geometric weights, consistency and ranking.
 - **Combined weighting** checks source scaling, coefficient splits, masking, common support, extreme ratios, recoverable underflow and exact ranks. The [numerical contract](algorithms/numerical-stability.md) explains why checking tiny weights requires more than an absolute tolerance.
+- **Extreme TOPSIS** (`validation/compare_topsis.py`): 149 deterministic cases against the exact-rational/Decimal reference (`validation/topsis_reference.py`, 120/220-digit convergence max relative difference `6.99e-120`) cover subnormal/normal boundaries, huge and tiny weights, constant/zero-weight columns, one-sided zero distances, both-sided tiny distances, true ties, tolerance ladders, weight scaling and row/column permutations. Both VM and native pass `149/149` with exact rank agreement; the native report classifies `235` structural zeros, `70` legitimate final underflows and `1236` mandatory-positive checks (`296` subnormal, `940` normal), maximum relative error `2.51e-16` and maximum subnormal ULP `1`.
 
 The original normalization, entropy and TOPSIS suite in `compare.py` reports two separate counts.
 

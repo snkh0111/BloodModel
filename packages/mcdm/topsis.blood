@@ -25,7 +25,11 @@ priv fn add_comp(s: CompSum, x: f64) -> CompSum {
 }
 
 // Scale by the largest active weight first so even [1e308, 1e308] is safe.
-priv fn effective_weights(m: NormalizedMatrix, weights: Vec<f64>) -> Vec<f64> fails { TopsisError } {
+// If a positive quotient lands in the subnormal range after the two-step
+// division, recompute it from the raw weight with an exact power-of-two
+// pre-scale so that no significant bits are lost before the final rounding.
+// The second flag reports whether any positive normalized weight is subnormal.
+priv fn effective_weights(m: NormalizedMatrix, weights: Vec<f64>) -> (Vec<f64>, bool) fails { TopsisError } {
     if weights.len() != m.cols { fail .InvalidWeights }
     let peak = 0.0
     for j in 0..m.cols {
@@ -44,8 +48,23 @@ priv fn effective_weights(m: NormalizedMatrix, weights: Vec<f64>) -> Vec<f64> fa
         }
     }
     let sum = acc.hi + acc.lo
-    for j in 0..m.cols { result[j] = result[j] / sum }
-    move result
+    if sum <= 0.0 || !std.f64.is_finite(sum) { fail .NumericFailure }
+    let min_normal = std.f64.from_bits(4503599627370496u64) // 2^-1022
+    let up = gap_up()
+    let down = gap_down()
+    let lossy = false
+    for j in 0..m.cols {
+        if !m.constant[j] {
+            let q = result[j] / sum
+            if weights[j] > 0.0 && q < min_normal {
+                result[j] = (((weights[j] * up) / peak) / sum) * down
+                lossy = true
+            } else {
+                result[j] = q
+            }
+        }
+    }
+    (move result, lossy)
 }
 
 // Classify descending sort path via O(1)-space adjacent violation scan (threshold 1/20 = 5%):
@@ -121,16 +140,137 @@ priv fn checked_bounds(m: NormalizedMatrix) -> (Vec<f64>, Vec<f64>) fails { Tops
 priv fn tiny_gap() -> f64 { std.f64.from_bits(2580562586483294208u64) } // 2^-450
 priv fn gap_up() -> f64 { std.f64.from_bits(7309342195222315008u64) } // 2^600
 priv fn gap_down() -> f64 { std.f64.from_bits(1905022642377719808u64) } // 2^-600
+priv fn min_normal() -> f64 { std.f64.from_bits(4503599627370496u64) } // 2^-1022
 
-priv fn rescaled_distance(m: NormalizedMatrix, i: u64, w: Vec<f64>, lo: Vec<f64>, hi: Vec<f64>, plus: bool) -> f64 {
-    let up = gap_up()
+priv fn pow2(k: i64) -> f64 {
+    std.f64.from_bits((1023i64 + k).to_u64() << 52u64)
+}
+
+// Floor exponent of a positive finite x (no mantissa work).
+priv fn floor_exp(x: f64) -> i64 {
+    if x < min_normal() {
+        let y = x * gap_up()
+        (std.f64.to_bits(y) >> 52u64).to_i64() - 1023i64 - 600i64
+    } else {
+        (std.f64.to_bits(x) >> 52u64).to_i64() - 1023i64
+    }
+}
+
+// Split a positive finite x into m * 2^e with m in [1, 2). Subnormals are
+// shifted into the normal range first by an exact power of two.
+priv fn mantissa_exp(x: f64) -> (f64, i64) {
+    if x < min_normal() {
+        let y = x * gap_up()
+        let e = (std.f64.to_bits(y) >> 52u64).to_i64() - 1023i64
+        (y * pow2(-e), e - 600i64)
+    } else {
+        let e = (std.f64.to_bits(x) >> 52u64).to_i64() - 1023i64
+        if e >= 1023i64 {
+            (x / pow2(1023i64), 1023i64)
+        } else {
+            (x * pow2(-e), e)
+        }
+    }
+}
+
+// Compute x * 2^shift (shift <= 0) with a single rounding into the normal or
+// subnormal range. Values below the smallest subnormal round to zero.
+priv fn scale_pow2(x: f64, shift: i64) -> f64 {
+    if x <= 0.0 { return 0.0 }
+    let (m, e) = mantissa_exp(x)
+    let total = e + shift
+    if total >= -1022i64 { return m * pow2(total) }
+    if total >= -1074i64 {
+        return m * std.f64.from_bits(1u64 << (total + 1074i64).to_u64())
+    }
+    if total == -1075i64 && m > 1.0 { return std.f64.from_bits(1u64) }
+    0.0
+}
+
+priv struct ScaledNorms { dp: f64, dm: f64, ep: i64, em: i64 }
+@derive(Copy)
+priv struct RawTotal { factor: f64, exp: i64 }
+
+// Normalized active raw-weight total: S = factor * 2^exp.
+priv fn raw_total_scale(m: NormalizedMatrix, raw: Vec<f64>) -> RawTotal {
+    let peak = 0.0
+    for j in 0..m.cols {
+        if !m.constant[j] && raw[j] > peak { peak = raw[j] }
+    }
     let acc = CompSum { hi: 0.0, lo: 0.0 }
     for j in 0..m.cols {
-        let x = m.values[i * m.cols + j]
-        let t = if plus { w[j] * (hi[j] - x) * up } else { w[j] * (x - lo[j]) * up }
-        acc = add_comp(acc, t * t)
+        if !m.constant[j] {
+            acc = add_comp(acc, raw[j] / peak)
+        }
     }
-    std.f64.sqrt(acc.hi + acc.lo) * gap_down()
+    let sum = acc.hi + acc.lo
+    let (m_peak, e_peak) = mantissa_exp(peak)
+    RawTotal { factor: m_peak * sum, exp: e_peak }
+}
+
+// Cold path for rows with tiny or underflowing weighted gaps, or when a
+// positive normalized weight would be lost as a subnormal. Each side is
+// normalized before multiplying raw weights and gaps, so ratio information is
+// never lost to intermediate rounding. Both norms are compared on one common
+// binary scale; output distances are restored separately after dividing by the
+// exact active raw-weight total.
+priv fn scaled_row_norms(m: NormalizedMatrix, i: u64, raw: Vec<f64>,
+    lo: Vec<f64>, hi: Vec<f64>) -> ScaledNorms {
+    let base = i * m.cols
+    let have_p = false
+    let have_m = false
+    let max_ep = -3000i64
+    let max_em = -3000i64
+    for j in 0..m.cols {
+        if m.constant[j] { continue }
+        let wj = raw[j]
+        if wj <= 0.0 { continue }
+        let x = m.values[base + j]
+        let ew = floor_exp(wj)
+        let gp = hi[j] - x
+        if gp > 0.0 {
+            let eg = floor_exp(gp)
+            let e = ew + eg
+            if !have_p || e > max_ep { max_ep = e; have_p = true }
+        }
+        let gm = x - lo[j]
+        if gm > 0.0 {
+            let eg = floor_exp(gm)
+            let e = ew + eg
+            if !have_m || e > max_em { max_em = e; have_m = true }
+        }
+    }
+    if !have_p && !have_m { return ScaledNorms { dp: 0.0, dm: 0.0, ep: 0i64, em: 0i64 } }
+    let sp = CompSum { hi: 0.0, lo: 0.0 }
+    let sm = CompSum { hi: 0.0, lo: 0.0 }
+    for j in 0..m.cols {
+        if m.constant[j] { continue }
+        let wj = raw[j]
+        if wj <= 0.0 { continue }
+        let x = m.values[base + j]
+        let (mw, ew) = mantissa_exp(wj)
+        let gp = hi[j] - x
+        if gp > 0.0 && have_p {
+            let (mg, eg) = mantissa_exp(gp)
+            let shift = (ew + eg) - max_ep
+            if shift >= -600i64 {
+                let t = (mw * mg) * pow2(shift)
+                sp = add_comp(sp, t * t)
+            }
+        }
+        let gm = x - lo[j]
+        if gm > 0.0 && have_m {
+            let (mg, eg) = mantissa_exp(gm)
+            let shift = (ew + eg) - max_em
+            if shift >= -600i64 {
+                let t = (mw * mg) * pow2(shift)
+                sm = add_comp(sm, t * t)
+            }
+        }
+    }
+    let dp = if have_p { std.f64.sqrt(sp.hi + sp.lo) } else { 0.0 }
+    let dm = if have_m { std.f64.sqrt(sm.hi + sm.lo) } else { 0.0 }
+    ScaledNorms { dp: dp, dm: dm, ep: max_ep, em: max_em }
 }
 
 // Input is already oriented so that higher is better. Preserve original row order.
@@ -141,11 +281,13 @@ pub fn topsis(m: NormalizedMatrix, weights: Vec<f64>) -> TopsisResult fails { To
 
 // Shared by topsis and entropy_topsis after one checked_bounds pass.
 priv fn topsis_checked(m: NormalizedMatrix, lo: Vec<f64>, hi: Vec<f64>, weights: Vec<f64>) -> TopsisResult fails { TopsisError } {
-    let w = effective_weights(m, weights)?
+    let (w, lossy) = effective_weights(m, weights)?
     let plus = Vec.with_capacity<f64>(m.rows)
     let minus = Vec.with_capacity<f64>(m.rows)
     let scores = Vec.with_capacity<f64>(m.rows)
     let tiny = tiny_gap()
+    let total_have = false
+    let total = RawTotal { factor: 1.0, exp: 0i64 }
     for i in 0..m.rows {
         let base = i * m.cols
         let peak_p = 0.0
@@ -161,17 +303,57 @@ priv fn topsis_checked(m: NormalizedMatrix, lo: Vec<f64>, hi: Vec<f64>, weights:
             sp = add_comp(sp, tp * tp)
             sm = add_comp(sm, tm * tm)
         }
-        let dp = if peak_p == 0.0 { 0.0 }
-            else if peak_p < tiny { rescaled_distance(m, i, w, lo, hi, true) }
-            else { std.f64.sqrt(sp.hi + sp.lo) }
-        let dm = if peak_m == 0.0 { 0.0 }
-            else if peak_m < tiny { rescaled_distance(m, i, w, lo, hi, false) }
-            else { std.f64.sqrt(sm.hi + sm.lo) }
-        let denom = dp + dm
-        if denom <= 0.0 || !std.f64.is_finite(denom) { fail .NumericFailure }
-        plus.push(dp)
-        minus.push(dm)
-        scores.push(dm / denom)
+        // A zero peak is exact only when every positive-weight gap is zero;
+        // otherwise the positive products underflowed and need the cold path.
+        let under_p = false
+        let under_m = false
+        if peak_p == 0.0 || peak_m == 0.0 {
+            for j in 0..m.cols {
+                if w[j] > 0.0 {
+                    let x = m.values[base + j]
+                    if peak_p == 0.0 && hi[j] - x > 0.0 { under_p = true }
+                    if peak_m == 0.0 && x - lo[j] > 0.0 { under_m = true }
+                }
+            }
+        }
+        let cold = lossy || under_p || under_m ||
+            (peak_p > 0.0 && peak_p < tiny) || (peak_m > 0.0 && peak_m < tiny)
+        if !cold {
+            let dp = if peak_p == 0.0 { 0.0 } else { std.f64.sqrt(sp.hi + sp.lo) }
+            let dm = if peak_m == 0.0 { 0.0 } else { std.f64.sqrt(sm.hi + sm.lo) }
+            let denom = dp + dm
+            if denom <= 0.0 || !std.f64.is_finite(denom) { fail .NumericFailure }
+            plus.push(dp)
+            minus.push(dm)
+            scores.push(dm / denom)
+        } else {
+            if !total_have {
+                total = raw_total_scale(m, weights)
+                total_have = true
+            }
+            let norms = scaled_row_norms(m, i, weights, lo, hi)
+            if norms.dp == 0.0 && norms.dm == 0.0 { fail .NumericFailure }
+            let score = if norms.dp == 0.0 { 1.0 }
+                else if norms.dm == 0.0 { 0.0 }
+                else {
+                    let common = if norms.ep > norms.em { norms.ep } else { norms.em }
+                    let dsp = scale_pow2(norms.dp, norms.ep - common)
+                    let dsm = scale_pow2(norms.dm, norms.em - common)
+                    let denom = dsp + dsm
+                    if denom <= 0.0 || !std.f64.is_finite(denom) { fail .NumericFailure }
+                    dsm / denom
+                }
+            let dp = if norms.dp == 0.0 { 0.0 }
+                else { scale_pow2(norms.dp / total.factor, norms.ep - total.exp) }
+            let dm = if norms.dm == 0.0 { 0.0 }
+                else { scale_pow2(norms.dm / total.factor, norms.em - total.exp) }
+            if !std.f64.is_finite(dp) || !std.f64.is_finite(dm) || !std.f64.is_finite(score) {
+                fail .NumericFailure
+            }
+            plus.push(dp)
+            minus.push(dm)
+            scores.push(score)
+        }
     }
     let ranks = competition_ranks(scores)
     TopsisResult { weights: move w, d_plus: move plus, d_minus: move minus,

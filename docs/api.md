@@ -76,5 +76,6 @@ All error coordinates (`row`, `col`) are **zero-based**:
 - Min-max normalization and entropy weighting depend on observed sample extrema and distributions; adding or removing alternatives can cause rank reversal.
 - `1.0 - z` subtraction in `d_plus` amplifies rounding error when `z` is very close to `1.0` (observed max relative error `7.017e-13`, inside the `1e-10` contract).
 - Binary floating-point representation at the exact `1e-12` tie boundary follows IEEE-754 `f64` arithmetic (e.g., `0.5 - (0.5 - 1e-12) ≈ 1.0000889e-12 > 1e-12`).
+- Positive TOPSIS distances or effective weights below half the smallest binary64 subnormal round to `0.0`; the cold path still preserves the exact raw-weight ratio in scores before separately restoring distances. Returned effective weights remain rounded `f64` values.
 - Example datasets for `supplier` and `sustainability` are synthetic and intended solely for demonstration.
 - Missing-value imputation, interval/fuzzy criteria, plotting, and optimization solvers are not yet included. See [ROADMAP.md](../ROADMAP.md).

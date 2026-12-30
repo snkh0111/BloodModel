@@ -41,6 +41,7 @@ export const strings = {
   addRow: ['Add row', '添加方案'], addCol: ['Add column', '添加指标'], remove: ['Remove', '删除'],
   prev: ['Previous', '上一页'], next: ['Next', '下一页'],
   paste: ['Paste into a cell to edit a range. Scroll ↔ for more columns.', '在单元格中粘贴可局部编辑，左右滚动查看更多指标。'],
+  annotate: ['Row numbers are the current ranks and column bars are the effective weights. Editing clears both until the next calculation.', '行首数字是当前排名，列头细条是有效权重；编辑后两者都会消失，重新计算后恢复。'],
   cancel: ['Cancel', '取消'], calculate: ['Calculate', '计算'],
   best: ['Best option', '最优方案'], tied: ['Tied for first', '并列第一'], rank: ['Rank', '排名'], score: ['Score', '综合得分'],
   normalized: ['Normalized matrix', '标准化矩阵'], weights: ['Criterion weights', '指标权重'],

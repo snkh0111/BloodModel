@@ -1,17 +1,77 @@
-#steps .step-controls { display: flex; gap: 6px; flex-wrap: wrap; }
-#steps button { border-color: var(--line); color: var(--muted); background: var(--surface); }
-#steps button[aria-pressed="true"] { color: var(--surface); background: var(--ink); border-color: var(--ink); font-weight: 600; }
-#steps > p { margin: 12px 0 0; color: var(--faint); font-size: 12.5px; overflow-wrap: anywhere; }
-#steps #step-detail { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 4px; overflow-wrap: anywhere; }
-#steps #step-detail p { margin: 12px 0; color: var(--muted); line-height: 1.6; }
-#steps .equation {
-  margin: 8px 0; padding: 12px 18px; border-radius: 8px; background: var(--soft);
-  border: 1px solid var(--line); overflow-x: auto; width: fit-content; max-width: 100%;
+/* Calculation steps — two panes: how the method works | what it means for this cell. */
+#steps {
+  display: grid; grid-template-columns: 172px minmax(0, 1fr); gap: 0 24px; align-items: start;
 }
-#steps math { font-size: 1.12rem; color: var(--ink); min-width: max-content; margin: 0; }
-#steps strong { display: block; margin: 12px 0 6px; font-weight: 650; color: var(--ink); }
-#steps b {
-  display: block; color: var(--green); background: var(--success); border-radius: 8px;
-  padding: 10px 12px; font-weight: 600; margin: 12px 0;
+#steps .step-controls {
+  grid-column: 1; grid-row: 1 / span 2; display: grid; gap: 2px;
+  position: sticky; top: calc(var(--bar-h) + 46px);
+}
+#steps .step-controls button {
+  justify-content: flex-start; text-align: left; border: 0; border-left: 2px solid var(--line);
+  border-radius: 0; background: transparent; color: var(--muted); padding: 8px 10px;
+  font-size: 12.5px; font-weight: 500; min-height: 36px;
+}
+#steps .step-controls button:hover { color: var(--ink); background: var(--soft); }
+#steps .step-controls button[aria-pressed="true"] {
+  border-left-color: var(--blood); color: var(--ink); font-weight: 650; background: var(--soft);
+}
+#steps > p {
+  grid-column: 2; grid-row: 1; margin: 0 0 12px; color: var(--faint);
+  font: 12px/1.5 var(--mono); overflow-wrap: anywhere;
+}
+#steps #step-detail {
+  grid-column: 2; grid-row: 2; min-width: 0; overflow-wrap: anywhere;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; align-items: start;
+}
+.ledger-how, .ledger-case { min-width: 0; }
+.ledger-case { border-left: 1px solid var(--line); padding-left: 32px; }
+.pane-title {
+  margin: 0 0 12px; font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase;
+  color: var(--faint); font-weight: 650;
+}
+.ledger-how > p { margin: 0 0 12px; color: var(--muted); font-size: 13px; line-height: 1.65; }
+.ledger-how > p:last-child { margin-bottom: 0; }
+.ledger-how .equation {
+  margin: 0 0 12px; padding: 10px 14px; border-left: 2px solid var(--line-strong); background: var(--soft);
+  border-radius: 0 4px 4px 0; overflow-x: auto; width: fit-content; max-width: 100%;
+}
+.ledger-how math, .ledger-case math { font-size: 1.06rem; color: var(--ink); min-width: max-content; margin: 0; }
+.ledger-row {
+  display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 12px; align-items: baseline;
+  padding: 10px 0; border-top: 1px solid var(--line);
+}
+.ledger-row:first-of-type { border-top: 0; padding-top: 0; }
+.ledger-label {
+  font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--faint);
+  font-weight: 650; line-height: 1.6;
+}
+.ledger-row > :last-child { min-width: 0; }
+.ledger-row p { margin: 0; }
+#step-detail strong {
+  display: block; font: 600 13px/1.6 var(--mono); color: var(--ink); overflow-wrap: anywhere;
+}
+#step-detail b {
+  display: block; font: 600 13px/1.6 var(--mono); color: var(--signal);
+  background: var(--signal-soft); border-radius: 4px; padding: 6px 10px; overflow-wrap: anywhere;
 }
 #interpretation { min-width: 0; }
+
+@media (max-width: 1080px) {
+  #steps #step-detail { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .ledger-case { border-left: 0; border-top: 1px solid var(--line); padding-left: 0; padding-top: 16px; }
+}
+@media (max-width: 940px) {
+  #steps { grid-template-columns: minmax(0, 1fr); }
+  #steps .step-controls {
+    grid-column: 1; grid-row: 1; position: static; display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px;
+  }
+  #steps .step-controls button {
+    border: 1px solid var(--line-strong); border-radius: 4px; padding: 6px 10px; min-height: 40px;
+  }
+  #steps .step-controls button[aria-pressed="true"] { border-color: var(--blood); }
+  #steps > p, #steps #step-detail { grid-column: 1; grid-row: auto; }
+}
+@media (max-width: 720px) {
+  .ledger-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .ledger-how .equation { padding: 8px 10px; }
+}

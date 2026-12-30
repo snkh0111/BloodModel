@@ -8,7 +8,7 @@ The Pages build passes the standalone `BloodModel/playground` directory to both 
 
 Edit a decision matrix, choose criterion directions and run Min-Max normalization, entropy weighting, manual TOPSIS, Entropy-TOPSIS or CRITIC-TOPSIS. The first calculation runs automatically. Edits invalidate the result; choose **Calculate** to run again. Cancel stops the Worker. A later calculation starts it again. Results are not recovered after a reload.
 
-Switching the method keeps the matrix, names, directions and manual weights. On narrow screens a fixed bar repeats the current headline result next to the method selector, so the answer stays visible while editing.
+Switching the method keeps the matrix, names, directions and manual weights. On narrow screens a fixed bar carries the method selector, **Calculate** and the current state; it repeats the headline result only while that result is scrolled out of view, so the answer follows the thumb without ever appearing twice on one screen.
 
 ## CRITIC-TOPSIS
 
@@ -43,9 +43,11 @@ Open the printed loopback URL including `/BloodModel/playground/`. Stop with Ctr
 
 ## Inspecting results
 
-Select an option by rank, a criterion by weight, or a cell in the normalized heatmap. The numbered selectors also distinguish repeated names. Steps use native MathML, column bounds and the current SDK output; substitutions are illustrative, not an independent implementation. Approximate values are marked with ≈ in the worked examples. Use full precision to inspect the returned numbers. The local observations describe this sample, not a recommendation.
+Select an option by rank, a criterion by weight, or a cell in the normalized heatmap. The numbered selectors also distinguish repeated names.
 
-The heatmap shows up to 10 × 5 values per page (↑ benefit, ↓ cost). For TOPSIS, the distance map plots every option, with smaller positive-ideal distance to the left and larger negative-ideal distance towards the top. Red marks rank one; a ring marks the selection. Hover for values or click repeatedly to cycle through overlapping points. The selectors and detail tables provide a keyboard alternative. Selecting, paging, changing theme or language never runs the model.
+A verified result annotates the matrix itself: each row header shows the option's current rank and a score underline, and each criterion header shows its effective weight. Any edit clears both and marks the matrix as out of date until the next successful calculation, so an unverified result is never shown next to new input. Editing a cell also marks it until that calculation succeeds. Steps use native MathML, column bounds and the current SDK output; substitutions are illustrative, not an independent implementation. Approximate values are marked with ≈ in the worked examples. Use full precision to inspect the returned numbers. The local observations describe this sample, not a recommendation.
+
+The heatmap shows up to 10 × 5 values per page (↑ benefit, ↓ cost). Each cell's text colour is chosen from the colour actually painted for its value, in both themes, so no fixed switch point can drift away from the ramp. For TOPSIS, the distance map plots every option, with smaller positive-ideal distance to the left and larger negative-ideal distance towards the top. The selected option also draws its two distances onto the axes. Red marks rank one; a ring marks the selection. Hover for values or click repeatedly to cycle through overlapping points. The selectors and detail tables provide a keyboard alternative. Selecting, paging, changing theme or language never runs the model.
 
 ## Export and reproduce
 

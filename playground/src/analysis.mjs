@@ -6,6 +6,17 @@ function el(tag, ...content) {
   return node;
 }
 
+// Ledger rows pair a label with one piece of content so formulas, substitutions
+// and returned values line up in the same column instead of running together.
+const tagOf = node => (node?.tagName || node?.tag || '').toLowerCase();
+function ledger(label, node) {
+  const tag = el('span', label);
+  tag.className = 'ledger-label';
+  const row = el('div', tag, node);
+  row.className = 'ledger-row';
+  return row;
+}
+
 // Native MathML keeps the notation selectable and accessible without a CDN.
 function math(tag, ...parts) {
   const node = document.createElementNS('http://www.w3.org/1998/Math/MathML', tag);
@@ -78,6 +89,16 @@ export function renderAnalysis({ m, result, op, row, col, rowName, colName, zh, 
   const manual = op === 'topsis';
   const selected = `${name} · ${criterion}`;
   const p = text => el('p', text);
+  // Formulas and prose explain the method; examples and SDK values describe the
+  // selected cell. The two read side by side instead of interleaving.
+  const kindOf = node => node.className === 'equation' ? 'formula'
+    : tagOf(node.children?.[0]) === 'strong' ? 'case'
+    : tagOf(node.children?.[0]) === 'b' ? 'returned' : 'prose';
+  const title = text => {
+    const node = el('p', text);
+    node.className = 'pane-title';
+    return node;
+  };
   const example = text => el('div', el('strong', text));
   const output = text => el('p', el('b', `Blood WASM · ${text}`));
   const rowStats = () => `D⁺ ≈ ${f(d_plus[row])} · D⁻ ≈ ${f(d_minus[row])} · C ≈ ${f(scores[row])} · ${t('Rank', '排名')} ${ranks[row]}`;
@@ -215,7 +236,17 @@ export function renderAnalysis({ m, result, op, row, col, rowName, colName, zh, 
   function show(index) {
     steps.dataset.current = pages[index][0];
     buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(index === i)));
-    detail.replaceChildren(...pages[index][2]());
+    const how = el('div'), cases = el('div');
+    how.className = 'ledger-how';
+    cases.className = 'ledger-case';
+    how.append(title(t('Formulas and notes', '公式与说明')));
+    cases.append(title(t('Substitution and returned values', '代入与返回值')));
+    for (const node of pages[index][2]()) {
+      const kind = kindOf(node);
+      if (kind === 'prose' || kind === 'formula') how.append(node);
+      else cases.append(ledger(kind === 'case' ? t('This case', '本例') : t('Returned', '返回值'), node));
+    }
+    detail.replaceChildren(how, cases);
   }
   const controls = el('div', ...buttons);
   controls.className = 'step-controls';
@@ -236,10 +267,10 @@ export function renderAnalysis({ m, result, op, row, col, rowName, colName, zh, 
   const insights = [];
   if (ranks) {
     const leaders = matches(ranks, 1, rowName);
-    const best = f(scores[ranks.indexOf(1)]);
+    // The verdict already carries the score; the reading only names the leader.
     insights.push(leaders.count > 1 ?
       t(`${leaders.text} are tied for first place.`, `${leaders.text} 并列第一名。`) :
-      t(`First place goes to ${leaders.text} with a score of ${best}.`, `${leaders.text} 综合排名第一名，得分为 ${best}。`));
+      t(`First place goes to ${leaders.text}.`, `${leaders.text} 综合排名第一名。`));
   } else {
     insights.push(entropy ? t('This method returns weights, not scores or ranks.', '本方法仅赋权，不计算得分或排名。') :
       t('Normalization compares individual criteria, not overall scores or ranks.', '标准化只便于逐项比较，不计算综合得分或排名。'));
@@ -274,7 +305,7 @@ export function renderAnalysis({ m, result, op, row, col, rowName, colName, zh, 
     cost ? t('Lower values are better.', '该指标越小越好。') : t('Higher values are better.', '该指标越大越好。');
   const scope = weights?.[col] === 0 ? t(' Its weight is zero, so it does not contribute.', '该指标有效权重为零，不参与加权。') : '';
   insights.push(t(`For ${name}, the normalized value of ${criterion} is ${f(z)}. ${position}`, `${name} 在“${criterion}”上的标准化值为 ${f(z)}。${position}`) + scope);
-  if (scores) insights.push(t(`${name} ranks ${ranks[row]} with a score of ${f(scores[row])}. Its distances are D+ = ${f(d_plus[row])} and D− = ${f(d_minus[row])}.`,
-    `${name} 排名第 ${ranks[row]}，得分为 ${f(scores[row])}。到正、负理想解的距离分别为 ${f(d_plus[row])} 和 ${f(d_minus[row])}。`));
+  if (scores) insights.push(t(`${name} ranks ${ranks[row]}. Its distances are D+ = ${f(d_plus[row])} and D− = ${f(d_minus[row])}.`,
+    `${name} 排名第 ${ranks[row]}。到正、负理想解的距离分别为 ${f(d_plus[row])} 和 ${f(d_minus[row])}。`));
   interpretation.replaceChildren(el('ul', ...insights.map(text => el('li', text))));
 }

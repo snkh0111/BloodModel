@@ -63,7 +63,10 @@ test('fixture substitutions use row-major SDK values; navigation survives precis
   assert.equal(steps.find('msqrt').length, 2);
   assert.match(steps.textContent, /0.4759517.*0.259572/);
   click('ranking');
-  assert.match(steps.textContent, /0.3529078.*排名 3.*NumericFailure.*1e-12.*链式/);
+  // The ledger splits method notes from this case, so assert the content, not the order.
+  for (const fragment of [/0.3529078/, /排名 3/, /NumericFailure/, /1e-12/, /链式/]) {
+    assert.match(steps.textContent, fragment);
+  }
 });
 
 test('each operation exposes only its own steps; stale state clears', t => {

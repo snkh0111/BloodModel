@@ -1,7 +1,7 @@
 import { setupOutput } from './output.mjs';
 import { openImport } from './import.mjs';
 import { renderAnalysis } from './analysis.mjs';
-import { drawMap } from './charts.mjs';
+import { drawMap, heatCell, readPalette } from './charts.mjs';
 import { createBloodModelClient } from '../wasm/browser/client.mjs';
 import { resize, remove, request, paste, numeric } from './model.mjs';
 import { strings } from './strings.mjs';
@@ -65,6 +65,9 @@ try { theme = localStorage.getItem('bm-color-scheme') || theme; } catch { /* Sto
 const updateOutput = setupOutput(t);
 let snapshot, m, client, result, failure, order, defaultNames;
 let revision = 0, example = 0, op = 'entropy_topsis', tab = 'normalized', full = false;
+// Cells touched since the last verified run; cleared when a calculation succeeds.
+const edited = new Set();
+let headlineObserver;
 let row = 0, col = 0, pickerModel;
 const page = { heatRows: 0, heatCols: 0, rows: 0, cols: 0, ranking: 0, weights: 0, data: 0, fields: 0 };
 const rowName = i => m.rows[i] || `${t('alternative')} ${i < 26 ? String.fromCharCode(65 + i) : i + 1}`;
@@ -77,6 +80,7 @@ const compact = value => full || (value !== 0 && Math.abs(value) < 0.0005) ? Str
 
 function load(index) {
   resetSelection();
+  edited.clear();
   $('notice').hidden = true;
   example = index;
   defaultNames = examples[index][0].slice();
@@ -84,6 +88,11 @@ function load(index) {
   m = { rows: values.map(() => ''), cols: names.map(t), directions: directions.slice(),
     weights: index ? names.map(() => '1') : ['3', '2'], values: values.map(row => row.map(String)) };
   page.rows = page.cols = 0;
+}
+function renderGridKeepingFocus() {
+  const focus = document.activeElement?.id;
+  renderGrid();
+  if (focus) $(focus)?.focus({ preventScroll: true });
 }
 function setState(next, error) {
   if (next !== 'SUCCESS') snapshot = null;
@@ -97,6 +106,9 @@ function setState(next, error) {
   if (!failure) $('error').replaceChildren();
   document.querySelectorAll('[aria-invalid]').forEach(node => node.removeAttribute('aria-invalid'));
   if (error) showError(error);
+  // Annotations belong to a verified result only; a stale matrix shows none.
+  if (next === 'SUCCESS') renderGridKeepingFocus();
+  else $('grid').classList.add('stale');
   renderResults();
 }
 function invalidate(next = 'DIRTY', error) {
@@ -144,6 +156,7 @@ async function calculate(initial = false) {
     snapshot = { input, result: output, alternatives: m.rows.map((_, i) => rowName(i)),
       criteria: m.cols.map((_, i) => colName(i)), version: '0.2.0', compiler: '0.0.23', abi: 1 };
     result = output;
+    edited.clear();
     order = output.ranks?.map((_, i) => i).sort((a, b) => output.ranks[a] - output.ranks[b]);
     page.ranking = page.weights = page.data = page.fields = 0;
     tab = 'normalized';
@@ -206,6 +219,8 @@ function field(id, label, array, i) {
   input.oninput = () => {
     array[i] = input.value;
     if (array === m.cols) defaultNames[i] = null;
+    edited.add(id);
+    input.dataset.edited = 'true';
     invalidate();
     if (array === m.weights) showTotal();
   };
@@ -252,7 +267,17 @@ function nameField(axis, i) {
     page[axis] = Math.min(page[axis], Math.floor((m[axis].length - 1) / (row ? 10 : 5)));
   }), icon('close'));
   del.disabled = m[axis].length === (row ? 2 : 1);
-  return el('th', el('div', input, del));
+  const head = el('div', input, del);
+  head.className = row ? 'rowhead' : 'colhead';
+  if (row && result?.ranks) {
+    // The matrix carries its own outcome: rank in the gutter, score as an underline.
+    const chip = el('span', String(result.ranks[i]));
+    chip.className = 'rank-chip';
+    chip.dataset.rank = result.ranks[i];
+    chip.title = t('rank');
+    head.prepend(chip);
+  }
+  return el('th', head);
 }
 function showTotal() {
   const weights = m.weights.map(numeric);
@@ -275,7 +300,17 @@ function renderGrid() {
       m.directions[c] = Number(select.value);
       invalidate();
     };
-    return el('th', select);
+    const cell = el('th', select);
+    if (result?.weights) {
+      // Effective weight as a hairline bar under the direction it belongs to.
+      const value = result.weights[c];
+      const bar = el('div', el('i'), el('b', `${(value * 100).toFixed(2)}%`));
+      bar.className = 'wbar';
+      bar.firstChild.style.setProperty('--w', `${value * 100}%`);
+      bar.title = String(value);
+      cell.append(bar);
+    }
+    return cell;
   })));
   if (op === 'topsis') head.append(el('tr', el('th', t('weight')), ...columns.map(c =>
     el('td', field(`weight-${c}`, `${t('weight')} ${c + 1}`, m.weights, c)))));
@@ -312,8 +347,19 @@ function renderGrid() {
       return el('td', input);
     })));
   }
-  for (const tr of body.rows) tr.dataset.row = page.rows * 10 + tr.sectionRowIndex;
+  for (const tr of body.rows) {
+    const index = page.rows * 10 + tr.sectionRowIndex;
+    tr.dataset.row = index;
+    if (result?.ranks) {
+      tr.dataset.rank = result.ranks[index];
+      tr.style.setProperty('--score', `${(result.scores?.[index] ?? 0) * 100}%`);
+    }
+  }
   $('grid').replaceChildren(table);
+  $('grid').classList.toggle('stale', !result);
+  for (const node of $('grid').querySelectorAll('input')) {
+    if (edited.has(node.id)) node.dataset.edited = 'true';
+  }
   highlight();
   $('pages').replaceChildren(pager('rows', rows, renderGrid), pager('cols', cols, renderGrid));
   showTotal();
@@ -335,25 +381,40 @@ function bar(value) {
   meter.setAttribute('aria-hidden', 'true');
   return meter;
 }
+// The thumb bar repeats the headline only while the result headline is off screen,
+// so a narrow viewport never shows the best option twice at once.
+function watchHeadline(node) {
+  headlineObserver?.disconnect();
+  document.body.dataset.headline = 'hidden';
+  if (!node || !('IntersectionObserver' in window)) return;
+  headlineObserver = new IntersectionObserver(entries => {
+    document.body.dataset.headline = entries.at(-1).isIntersecting ? 'visible' : 'hidden';
+  });
+  headlineObserver.observe(node);
+}
+
 function renderNotes() {
   const critic = op === 'critic_topsis';
   $('method-note').textContent = t(`${op}Note`);
   $('output-note').hidden = !(critic && result);
   if (critic && result) $('output-note').textContent = t('criticCodeNote');
-  // The narrow-screen action bar repeats the headline so the answer stays visible.
+  // The thumb bar repeats the headline only when the result is off screen; the
+  // state pill already reports every other condition.
   const quick = $('quick-result');
-  quick.hidden = false;
   quick.replaceChildren();
-  if (result && order && state() === 'SUCCESS') {
-    const leaders = order.filter(i => result.ranks[i] === 1);
+  const leaders = result && order && state() === 'SUCCESS' ? order.filter(i => result.ranks[i] === 1) : [];
+  quick.hidden = !leaders.length;
+  if (leaders.length) {
     quick.append(el('span', t(leaders.length > 1 ? 'tied' : 'best')),
       el('strong', leaders.slice(0, 2).map(rowName).join(' / ') + (leaders.length > 2 ? '…' : '')));
     if (leaders.length === 1) quick.append(el('b', format(result.scores[order[0]])));
-  } else {
-    quick.append(el('span', t(state())));
   }
 }
 function renderResults() {
+  renderSummary();
+  watchHeadline($('summary').firstElementChild);
+}
+function renderSummary() {
   const summary = $('summary');
   summary.replaceChildren();
   renderNotes();
@@ -386,6 +447,7 @@ function renderResults() {
       pick.setAttribute('aria-pressed', i === row);
       tr.onclick = e => { if (!e.target.closest('button')) select(i); };
       Object.assign(tr.dataset, { row: i, rank, score });
+      tr.style.setProperty('--score', `${score * 100}%`);
       return tr;
     }));
     table.id = 'ranking';
@@ -527,6 +589,7 @@ function select(i, j = col) {
 }
 function heatmap() {
   const rows = indices('heatRows', m.rows.length), cols = indices('heatCols', m.cols.length);
+  const palette = readPalette($('heatmap'));
   const range = list => `${list[0] + 1}–${list.at(-1) + 1}`;
   $('range').textContent = `${t('rows')} ${range(rows)} / ${m.rows.length} · ${t('cols')} ${range(cols)} / ${m.cols.length}`;
   const headers = cols.map(j => `${colName(j)} ${m.directions[j] ? '↓' : '↑'}`);
@@ -540,8 +603,10 @@ function heatmap() {
       Object.assign(cell.dataset, { row: i, col: j, value });
       cell.title = String(value);
       cell.setAttribute('aria-pressed', i === row && j === col);
-      cell.style.backgroundColor = `color-mix(in srgb, var(--deep) ${100 * value}%, var(--pale))`;
-      cell.style.color = value >= .71 ? 'var(--heat-ink-strong)' : 'var(--heat-ink-weak)';
+      // Foreground follows the colour actually rendered for this value.
+      const heat = heatCell(value, palette);
+      cell.style.backgroundColor = heat.background;
+      cell.style.color = heat.color;
       tr.append(el('td', cell));
     }
     return tr;
@@ -605,6 +670,7 @@ function replaceMatrix(matrix, imported = true) {
   m = matrix;
   defaultNames = [];
   example = -1;
+  edited.clear();
   page.rows = page.cols = 0;
   resetSelection();
   $('notice').hidden = !imported;
@@ -652,7 +718,8 @@ $('theme').onclick = () => {
   theme = theme === 'dark' ? 'light' : 'dark';
   try { localStorage.setItem('bm-color-scheme', theme); } catch { /* Session-only theme. */ }
   paintTheme();
-  paintMap();
+  // Heat cells carry computed colours, so the palette has to be rebuilt.
+  if (result) research(); else paintMap();
 };
 window.addEventListener('pagehide', () => {
   if (active()) invalidate('CANCELLED');

@@ -12,18 +12,31 @@
   <script type="module" src="src/app.mjs"></script>
 </head>
 <body data-state="INITIALIZING">
-<header><nav>
-  <a id="home" href="https://snkh0111.github.io/BloodModel/"><strong><img src="icon.svg" width="32" height="32" alt="">BloodModel</strong></a><b>Playground</b>
+<header class="masthead">
+  <a id="home" href="https://snkh0111.github.io/BloodModel/"><strong><img src="icon.svg" width="28" height="28" alt="">BloodModel</strong></a><b>Playground</b>
+  <span class="spacer"></span>
   <a href="https://github.com/snkh0111/BloodModel/tree/main/docs/research" data-t="research"></a>
   <a href="https://github.com/snkh0111/BloodModel/tree/main/docs/algorithms" data-t="docs"></a>
   <a href="https://github.com/snkh0111/BloodModel">GitHub ↗</a>
   <button id="lang"></button><button id="theme"></button>
-</nav></header>
+</header>
+
+<div class="console">
+  <h1 data-t="title"></h1>
+  <span class="spacer"></span>
+  <output id="quick-result" hidden></output>
+  <label class="run"><span data-t="method"></span><select id="method"></select></label>
+  <button id="cancel" data-t="cancel" hidden></button>
+  <button id="calculate" data-icon="run" data-t="calculate"></button>
+  <span class="runtime"><span id="engine">Native Blood WASM</span><span role="status" id="state">Initializing…</span></span>
+</div>
+
 <main>
-  <div class="intro"><h1 data-t="title"></h1><div class="runtime"><span id="engine">Native Blood WASM</span><span role="status" id="state">Initializing…</span></div></div>
   <div class="workspace">
     <section class="editor">
-      <div class="heading"><h2 data-icon="grid" data-t="matrix"></h2><small id="size"></small><button id="reset" data-icon="reset" data-t="reset"></button></div>
+      <div class="heading"><h2 data-icon="grid" data-t="matrix"></h2><small id="size"></small>
+        <span class="spacer"></span>
+        <button id="reset" data-icon="reset" data-t="reset"></button></div>
       <div class="options">
         <button id="new" data-icon="plus" data-t="newMatrix"></button>
         <button id="excel" data-icon="paste" data-t="excel"></button>
@@ -35,21 +48,22 @@
       <div class="tools"><button id="add-row" data-icon="plus" data-t="addRow"></button><button id="add-col" data-icon="plus" data-t="addCol"></button><button id="clear" data-t="clear"></button><output id="total"></output></div>
       <div id="error" role="alert" hidden></div>
       <small class="hint" data-t="paste"></small>
-      <div class="actions">
-        <output id="quick-result" hidden></output>
-        <div class="action-row"><label><span data-t="method"></span><select id="method"></select></label><button id="cancel" data-t="cancel" hidden></button><button id="calculate" data-icon="run" data-t="calculate"></button></div>
-        <small id="method-note"></small>
-      </div>
+      <small class="hint" data-t="annotate"></small>
+      <small id="method-note"></small>
     </section>
-    <section class="results"><div class="heading"><h2 data-icon="chart" data-t="results"></h2><small id="operation"></small></div>
+
+    <section class="results">
+      <div class="heading"><h2 data-icon="chart" data-t="results"></h2><small id="operation"></small></div>
       <div id="summary"></div>
+      <section id="reading" hidden><h2 data-t="reading"></h2><div id="interpretation"></div></section>
       <div class="output-actions">
         <button id="export-results" data-t="exportResults" disabled></button>
         <button id="generate-code" data-t="generateCode" aria-describedby="output-note" disabled></button>
       </div>
-      <small id="output-note" hidden></small></section>
-    <section id="reading" hidden><h2 data-t="reading"></h2><div id="interpretation"></div></section>
+      <small id="output-note" hidden></small>
+    </section>
   </div>
+
   <div id="research" hidden>
     <div class="heading shortcuts"><a href="#process" data-t="steps"></a><a href="#visual" data-t="visual"></a><a href="#inspector" data-t="details"></a></div>
     <section id="process">
@@ -70,9 +84,11 @@
       </section>
     </div>
   </div>
+
   <section id="inspector"><div class="heading"><h2 data-icon="layers" data-t="details"></h2><button id="precision"></button></div><div id="tabs"></div><div id="details" class="scroll"></div><div id="detail-pages" class="pages"></div></section>
   <footer><small data-icon="lock" data-t="privacy"></small><small>BloodModel v0.2.0 · Experimental</small></footer>
 </main>
+
 <dialog id="output" aria-labelledby="output-title">
   <div class="heading"><h2 id="output-title"></h2><button id="close-output" data-t="dismiss" autofocus></button></div>
   <p id="scope"></p>

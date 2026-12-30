@@ -1,7 +1,10 @@
-export function tableIds({ result }) {
+// CRITIC exposes more than an effective weight vector. Until a complete
+// CRITIC weight table exists, exporting a bare weight column would understate
+// the method, so that one table stays unavailable instead of being mislabelled.
+export function tableIds({ input, result }) {
   const ids = ['original'];
   if (result.normalized) ids.push('normalized');
-  if (result.weights) ids.push('weights');
+  if (result.weights && input.op !== 'critic_topsis') ids.push('weights');
   if (result.d_plus && result.d_minus) {
     ids.push('distances');
     if (result.scores && result.ranks) ids.push('ranking');

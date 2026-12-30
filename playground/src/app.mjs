@@ -13,7 +13,12 @@ const examples = [
     [[93, 125, 6, 88], [84, 98, 8, 90], [91, 120, 4, 95], [87, 104, 5, 84], [95, 140, 7, 92]]],
   [['Energy', 'Waste', 'Recycling', 'Water'], [1, 1, 0, 1],
     [[34, 7, 82, 90], [27, 8, 75, 85], [45, 5, 89, 95], [30, 6, 78, 80]]],
+  // Synthetic: vCPU and memory are exact multiples, so CRITIC sees duplicated
+  // information; price and latency are not proportional to either of them.
+  [['vCPU', 'Memory', 'Price', 'Latency'], [0, 0, 1, 1],
+    [[8, 32, 121, 45], [16, 64, 178, 38], [4, 16, 66, 60], [32, 128, 341, 30], [12, 48, 149, 52]]],
 ];
+const METHODS = ['normalize', 'entropy_weights', 'topsis', 'entropy_topsis', 'critic_topsis'];
 const paths = {
   grid: 'M3 3h18v18H3z M3 9h18M9 3v18M3 15h18M15 9v12',
   chart: 'M3 3v18h18M8 16v-5m5 5V5m5 11V9',
@@ -67,6 +72,8 @@ const colName = i => m.cols[i] || `${t('criterion')} ${i + 1}`;
 const state = () => document.body.dataset.state;
 const active = () => ['COMPUTING', 'INITIALIZING'].includes(state());
 const format = value => full || (value !== 0 && Math.abs(value) < 0.0000005) ? String(value) : value.toFixed(6);
+// Dense cells only need three decimals; the exact value stays in the title.
+const compact = value => full || (value !== 0 && Math.abs(value) < 0.0005) ? String(value) : value.toFixed(3);
 
 function load(index) {
   resetSelection();
@@ -328,9 +335,28 @@ function bar(value) {
   meter.setAttribute('aria-hidden', 'true');
   return meter;
 }
+function renderNotes() {
+  const critic = op === 'critic_topsis';
+  $('method-note').textContent = t(`${op}Note`);
+  $('output-note').hidden = !(critic && result);
+  if (critic && result) $('output-note').textContent = t('criticCodeNote');
+  // The narrow-screen action bar repeats the headline so the answer stays visible.
+  const quick = $('quick-result');
+  quick.hidden = false;
+  quick.replaceChildren();
+  if (result && order && state() === 'SUCCESS') {
+    const leaders = order.filter(i => result.ranks[i] === 1);
+    quick.append(el('span', t(leaders.length > 1 ? 'tied' : 'best')),
+      el('strong', leaders.slice(0, 2).map(rowName).join(' / ') + (leaders.length > 2 ? '…' : '')));
+    if (leaders.length === 1) quick.append(el('b', format(result.scores[order[0]])));
+  } else {
+    quick.append(el('span', t(state())));
+  }
+}
 function renderResults() {
   const summary = $('summary');
   summary.replaceChildren();
+  renderNotes();
   $('research').hidden = $('reading').hidden = !result;
   $('operation').textContent = t(op);
   $('inspector').hidden = !result || op === 'normalize';
@@ -366,10 +392,18 @@ function renderResults() {
     summary.append(table, pager('ranking', order.length, renderResults));
   }
   if (result.weights) {
-    summary.append(el('h3', t('weights')));
+    const critic = op === 'critic_topsis';
+    summary.append(el('h3', critic ? t('criticWeights') : t('weights')));
+    if (critic) {
+      const note = el('p', t('criticExplain'));
+      note.className = 'note';
+      summary.append(note);
+    }
     for (const i of indices('weights', m.cols.length)) {
       const value = result.weights[i];
-      const item = el('div', el('span', colName(i)), bar(value), el('b', `${(value * 100).toFixed(2)}%`));
+      const head = el('div', el('span', colName(i)), bar(value), el('b', `${(value * 100).toFixed(2)}%`));
+      head.className = 'weight-head';
+      const item = el('div', head);
       item.id = `weight-result-${i}`;
       item.dataset.weight = value;
       item.setAttribute('role', 'button');
@@ -380,8 +414,15 @@ function renderResults() {
         if (['Enter', ' '].includes(e.key)) { e.preventDefault(); select(row, i); }
       };
       item.title = String(value);
+      if (critic) {
+        if (result.constant[i] === 1) item.classList.add('constant');
+        item.append(el('small', `${t('sigma')} ${format(result.sigma[i])} · ${t('conflict')} ${format(result.conflict[i])} · ${t('information')} ${format(result.information[i])}`));
+      }
       summary.append(item);
       if (!order) summary.append(el('small', `${t('entropy')}: ${format(result.entropy[i])}`));
+    }
+    if (critic && result.critic_weights.filter(w => w > 0).length === 1) {
+      summary.append(el('small', t('singleActive')));
     }
     summary.append(pager('weights', m.cols.length, renderResults));
   } else {
@@ -400,11 +441,14 @@ function renderResults() {
   renderDetails();
 }
 function renderDetails() {
+  const critic = op === 'critic_topsis';
   const tabs = ['normalized'];
   if (result.weights) tabs.push('weights');
   if (result.scores) tabs.push('distances', 'scores');
   $('tabs').replaceChildren(...tabs.map(key => {
-    const node = button(`tab-${key}`, key === 'weights' && result.entropy ? `${t('entropy')} / ${t(key)}` : t(key), () => {
+    const label = key === 'weights' && critic ? t('criticDetail')
+      : key === 'weights' && result.entropy ? `${t('entropy')} / ${t(key)}` : t(key);
+    const node = button(`tab-${key}`, label, () => {
       tab = key;
       page.data = page.fields = 0;
       renderDetails();
@@ -417,16 +461,22 @@ function renderDetails() {
   const fields = indices('fields', cols);
   const headers = {
     normalized: [t('alternative'), ...fields.map(colName)],
-    weights: [t('criterion'), ...(result.entropy ? [t('entropy')] : []), t('weight')],
+    weights: critic
+      ? [t('criterion'), t('direction'), t('sigma'), t('conflict'), t('information'), t('criticWeight'), t('effectiveWeight')]
+      : [t('criterion'), ...(result.entropy ? [t('entropy')] : []), t('weight')],
     distances: [t('alternative'), 'D+', 'D−'], scores: [t('alternative'), t('score'), t('rank')],
   };
   const rows = indices('data', count).map(i => {
     let values;
     if (tab === 'normalized') values = fields.map(c => result.normalized[i * cols + c]);
-    if (tab === 'weights') values = [...(result.entropy ? [result.entropy[i]] : []), result.weights[i]];
+    if (tab === 'weights') values = critic
+      ? [result.sigma[i], result.conflict[i], result.information[i], result.critic_weights[i], result.weights[i]]
+      : [...(result.entropy ? [result.entropy[i]] : []), result.weights[i]];
     if (tab === 'distances') values = [result.d_plus[i], result.d_minus[i]];
     if (tab === 'scores') values = [result.scores[i]];
-    const tr = el('tr', el('th', tab === 'weights' ? colName(i) : rowName(i)), ...values.map(valueCell));
+    const tr = el('tr', el('th', tab === 'weights' ? colName(i) : rowName(i)));
+    if (tab === 'weights' && critic) tr.append(el('td', m.directions[i] ? t('cost') : t('benefit')));
+    tr.append(...values.map(valueCell));
     if (tab === 'scores') tr.append(el('td', String(result.ranks[i])));
     return tr;
   });
@@ -486,12 +536,12 @@ function heatmap() {
     tr.classList.toggle('selected', row === i);
     for (const j of cols) {
       const value = result.normalized[i * m.cols.length + j];
-      const cell = button(`heat-${i}-${j}`, `${rowName(i)} · ${colName(j)}: ${value}`, () => select(i, j), format(value));
+      const cell = button(`heat-${i}-${j}`, `${rowName(i)} · ${colName(j)}: ${value}`, () => select(i, j), compact(value));
       Object.assign(cell.dataset, { row: i, col: j, value });
       cell.title = String(value);
       cell.setAttribute('aria-pressed', i === row && j === col);
       cell.style.backgroundColor = `color-mix(in srgb, var(--deep) ${100 * value}%, var(--pale))`;
-      cell.style.color = value >= .71 ? 'white' : 'black';
+      cell.style.color = value >= .71 ? 'var(--heat-ink-strong)' : 'var(--heat-ink-weak)';
       tr.append(el('td', cell));
     }
     return tr;
@@ -538,7 +588,7 @@ function render() {
   $('lang').textContent = zh ? 'English' : '简体中文';
   $('step-precision').textContent = $('precision').textContent = t(full ? 'short' : 'full');
   paintTheme();
-  options($('method'), ['normalize', 'entropy_weights', 'topsis', 'entropy_topsis'].map(key => [key, t(key)]), op);
+  options($('method'), METHODS.map(key => [key, t(key)]), op);
   const choices = examples.map((_, i) => [i, t(i)]);
   if (example < 0) choices.unshift([-1, t('custom')]);
   options($('example'), choices, example);

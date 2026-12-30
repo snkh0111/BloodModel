@@ -20,7 +20,15 @@ const ideal = sign => math('msubsup', sym('z'), sym('j'), opSign(sign));
 const dist = sign => math('msubsup', sym('D'), sym('i'), opSign(sign));
 const fraction = (a, b) => math('mfrac', a, b);
 const sum = (i, end) => math('munderover', opSign('∑'), group(sym(i), opSign('='), math('mn', '1')), sym(end));
+const sumExcept = (i, end) => math('munderover', opSign('∑'), group(sym(i), opSign('≠'), sym('j')), sym(end));
 const difference = (a, b) => group(a, opSign('−'), b);
+// mover needs both a base and an overscript; a lone macron keeps it valid everywhere.
+const overbar = base => {
+  const node = math('mover', base, opSign('¯'));
+  node.setAttribute('accent', 'true');
+  return node;
+};
+const over = (s, i) => math('msub', overbar(sym(s)), sym(i));
 function equation(left, ...right) {
   const formula = math('math', left, opSign('='), ...right);
   formula.setAttribute('display', 'block');
@@ -57,6 +65,7 @@ export function renderAnalysis({ m, result, op, row, col, rowName, colName, zh, 
   const cost = m.directions[col] === 1;
   const direction = cost ? t('Cost · lower is better', '成本型 · 越小越好') : t('Benefit · higher is better', '效益型 · 越大越好');
   const { normalized, entropy, weights, d_plus, d_minus, scores, ranks } = result;
+  const { sigma, conflict, information, critic_weights: criticWeights, constant: constantMask } = result;
   const z = normalized[row * width + col];
   const x = Number(m.values[row][col]);
   let lo = x, hi = x;
@@ -129,6 +138,29 @@ export function renderAnalysis({ m, result, op, row, col, rowName, colName, zh, 
     return body;
   }
 
+  function criticStep() {
+    const flat = constantMask?.[col] === 1;
+    const body = [p(t('CRITIC reads two quantities from the normalized matrix: contrast σ, the population standard deviation of a criterion column, and conflict, the sum of (1 − r) against every other varying criterion. Information is their product, and a criterion’s weight is its share of total information.',
+      'CRITIC 从标准化矩阵读取两个量：对比强度 σ（该指标列的总体标准差），以及冲突度（它与其它非常量指标的 1 − r 之和）。信息量是两者之积，权重就是该指标信息量占总量的比例。')),
+    equation(sub('σ', 'j'), math('msqrt', fraction(group(sum('i', 'n'), math('msup', difference(sub('z', 'ij'), over('z', 'j')), math('mn', '2'))), math('mn', 'n')))),
+    equation(sub('c', 'j'), group(sumExcept('k', 'm'), group(math('mn', '1'), opSign('−'), sub('r', 'jk')))),
+    equation(sub('C', 'j'), group(sub('σ', 'j'), opSign('×'), sub('c', 'j'))),
+    equation(sub('w', 'j'), fraction(sub('C', 'j'), group(sum('k', 'm'), sub('C', 'k')))),
+    p(t('σ is taken after normalization, so it is unitless and is not the standard deviation of the raw column. A criterion that repeats another one exactly has r = 1 and adds no conflict; a criterion that moves opposite to another has r = −1 and adds 2. The correlation itself is not returned by the SDK.',
+      'σ 取自标准化之后，因此无量纲，不是原始列的标准差。与另一指标完全同向的指标 r = 1，不增加冲突；完全反向的指标 r = −1，贡献 2。SDK 不返回相关系数本身。')),
+    example(`${criterion} · ${direction}`)];
+    if (flat) {
+      body.push(p(t('Constant column: σ = 0, conflict = 0, information = 0 and weight 0. It cannot distinguish alternatives.',
+        '常量列：σ = 0，冲突度 = 0，信息量 = 0，权重为 0，不能区分方案。')));
+    } else {
+      body.push(example(`σ ≈ ${f(sigma[col])} · ${t('Conflict', '冲突度')} ≈ ${f(conflict[col])} · ${t('Information', '信息量')} ≈ ${f(information[col])}`));
+    }
+    body.push(output(`${t('CRITIC weight', 'CRITIC 权重')} ≈ ${f(criticWeights[col])} · ${t('Effective weight', '有效权重')} ≈ ${f(weights[col])}`),
+      p(t('TOPSIS uses the effective weight. It equals the CRITIC weight up to rounding.',
+        'TOPSIS 使用有效权重，它与 CRITIC 权重只相差舍入。')));
+    return body;
+  }
+
   function topsis() {
     const body = [p(manual ? t('Manual inputs u are normalized over varying columns V. Constant columns have zero effective weight. At least one active weight must be positive.',
       '手动输入权重 u 仅在非常量列集合 V 内归一化。常量列有效权重为零，至少一个非常量指标的权重必须为正。') :
@@ -168,6 +200,7 @@ export function renderAnalysis({ m, result, op, row, col, rowName, colName, zh, 
 
   const pages = [['standardization', t('Normalization', '标准化'), standardization]];
   if (entropy) pages.push(['entropy', t('Entropy weights', '熵权法'), entropyStep]);
+  if (criticWeights) pages.push(['critic', t('CRITIC weights', 'CRITIC 权重'), criticStep]);
   if (scores) pages.push(['topsis', t('TOPSIS distances', 'TOPSIS 距离'), topsis], ['ranking', t('Score & rank', '得分与排名'), ranking]);
   const detail = el('div');
   detail.id = 'step-detail';
@@ -221,7 +254,21 @@ export function renderAnalysis({ m, result, op, row, col, rowName, colName, zh, 
         t(`${top.text} has the highest weight at ${share}.`, `${top.text} 的权重最高，为 ${share}。`);
     insights.push(summary + (manual ?
       t(' Effective weights reflect the normalized manual inputs.', '这里显示的是手动赋权归一化后的有效权重。') :
-      t(' Entropy weights reflect sample dispersion, not preference.', '熵权反映样本离散程度，不代表主观偏好。')));
+      criticWeights ? t(' CRITIC weights reflect contrast and conflict in the data, not preference.', 'CRITIC 权重反映数据中的对比强度与冲突程度，不代表主观偏好。') :
+        t(' Entropy weights reflect sample dispersion, not preference.', '熵权反映样本离散程度，不代表主观偏好。')));
+  }
+  if (criticWeights) {
+    const peak = information.reduce((a, b) => Math.max(a, b), 0);
+    const top = matches(information, peak, colName);
+    if (peak > 0) {
+      insights.push(top.count > 1 ?
+        t(`${top.text} share the highest information at ${f(peak)} each.`, `${top.text} 的信息量并列最高，均为 ${f(peak)}。`) :
+        t(`${top.text} carries the most information at ${f(peak)}.`, `${top.text} 的信息量最高，为 ${f(peak)}。`));
+    }
+    const flat = constantMask.filter(Boolean).length;
+    if (flat) {
+      insights.push(t(`${flat} constant ${flat > 1 ? 'criteria carry' : 'criterion carries'} no weight.`, `有 ${flat} 个常量指标不参与赋权。`));
+    }
   }
   const position = constant ? t('This criterion is constant and cannot distinguish alternatives.', '这是常量列，不能区分方案。') :
     cost ? t('Lower values are better.', '该指标越小越好。') : t('Higher values are better.', '该指标越大越好。');

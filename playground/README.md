@@ -6,7 +6,18 @@ No installation or account is required. GitHub Pages serves static files. A Web 
 
 The Pages build passes the standalone `BloodModel/playground` directory to both `site/build.py` and `site/audit_dist.py` with `--playground-dir`. The published HTML points to a shared content digest directory for styles, modules, the Worker and WASM. Reload to pick up a new build. Save any results first.
 
-Edit a decision matrix, choose criterion directions and run Min-Max normalization, entropy weighting, manual TOPSIS or Entropy-TOPSIS. The first calculation runs automatically. Edits invalidate the result; choose **Calculate** to run again. Cancel stops the Worker. A later calculation starts it again. Results are not recovered after a reload.
+Edit a decision matrix, choose criterion directions and run Min-Max normalization, entropy weighting, manual TOPSIS, Entropy-TOPSIS or CRITIC-TOPSIS. The first calculation runs automatically. Edits invalidate the result; choose **Calculate** to run again. Cancel stops the Worker. A later calculation starts it again. Results are not recovered after a reload.
+
+Switching the method keeps the matrix, names, directions and manual weights. On narrow screens a fixed bar repeats the current headline result next to the method selector, so the answer stays visible while editing.
+
+## CRITIC-TOPSIS
+
+CRITIC-TOPSIS runs in the same Worker through `op: 'critic_topsis'`. It normalizes the raw matrix with Min-Max, weights each criterion by its contrast σ (population standard deviation of the normalized column) and its conflict with the other varying criteria (sum of `1 − r`), then ranks with TOPSIS. Information is `σ × conflict`, and a criterion's weight is its share of total information. The weights describe the data, not a preference, and no method is presented as better than another.
+
+- The result panel lists rank, score and, per criterion, the effective weight together with σ, conflict and information. **Calculation details** adds the direction, both weight vectors and every returned quantity. **Calculation steps** explains the four formulas and substitutes the selected criterion.
+- Ranking uses the returned `ranks`; display order follows the rank while every row keeps its original index. Constant criteria stay in place with weight zero. A single varying criterion takes the whole weight.
+- All-constant input reports NoVariation; criteria that become perfectly parallel after the cost reversal report NoConflict. Both keep the previous result hidden and offer a concrete fix. An older module reports an unsupported operation instead of silently falling back to entropy weights.
+- **Export Results** offers the input matrix, normalized matrix, distances and ranking. The CRITIC weight table is deliberately unavailable until a complete CRITIC export exists, so no partial table is mislabelled. **Generate Blood Code** stays disabled because the published v0.2.0 package has no `mcdm.critic_topsis`.
 
 ## Build and preview
 
@@ -23,7 +34,7 @@ Open the printed loopback URL including `/BloodModel/playground/`. Stop with Ctr
 
 ## Editing
 
-- The [equipment fixture](../validation/case.csv) starts with performance (benefit), cost (cost) and manual weights 3:2. Supplier and sustainability scenarios are synthetic, not observations. Reset restores the equipment fixture and Entropy-TOPSIS. Selecting an example replaces the data; selecting a method keeps it.
+- The [equipment fixture](../validation/case.csv) starts with performance (benefit), cost (cost) and manual weights 3:2. Supplier, sustainability and cloud-instance scenarios are synthetic, not observations. In the cloud example vCPU and memory are exact multiples, so CRITIC sees duplicated information. Reset restores the equipment fixture and Entropy-TOPSIS. Selecting an example replaces the data; selecting a method keeps it.
 - **Paste from Excel** opens a replacement preview. Optionally mark a header row and/or option-name column. Confirming creates a new matrix with benefit directions and manual weights of 1; check the directions before calculating. Invalid input and dismissal leave the current calculation intact. A multi-row, multi-column block pasted in the top-left cell offers this same choice. **Paste into selected cells** retains everything outside the block, including example rows.
 - **New matrix** starts a blank 3 × 2 matrix. Clearing values, switching examples, resetting, starting over and deleting populated rows or columns require confirmation. There is no undo history.
 - Paste plain rectangular tab-separated numbers into a numeric cell. LF and CRLF, a trailing line break, signs, decimal points and scientific notation are supported. No formulas, quoted cells, group separators, blank fields or file import. A failed paste changes no values. Expansion leaves uncovered new cells blank; fill them before calculating. An empty value is not zero.
@@ -56,6 +67,7 @@ Use recent Node.js, Python Playwright with Chromium, Firefox and WebKit, and ins
 ```sh
 node --test playground/tests/*.test.mjs
 python playground/tests/browser.py URL
+python playground/tests/critic_browser.py URL
 python playground/tests/recovery.py URL
 python -I playground/tests/exports_browser.py URL
 python -I playground/tests/reproduce.py URL

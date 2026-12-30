@@ -51,10 +51,16 @@ export function setupOutput(t) {
   function open(code) {
     if (!current) return;
     const { input, version, compiler, abi } = current;
+    // v0.2.0 has no mcdm.critic_topsis, so a generated project could not
+    // reproduce a CRITIC run. Refuse instead of emitting entropy-shaped code.
+    const critic = input.op === 'critic_topsis';
+    if (code && critic) return;
     const limited = code && input.rows * input.cols > MAX_CELLS;
     $('output-title').textContent = t(code ? 'generateCode' : 'exportResults');
     $('scope').textContent = `${t(input.op)} · ${input.rows} ${t('rows')} × ${input.cols} ${t('cols')} · BloodModel v${version} / Blood ${compiler} / ABI ${abi}`;
     $('table-panel').hidden = code;
+    $('critic-note').hidden = code || !critic;
+    if (!code && critic) $('critic-note').textContent = t('criticExportNote');
     $('code-panel').hidden = !code || limited;
     $('code-limit').hidden = !limited;
     if (limited) {
@@ -93,6 +99,8 @@ export function setupOutput(t) {
   return snapshot => {
     if (snapshot !== current && dialog.open) dialog.close();
     current = snapshot;
-    $('export-results').disabled = $('generate-code').disabled = !current;
+    const critic = current?.input.op === 'critic_topsis';
+    $('export-results').disabled = !current;
+    $('generate-code').disabled = !current || critic;
   };
 }

@@ -1,12 +1,17 @@
 #steps .step-controls { display: flex; gap: 6px; flex-wrap: wrap; }
-#steps button[aria-pressed="true"] { color: var(--red); background: var(--tint); border-color: var(--red); }
-#steps p { margin: 10px 0; color: var(--muted); overflow-wrap: anywhere; }
-#steps #step-detail { border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-#steps .equation { margin: 6px 0; padding: 10px; border-radius: 6px; background: var(--soft); overflow-x: auto; }
-#steps math { font-size: 1.15rem; color: var(--ink); min-width: max-content; margin: 0; }
-#steps strong { display: block; margin: 10px 0; font-weight: 600; }
-#steps b { display: block; color: var(--green); background: var(--success); border-radius: 6px; padding: 9px 12px; }
-#interpretation ul { margin: 0; padding-inline-start: 20px; }
-#interpretation li { padding-inline-start: 4px; overflow-wrap: anywhere; }
-#interpretation li + li { margin-top: 10px; }
-#interpretation li::marker { color: var(--green); }
+#steps button { border-color: var(--line); color: var(--muted); background: var(--surface); }
+#steps button[aria-pressed="true"] { color: var(--surface); background: var(--ink); border-color: var(--ink); font-weight: 600; }
+#steps > p { margin: 12px 0 0; color: var(--faint); font-size: 12.5px; overflow-wrap: anywhere; }
+#steps #step-detail { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 4px; overflow-wrap: anywhere; }
+#steps #step-detail p { margin: 12px 0; color: var(--muted); line-height: 1.6; }
+#steps .equation {
+  margin: 8px 0; padding: 12px 18px; border-radius: 8px; background: var(--soft);
+  border: 1px solid var(--line); overflow-x: auto; width: fit-content; max-width: 100%;
+}
+#steps math { font-size: 1.12rem; color: var(--ink); min-width: max-content; margin: 0; }
+#steps strong { display: block; margin: 12px 0 6px; font-weight: 650; color: var(--ink); }
+#steps b {
+  display: block; color: var(--green); background: var(--success); border-radius: 8px;
+  padding: 10px 12px; font-weight: 600; margin: 12px 0;
+}
+#interpretation { min-width: 0; }

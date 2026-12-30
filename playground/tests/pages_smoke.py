@@ -3,6 +3,7 @@
 import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import math
 from pathlib import Path
 from shutil import copytree
 from tempfile import TemporaryDirectory
@@ -10,7 +11,7 @@ from threading import Thread
 
 from playwright.sync_api import sync_playwright
 
-from browser import calculate, import_matrix, ranks, state
+from browser import calculate, import_matrix, numbers, ranks, state
 
 
 def exercise(page, url, assets):
@@ -52,6 +53,18 @@ def exercise(page, url, assets):
     page.locator('#direction-1').select_option('1')
     calculate(page)
     ranks(page, [1, 1])
+    # CRITIC-TOPSIS runs through the packaged Worker with the expected values.
+    page.reload()
+    state(page, 'SUCCESS')
+    page.locator('#method').select_option('critic_topsis')
+    calculate(page)
+    ranks(page, [1, 3, 2])
+    weights = numbers(page, '[data-weight]', 'weight')
+    assert len(weights) == 2 and all(
+        math.isclose(a, b, rel_tol=1e-13)
+        for a, b in zip(weights, (0.48999599679679645, 0.5100040032032036))), weights
+    assert page.locator('#generate-code').is_disabled()
+    assert page.locator('#export-results').is_enabled()
     assert not errors, errors
     for address in assets:
         if address.endswith('.mjs'):

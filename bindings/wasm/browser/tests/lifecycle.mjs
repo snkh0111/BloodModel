@@ -1,4 +1,5 @@
 import { createBloodModelClient } from '../client.mjs';
+import { criticExample, criticExceptionCases, same } from '../../suite.mjs';
 
 const sample = { op: 'normalize', rows: 2, cols: 1, values: [1, 2], directions: [0] };
 const now = () => performance.now();
@@ -101,6 +102,10 @@ export async function lifecycle(wasmURL) {
     Object.defineProperty(guarded, 0, { get() { reads++; return 1; } });
     tests.push([{ values: guarded, directions: [] }, 4], [{ values: guarded, weights: [1] }, 14]);
     for (const [patch, code] of tests) await rejects(c.run({ ...sample, ...patch }), 'INPUT_ERROR', code);
+    for (const [name, patch, code, row = -1, col = -1] of criticExceptionCases()) {
+      if ([5, 6, 7, 17, 21].includes(code)) continue;
+      await rejects(c.run({ ...criticExample, ...patch }), 'INPUT_ERROR', code, row, col);
+    }
     for (const wasmURL of [undefined, '', 'data:,x', 'file:///bad.wasm', 'https://invalid.example/bad.wasm']) {
       let error;
       try { client({ wasmURL }); } catch (e) { error = e; }
@@ -142,19 +147,29 @@ export async function lifecycle(wasmURL) {
       check(status(c, 'ready') === generation, 'math error retired a healthy worker');
       result(await c.run(sample));
     }
+    const criticRef = await c.run(criticExample);
+    check(criticRef.ranks.join() === '1,3,2' && Object.keys(criticRef).length === 11 &&
+      criticRef.constant.join() === '0,0', 'critic worker result');
+    for (const [name, patch, code, row = -1, col = -1] of criticExceptionCases()) {
+      if (![5, 6, 7, 17, 21].includes(code)) continue;
+      await rejects(c.run({ ...criticExample, ...patch }), 'MATHEMATICAL_ERROR', code, row, col);
+      check(status(c, 'ready') === generation, `critic ${name} retired a healthy worker`);
+      result(await c.run(sample));
+      same(await c.run(criticExample), criticRef);
+    }
   }
-  async function blocking(kind, abort = false) {
+  async function blocking(kind, abort = false, request = sample, key = abort ? 'abort' : kind.toLowerCase()) {
     const c = client();
     next = 'block';
     await c.warmup();
     const worker = latest(), controller = new AbortController();
     const begin = now(), timeoutMs = kind === 'TIMEOUT' ? 500 : 5000;
-    const done = rejects(c.run(sample, { signal: controller.signal, timeoutMs }), kind);
+    const done = rejects(c.run(request, { signal: controller.signal, timeoutMs }), kind);
     const id = await Promise.race([worker.entered, done.then(() => null)]);
     const entered = now();
     check(id != null && id === worker.sent.at(-1).requestId, `${kind}: loop entry not witnessed`);
     status(c, 'running', 1);
-    await rejects(c.run(sample), 'BUSY');
+    await rejects(c.run(request), 'BUSY');
     const action = now();
     if (abort) controller.abort();
     else if (kind === 'CANCELLED') check(c.cancel() === true, 'cancel active loop');
@@ -164,7 +179,7 @@ export async function lifecycle(wasmURL) {
       `${kind}: termination did not precede settlement`);
     if (kind === 'TIMEOUT') check(end - begin >= timeoutMs - 5, 'early timeout');
     await recover(c, worker);
-    stats.blocking[abort ? 'abort' : kind.toLowerCase()] = {
+    stats.blocking[key] = {
       enteredMs: entered - begin, actionMs: action - begin, terminateMs: worker.terminatedAt - action,
       settledMs: end - action, totalMs: end - begin, recoveryMs: now() - end, timeoutMs,
     };
@@ -306,9 +321,48 @@ export async function lifecycle(wasmURL) {
       await recover(faults, old);
     }
     faults.dispose();
+    const criticFaults = client();
+    try {
+      await criticFaults.warmup();
+      const fresh = await criticFaults.run(criticExample);
+      for (const bad of [
+        { ...fresh, constant: [0] },
+        { ...fresh, constant: [0, 2] },
+        { ...fresh, weights: [...fresh.weights, 1] },
+        { ...fresh, ranks: [1, 3, 7] },
+        { ...fresh, sigma: [NaN, 0.4] },
+      ]) {
+        const old = latest(), pending = criticFaults.run(criticExample);
+        const { generation, requestId } = old.sent.at(-1);
+        old.dispatchEvent(new MessageEvent('message', { data: { version: 1, type: 'RESULT',
+          generation, requestId, pages: criticFaults.status().pages, live: 0, result: bad } }));
+        await rejects(pending, 'PROTOCOL_ERROR');
+        await recover(criticFaults, old);
+      }
+      const worker = latest(), pending = criticFaults.run(criticExample);
+      const { generation, requestId } = worker.sent.at(-1);
+      worker.dispatchEvent(new MessageEvent('message', { data: { version: 1, type: 'ERROR',
+        generation, requestId, pages: criticFaults.status().pages, live: 0,
+        error: { kind: 'UNSUPPORTED_OPERATION', message: 'Unsupported', code: 20, row: -1, col: -1 } } }));
+      await rejects(pending, 'UNSUPPORTED_OPERATION', 20, -1, -1);
+      check(criticFaults.status().state === 'ready' && latest() === worker,
+        'unsupported operation retired a healthy worker');
+      same(await criticFaults.run(criticExample), fresh);
+      const malformed = criticFaults.run(criticExample);
+      const ids = worker.sent.at(-1);
+      worker.dispatchEvent(new MessageEvent('message', { data: { version: 1, type: 'ERROR',
+        generation: ids.generation, requestId: ids.requestId, pages: criticFaults.status().pages,
+        live: 0, error: { kind: 'UNSUPPORTED_OPERATION', message: 'Bad', code: 21, row: -1, col: -1 } } }));
+      await rejects(malformed, 'PROTOCOL_ERROR');
+      await recover(criticFaults, worker);
+    } finally {
+      criticFaults.dispose();
+    }
     await blocking('CANCELLED');
     await blocking('CANCELLED', true);
     await blocking('TIMEOUT');
+    await blocking('CANCELLED', false, criticExample, 'critic-cancelled');
+    await blocking('TIMEOUT', false, criticExample, 'critic-timeout');
     check(workers.every(w => w.terminated === 1), 'worker leak or duplicate termination');
     return { ...stats, workers: workers.length, elapsedMs: now() - start };
   } finally {

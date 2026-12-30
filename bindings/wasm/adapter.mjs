@@ -1,6 +1,6 @@
 const operations = [
   'normalize', 'entropy_weights', 'topsis', 'entropy_topsis',
-  'topsis_normalized', 'entropy_weights_normalized',
+  'topsis_normalized', 'entropy_weights_normalized', 'critic_topsis',
 ];
 
 export class ModelError extends Error {
@@ -30,7 +30,7 @@ export function layout({ op, rows, cols, values, directions, weights = [] }) {
   const id = operations.indexOf(op) + 1;
   if (!id) throw new ModelError(20);
   if (![rows, cols].every(Number.isSafeInteger) || rows < 0 || cols < 0) throw new ModelError(30);
-  const normalized = id >= 5;
+  const normalized = id >= 5 && id <= 6;
   if (normalized && (rows < 2 || !cols)) throw new ModelError(11);
   if (rows < 2) throw new ModelError(1);
   if (!cols) throw new ModelError(2);
@@ -44,9 +44,22 @@ export function layout({ op, rows, cols, values, directions, weights = [] }) {
   const inputs = [snapshot(values, n), snapshot(directions, cols), snapshot(weights, weightCount)];
   const fields = {};
   if (id <= 4) fields.normalized = n;
+  if (id === 7) {
+    fields.normalized = n;
+    fields.constant = cols;
+    fields.sigma = cols;
+    fields.conflict = cols;
+    fields.information = cols;
+    fields.critic_weights = cols;
+    fields.weights = cols;
+    fields.d_plus = rows;
+    fields.d_minus = rows;
+    fields.scores = rows;
+    fields.ranks = rows;
+  }
   if ([2, 4, 6].includes(id)) fields.entropy = cols;
-  if (id !== 1) fields.weights = cols;
-  if ([3, 4, 5].includes(id)) {
+  if (id !== 1 && id !== 7) fields.weights = cols;
+  if ([3, 4, 5, 7].includes(id)) {
     for (const key of ['d_plus', 'd_minus', 'scores', 'ranks']) fields[key] = rows;
   }
   const start = inputs.reduce((k, a) => k + a.length, 2);
@@ -70,8 +83,11 @@ function compute(e, { id, rows, cols, inputs, fields, start, length }, ptr) {
   offset = start;
   for (const [key, count] of Object.entries(fields)) {
     const a = Array.from(output.subarray(offset, offset + count));
-    if (!a.every(Number.isFinite) || (key === 'ranks' &&
-        !a.every(x => Number.isInteger(x) && x >= 1 && x <= rows))) throw new ModelError(33);
+    if (!a.every(Number.isFinite) ||
+        (key === 'constant' && !a.every(x => x === 0 || x === 1)) ||
+        (key === 'ranks' && !a.every(x => Number.isInteger(x) && x >= 1 && x <= rows))) {
+      throw new ModelError(33);
+    }
     result[key] = a;
     offset += count;
   }

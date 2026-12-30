@@ -31,7 +31,7 @@ Pure native Blood package (`packages/mcdm`) with zero external runtime dependenc
 
 ### Additional native functions on main
 
-These APIs are outside the v0.2.0 tag and the browser ABI.
+These APIs are outside the v0.2.0 tag. Of these, `critic_topsis` is also exposed by the experimental WebAssembly ABI as additive operation 7 and by the experimental Browser SDK (see `bindings/wasm/README.md` and `bindings/wasm/browser/README.md`); the Playground interface does not yet integrate CRITIC.
 
 | Function | Signature | Notes |
 |---|---|---|

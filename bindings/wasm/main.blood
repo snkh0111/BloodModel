@@ -20,9 +20,9 @@ priv fn write_evaluation(result: mcdm.TopsisResult, mut frame: [f64], start: u64
     if frame.len() < 2 { return 23 }
     frame[0] = -1.0
     frame[1] = -1.0
-    if op < 1 || op > 6 { return 20 }
+    if op < 1 || op > 7 { return 20 }
     if rows < 0 || cols < 0 { return 22 }
-    if op >= 5 && (rows < 2 || cols == 0) { return 11 }
+    if (op == 5 || op == 6) && (rows < 2 || cols == 0) { return 11 }
     if rows < 2 { return 1 }
     if cols == 0 { return 2 }
     if rows > 10000 || cols > 512 { return 22 }
@@ -40,6 +40,9 @@ priv fn write_evaluation(result: mcdm.TopsisResult, mut frame: [f64], start: u64
     if op == 2 || op == 4 || op == 6 { needed = needed + c }
     if op != 1 { needed = needed + c }
     if manual || op == 4 { needed = needed + 4 * r }
+    // Op 7 appends constant, sigma, conflict, information, critic_weights and
+    // the TOPSIS weights after the normalized matrix: N + 6C + 4R output slots.
+    if op == 7 { needed = needed + n + 5 * c + 4 * r }
     if frame.len() < needed { return 23 }
 
     let directions = Vec.filled<mcdm.Direction>(c, .Benefit)
@@ -51,12 +54,29 @@ priv fn write_evaluation(result: mcdm.TopsisResult, mut frame: [f64], start: u64
             return 21
         }
         if flag == 1.0 {
-            if op <= 4 { directions[j] = .Cost } else { constant[j] = true }
+            if op <= 4 || op == 7 { directions[j] = .Cost } else { constant[j] = true }
         }
     }
     let values = Vec.filled<f64>(n, 0.0)
     for i in 0..n { values[i] = frame[2 + i] }
     try {
+        if op == 7 {
+            let result = mcdm.critic_topsis(mcdm.DecisionMatrix {
+                rows: r, cols: c, values: move values, directions: move directions
+            })?
+            let k = output
+            for i in 0..n { frame[k + i] = result.normalized.values[i] }
+            k = k + n
+            for j in 0..c {
+                frame[k + j] = if result.normalized.constant[j] { 1.0 } else { 0.0 }
+                frame[k + c + j] = result.critic.sigma[j]
+                frame[k + 2 * c + j] = result.critic.conflict[j]
+                frame[k + 3 * c + j] = result.critic.information[j]
+                frame[k + 4 * c + j] = result.critic.weights[j]
+            }
+            write_evaluation(result.evaluation, mut frame, k + 5 * c)
+            return 0
+        }
         if op == 4 {
             let result = mcdm.entropy_topsis(mcdm.DecisionMatrix {
                 rows: r, cols: c, values: move values, directions: move directions
@@ -112,6 +132,8 @@ priv fn write_evaluation(result: mcdm.TopsisResult, mut frame: [f64], start: u64
         },
         mcdm.TopsisError.InvalidWeights => 14,
         mcdm.TopsisError.NumericFailure => 15,
+        mcdm.CriticError.NoVariation => 16,
+        mcdm.CriticError.NoConflict => 17,
     }
 }
 

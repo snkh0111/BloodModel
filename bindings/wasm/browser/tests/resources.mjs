@@ -1,5 +1,5 @@
 import { createModel } from '../../adapter.mjs';
-import { call, check, example, manual, matrix, same } from '../../suite.mjs';
+import { call, check, criticExample, example, manual, matrix, same } from '../../suite.mjs';
 import { createBloodModelClient } from '../client.mjs';
 
 const invalid = { ...example, values: Array(6).fill(1) };
@@ -32,9 +32,10 @@ async function batch(client, requests, expected, rounds) {
       if (expected[j].error) {
         try {
           await promise;
-          throw new Error('Expected no-variation failure');
+          throw new Error('Expected request failure');
         } catch (e) {
-          if (e.kind !== 'MATHEMATICAL_ERROR' || e.code !== 7 || e.row !== -1 || e.col !== -1) throw e;
+          if (e.kind !== 'MATHEMATICAL_ERROR' || e.code !== expected[j].error ||
+              e.row !== expected[j].row || e.col !== expected[j].col) throw e;
           errors++;
         }
         elapsedMs += now() - start;
@@ -179,6 +180,22 @@ export async function resources(wasmURL) {
       metrics.shapes.push({ rows, cols, firstMs, directMeanMs: directMs / subsequent.calls, ...subsequent });
     }
     metrics.switching = await batch(client, requests, expected, 10);
+    const criticRef = call(direct, criticExample);
+    const criticInvalid = { ...criticExample, values: [0, 0, 50, 50, 100, 100], directions: [0, 0] };
+    const criticFailure = call(direct, criticInvalid);
+    metrics.criticSuccess = await batch(client, [criticExample], [criticRef], 500);
+    metrics.criticErrors = await batch(client, [criticInvalid, criticExample],
+      [criticFailure, criticRef], 100);
+    metrics.criticPerformance = [];
+    for (const [rows, cols] of [[10, 5], [100, 10], [1000, 10], [10000, 10], [195, 512]]) {
+      const request = { ...matrix(rows, cols), op: 'critic_topsis' };
+      const result = call(direct, request);
+      same(await client.run(request), result);
+      const begin = now();
+      same(await client.run(request), result);
+      const workerMs = now() - begin;
+      metrics.criticPerformance.push({ rows, cols, workerMs, ...settled(client) });
+    }
     const large = requests.at(-1);
     metrics.responsiveness = await responsiveness(client, large, expected.at(-1));
     metrics.churn = await churn(wasmURL, client, large, reference, weighted);

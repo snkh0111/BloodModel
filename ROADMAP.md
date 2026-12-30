@@ -44,7 +44,7 @@ The [BloodModel Playground](https://snkh0111.github.io/BloodModel/playground/) r
 
 [AHP and AHP-TOPSIS](docs/algorithms/ahp.md) support 1–15 criteria, eigenvector and geometric weights, consistency diagnostics and a procurement example.
 
-Native [CRITIC and CRITIC-TOPSIS](docs/algorithms/critic-design.md) include an independent reference, parity tests and benchmarks. Browser integration is pending.
+Native [CRITIC and CRITIC-TOPSIS](docs/algorithms/critic-design.md) include an independent reference, parity tests and benchmarks. The experimental WebAssembly binding and Browser SDK expose `critic_topsis` as additive ABI operation 7; Playground interface integration is pending.
 
 Multi-source [combined weighting and combined TOPSIS](docs/algorithms/combined-weighting.md) aggregate manual, equal, entropy, CRITIC and consistency-checked AHP sources through linear convex pooling or weighted geometric pooling, with a procurement teaching example, independent high-precision comparison and benchmarks. Browser integration is pending.
 

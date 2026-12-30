@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 import csv
 from dataclasses import replace
-from decimal import Decimal
+from decimal import Decimal, localcontext
 import json
 import math
 from pathlib import Path
@@ -16,7 +16,9 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / 'validation'))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import m4_suite as suite
+import critic_corpus
 
 
 ERRORS = {
@@ -26,6 +28,7 @@ ERRORS = {
     'MatrixError.NoVariation': 7, 'TopsisError.InvalidShape': 11,
     'TopsisError.InvalidMask': 12, 'TopsisError.InvalidValue': 13,
     'TopsisError.InvalidWeights': 14, 'TopsisError.NumericFailure': 15,
+    'CriticError.NoVariation': 16, 'CriticError.NoConflict': 17,
 }
 
 
@@ -110,23 +113,32 @@ def prepare(directory):
     batch = [inputs(c, c.kind if c.kind == 'entropy_topsis' else c.kind + '_normalized') for c in cases]
     extra = ['normalize', 'entropy_weights', 'topsis']
     batch.extend(inputs(replace(raw, weights=manual.weights if op == 'topsis' else []), op) for op in extra)
+    critic_ids, critic_batch, critic_native, critic_decimal = critic_corpus.prepare_critic(directory)
+    batch.extend(critic_batch)
     dump(directory / 'cases.json', batch)
-    dump(directory / 'ids.json', [c.case_id for c in cases] + extra)
+    dump(directory / 'ids.json', [c.case_id for c in cases] + extra + critic_ids)
     native = native_batch(directory, cases)
     decimal = [suite.compute_reference(c) for c in cases]
     for i, c in enumerate(cases):
         if native[i].get('constant') != decimal[i].get('constant'):
             raise ValueError(f'Native mask mismatch: {c.case_id}')
     decimal[cases.index(fixture)] = fixed
+    native = [flatten(r) for r in native]
+    decimal = [flatten(r) for r in decimal]
     for name, results in [('native', native), ('decimal', decimal)]:
-        by_id = {c.case_id: flatten(r) for c, r in zip(cases, results, strict=True)}
+        by_id = {c.case_id: r for c, r in zip(cases, results, strict=True)}
         norm = {'normalized': by_id['dynamic']['normalized']}
         if norm['normalized'] != manual.values:
             raise ValueError('Inconsistent manual case')
         by_id['normalize'] = norm
         by_id['entropy_weights'] = {**norm, **{k: by_id['dynamic'][k] for k in ('entropy', 'weights')}}
         by_id['topsis'] = {**norm, **by_id['manual']}
-        dump(directory / (name + '.json'), list(by_id.values()))
+        values = list(by_id.values())
+        if name == 'native':
+            values.extend(r if 'error' not in r else flatten(r) for r in critic_native)
+        else:
+            values.extend(r if 'error' not in r else flatten(r) for r in critic_decimal)
+        dump(directory / (name + '.json'), values)
     print(f'Prepared {len(batch)} cases in {directory}')
 
 
@@ -172,6 +184,50 @@ def check_pair(cases, observed, expected):
         failures.append(dict(reason='result count', got=len(observed), expected=len(cases)))
     summary, mismatches = suite.analyze_results(cases, refs, actuals)
     failures.extend(mismatches)
+
+    # The original suite checks a fixed field list; verify additional critic
+    # diagnostics with the same decimal conversion, tolerance and ULP stats.
+    checked = {'normalized', 'entropy', 'weights', 'd_plus', 'd_minus',
+               'scores', 'constant', 'ranks'}
+    for index, case in enumerate(cases):
+        ref = expected[index]
+        got = observed[index] if index < len(observed) else None
+        if 'error' in ref or not isinstance(got, dict) or 'error' in got:
+            continue
+        converted = refs[case.case_id]
+        for fname in ref:
+            if fname in checked or fname not in got:
+                continue
+            fs = summary['field_stats'].setdefault(fname, {
+                'count': 0, 'max_abs': 0.0, 'max_abs_case': '', 'max_rel': 0.0,
+                'max_rel_case': '', 'max_ulp': 0, 'max_ulp_case': '', 'failures': 0})
+            cs = summary['category_stats'].setdefault(case.category, {
+                'count': 0, 'max_abs': 0.0, 'max_abs_case': '', 'max_rel': 0.0,
+                'max_rel_case': '', 'max_ulp': 0, 'max_ulp_case': '', 'failures': 0})
+            with localcontext() as ctx:
+                ctx.prec = suite.DEC_PREC
+                for idx, (g, want) in enumerate(zip(got[fname], converted[fname])):
+                    for st in (fs, cs):
+                        st['count'] += 1
+                    abs_d = abs(suite.dec_from_f64(g) - want)
+                    abs_err = float(abs_d)
+                    rel_err = float(abs_d / abs(want)) if abs(want) > Decimal('1e-15') else 0.0
+                    ulp = suite.ulp_distance(g, float(want))
+                    for st in (fs, cs):
+                        if abs_err > st['max_abs']:
+                            st['max_abs'], st['max_abs_case'] = abs_err, f'{case.case_id}[{idx}]'
+                        if rel_err > st['max_rel']:
+                            st['max_rel'], st['max_rel_case'] = rel_err, f'{case.case_id}[{idx}]'
+                        if ulp > st['max_ulp']:
+                            st['max_ulp'], st['max_ulp_case'] = ulp, f'{case.case_id}[{idx}]'
+                    limit = suite.TOL_ABS + suite.TOL_REL * abs(want)
+                    if abs_d > limit:
+                        fs['failures'] += 1
+                        cs['failures'] += 1
+                        failures.append(dict(
+                            case_id=case.case_id, category=case.category, field=fname,
+                            index=idx, got=repr(g), expected=str(want), abs_err=abs_err,
+                            rel_err=rel_err, ulp=ulp, limit=float(limit)))
     summary.update(error_checks=error_checks, failure_count=len(failures), failures=failures)
     return summary
 

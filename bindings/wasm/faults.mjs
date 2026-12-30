@@ -30,6 +30,25 @@ for (const [ptr, code] of [[0, 32], [3, 35], [-8, 35]]) {
   });
 }
 
+test('an older module rejects op 7 explicitly and stays usable', async t => {
+  const m = await instrument(t, e => ({
+    bm_run(op, rows, cols, ptr, slots) {
+      if (op === 7) {
+        new Float64Array(e.memory.buffer, ptr, 2).fill(-1);
+        return 20;
+      }
+      return e.bm_run(op, rows, cols, ptr, slots);
+    },
+  }));
+  const critic = { op: 'critic_topsis', rows: 3, cols: 2,
+    values: [60, 100, 75, 130, 90, 140], directions: [0, 1] };
+  assert.throws(() => m.run(critic), err =>
+    err.code === 20 && err.row === -1 && err.col === -1);
+  assert.deepEqual(m.run(request).normalized, [0, 1]);
+  assert.throws(() => m.run(critic), { code: 20 });
+  m.dispose();
+});
+
 test('growth, overlapping source views, copied results and trap cleanup', async t => {
   let constructors = 0, frees = 0, calls = 0;
   const m = await instrument(t, e => ({

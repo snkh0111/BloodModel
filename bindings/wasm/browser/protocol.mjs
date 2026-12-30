@@ -34,7 +34,7 @@ export function failure(kind, message = kind, model) {
 }
 
 export function recoverable(kind) {
-  return kind === 'INPUT_ERROR' || kind === 'MATHEMATICAL_ERROR';
+  return kind === 'INPUT_ERROR' || kind === 'MATHEMATICAL_ERROR' || kind === 'UNSUPPORTED_OPERATION';
 }
 
 export function modelKind(error) {
@@ -46,18 +46,21 @@ export function modelKind(error) {
   }
   if (error.code === 32 || error.code === 35) return 'ALLOCATION_ERROR';
   if (error.code === 33) return 'TRAP';
-  if ([1, 2, 3, 4, 5, 6, 7, 11, 12, 13, 14, 15, 21].includes(error.code)) {
+  if (error.code === 20) return 'UNSUPPORTED_OPERATION';
+  if ([1, 2, 3, 4, 5, 6, 7, 11, 12, 13, 14, 15, 16, 17, 21].includes(error.code)) {
     return 'MATHEMATICAL_ERROR';
   }
   return 'ABI_MISMATCH';
 }
 
-const workerKinds = new Set(['MATHEMATICAL_ERROR', 'ABI_MISMATCH',
+const workerKinds = new Set(['MATHEMATICAL_ERROR', 'UNSUPPORTED_OPERATION', 'ABI_MISMATCH',
   'LOAD_ERROR', 'COMPILE_ERROR', 'IMPORT_ERROR', 'WORKER_ERROR', 'UNAVAILABLE',
   'TRAP', 'ALLOCATION_ERROR', 'PROTOCOL_ERROR']);
 
 export function decodeError(data) {
   if (!workerKinds.has(data?.kind) || typeof data.message !== 'string') return null;
+  if (data.kind === 'UNSUPPORTED_OPERATION' &&
+      (data.code !== 20 || data.row !== -1 || data.col !== -1)) return null;
   if (data.code !== undefined || data.kind === 'MATHEMATICAL_ERROR') {
     if (![data.code, data.row, data.col].every(Number.isSafeInteger)) return null;
     if (data.kind === 'MATHEMATICAL_ERROR' && modelKind(new ModelError(data.code)) !== data.kind) return null;
@@ -71,8 +74,8 @@ export function validResult(result, { fields, rows }) {
     const values = result[name];
     if (!Array.isArray(values) || values.length !== count) return false;
     for (const value of values) {
-      if (!Number.isFinite(value) || (name === 'ranks' &&
-          (!Number.isInteger(value) || value < 1 || value > rows))) return false;
+      if (!Number.isFinite(value) || (name === 'constant' && value !== 0 && value !== 1) ||
+          (name === 'ranks' && (!Number.isInteger(value) || value < 1 || value > rows))) return false;
     }
   }
   return true;

@@ -110,7 +110,7 @@ Entropy weights [0.435815, 0.564185]  ->  A 0.564185 (#1), B 0.352908 (#3), C 0.
 
 ## AHP 设备采购示例（开发分支）
 
-在 `main` 分支运行 `blood run ahp_procurement.main`，比较性能、成本、可靠性和能耗。[AHP 与 AHP-TOPSIS 教程](docs/algorithms/ahp.zh-CN.md)介绍如何构造互反判断矩阵、比较主特征向量法与行几何平均法的权重，并在排名前排查矛盾判断。v0.2.0 标签和 Playground 均未包含 AHP；CRITIC-TOPSIS 已在 Playground 提供，见下文。
+在 `main` 分支运行 `blood run ahp_procurement.main`，比较性能、成本、可靠性和能耗。[AHP 与 AHP-TOPSIS 教程](docs/algorithms/ahp.zh-CN.md)介绍如何构造互反判断矩阵、比较主特征向量法与行几何平均法的权重，并在排名前排查矛盾判断。v0.2.0 标签和 Playground 页面均未包含 AHP；实验性 WebAssembly ABI 与浏览器 SDK 已提供 `ahp_weights` 和 `ahp_topsis` 接口（见 `bindings/wasm/README.md`）。CRITIC-TOPSIS 已在 Playground 提供，见下文。
 
 ## CRITIC 赋权（开发分支）
 

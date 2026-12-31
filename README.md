@@ -110,7 +110,7 @@ For full `package.blood` setup, Blood `0.0.23` `.Path` limitations, error handli
 
 ## AHP procurement example (development branch)
 
-Run `blood run ahp_procurement.main` on `main` to compare performance, cost, reliability and energy use. [AHP and AHP-TOPSIS](docs/algorithms/ahp.md) show how to construct reciprocal judgments, compare eigenvector and geometric weights, and review inconsistent preferences before ranking. AHP is not in the v0.2.0 tag or Playground; CRITIC-TOPSIS is in the Playground, as described below.
+Run `blood run ahp_procurement.main` on `main` to compare performance, cost, reliability and energy use. [AHP and AHP-TOPSIS](docs/algorithms/ahp.md) show how to construct reciprocal judgments, compare eigenvector and geometric weights, and review inconsistent preferences before ranking. AHP is not in the v0.2.0 tag or Playground page; the experimental WebAssembly ABI and Browser SDK expose `ahp_weights` and `ahp_topsis` for browser callers (see `bindings/wasm/README.md`). CRITIC-TOPSIS is in the Playground, as described below.
 
 ## CRITIC weighting (development branch)
 

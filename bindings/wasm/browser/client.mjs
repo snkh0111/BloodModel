@@ -52,9 +52,7 @@ export function createBloodModelClient(options = {}) {
 
   function sendRun(job) {
     job.phase = 'running';
-    const { op, rows, cols, inputs } = job.frame;
-    const [values, directions, weights] = inputs;
-    const request = { op, rows, cols, values, directions, weights };
+    const { inputs, request } = job.frame;
     worker.postMessage(packet('RUN', job, { request }), inputs.map(a => a.buffer));
   }
 
@@ -74,7 +72,8 @@ export function createBloodModelClient(options = {}) {
     if (data.type === 'ERROR') {
       const error = decodeError(data.error);
       if (!error || (recoverable(error.kind) && (job.phase !== 'running' ||
-          error.row < -1 || error.row >= job.frame.rows || error.col < -1 || error.col >= job.frame.cols))) {
+          error.row < -1 || error.row >= job.frame.errorRows ||
+          error.col < -1 || error.col >= job.frame.errorCols))) {
         return fatal('PROTOCOL_ERROR');
       }
       return finish(job, error);
@@ -139,7 +138,9 @@ export function createBloodModelClient(options = {}) {
         if (run) job.frame = layout(request);
       } catch (error) {
         const model = error instanceof ModelError ? error : new ModelError(30);
-        return finish(job, failure('INPUT_ERROR', undefined, model));
+        const kind = (model.code >= 40 && model.code <= 52) || [5, 6, 7, 21].includes(model.code)
+          ? 'MATHEMATICAL_ERROR' : 'INPUT_ERROR';
+        return finish(job, failure(kind, undefined, model));
       }
       if (pending !== job) return;
       if (performance.now() >= job.deadline) return fatal('TIMEOUT');

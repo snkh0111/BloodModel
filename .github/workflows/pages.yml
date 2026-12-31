@@ -55,7 +55,7 @@ jobs:
           command -v lld
           ld.lld --version
           wasm-ld --version
-          python3 -m pip install playwright==1.66.0
+          python3 -m pip install playwright==1.66.0 mpmath==1.3.0
           python3 -m playwright install --with-deps chromium
 
       - name: Install Blood 0.0.23

@@ -1,5 +1,7 @@
 import { createModel } from '../../adapter.mjs';
-import { call, check, criticExample, example, manual, matrix, same } from '../../suite.mjs';
+import { call, check, criticExample, example, manual, matrix, same,
+  ahpWeightsExample, ahpTopsisExample, ahpTopsisInconsistentExample
+} from '../../suite.mjs';
 import { createBloodModelClient } from '../client.mjs';
 
 const invalid = { ...example, values: Array(6).fill(1) };
@@ -195,6 +197,46 @@ export async function resources(wasmURL) {
       same(await client.run(request), result);
       const workerMs = now() - begin;
       metrics.criticPerformance.push({ rows, cols, workerMs, ...settled(client) });
+    }
+    const ahpWeightsRef = call(direct, ahpWeightsExample);
+    const ahpTopsisRef = call(direct, ahpTopsisExample);
+    const ahpBadWeights = { ...ahpWeightsExample,
+      values: [1, 2, 4, 0.5, NaN, 2, 0.25, 0.5, 1] };
+    const ahpBadWeightsRef = call(direct, ahpBadWeights);
+    const ahpInconsistentRef = call(direct, ahpTopsisInconsistentExample);
+    metrics.ahpWeightsSuccess = await batch(client, [ahpWeightsExample], [ahpWeightsRef], 500);
+    metrics.ahpWeightsErrors = await batch(client, [ahpBadWeights, ahpWeightsExample],
+      [ahpBadWeightsRef, ahpWeightsRef], 100);
+    metrics.ahpTopsisSuccess = await batch(client, [ahpTopsisExample], [ahpTopsisRef], 200);
+    metrics.ahpTopsisErrors = await batch(client,
+      [ahpTopsisInconsistentExample, ahpTopsisExample], [ahpInconsistentRef, ahpTopsisRef], 100);
+    metrics.ahpWorkerMs = [];
+    for (const [label, request, expected] of [
+      ['weights', ahpWeightsExample, ahpWeightsRef],
+      ['topsis', ahpTopsisExample, ahpTopsisRef],
+    ]) {
+      same(await client.run(request), expected);
+      const begin = now();
+      same(await client.run(request), expected);
+      metrics.ahpWorkerMs.push({ label, workerMs: now() - begin, ...settled(client) });
+    }
+    const judgment = n => Array.from({ length: n * n }, (_, k) => {
+      const i = Math.floor(k / n), j = k % n;
+      return i === j ? 1 : (i + 1) / (j + 1);
+    });
+    metrics.ahpPerformance = [];
+    for (const [rows, cols] of [[1000, 10], [10000, 10]]) {
+      const request = {
+        op: 'ahp_topsis', rows, cols,
+        values: Array.from({ length: rows * cols }, (_, i) => ((i * 7919 + 17) % 10007) / 13),
+        directions: Array.from({ length: cols }, (_, j) => j % 2),
+        judgment: { size: cols, values: judgment(cols) },
+      };
+      const expected = call(direct, request);
+      same(await client.run(request), expected);
+      const begin = now();
+      same(await client.run(request), expected);
+      metrics.ahpPerformance.push({ rows, cols, workerMs: now() - begin, ...settled(client) });
     }
     const large = requests.at(-1);
     metrics.responsiveness = await responsiveness(client, large, expected.at(-1));

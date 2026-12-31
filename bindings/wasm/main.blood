@@ -15,21 +15,193 @@ priv fn write_evaluation(result: mcdm.TopsisResult, mut frame: [f64], start: u64
     }
 }
 
-// The first two slots report zero-based error coordinates, or -1 if unknown.
-@export("bm_run") pub fn run(op: i32, rows: i32, cols: i32, mut frame: [f64]) -> i32 {
-    if frame.len() < 2 { return 23 }
-    frame[0] = -1.0
-    frame[1] = -1.0
-    if op < 1 || op > 7 { return 20 }
-    if rows < 0 || cols < 0 { return 22 }
-    if (op == 5 || op == 6) && (rows < 2 || cols == 0) { return 11 }
-    if rows < 2 { return 1 }
-    if cols == 0 { return 2 }
-    if rows > 10000 || cols > 512 { return 22 }
+// Six AHP diagnostic slots: lambda_max, iterations, residual, CI, CR, status.
+// A missing consistency ratio (orders 1 and 2) is a quiet NaN, never zero.
+// Status codes: 0 NotApplicable, 1 Passed, 2 Failed.
+priv fn write_ahp(result: mcdm.AhpResult, mut frame: [f64], start: u64) {
+    let missing = std.f64.from_bits(9221120237041090560u64)
+    frame[start] = result.lambda_max
+    frame[start + 1] = result.iterations.to_f64()
+    frame[start + 2] = result.residual
+    frame[start + 3] = result.consistency_index
+    frame[start + 4] = result.consistency_ratio.unwrap_or(missing)
+    frame[start + 5] = match result.status {
+        .NotApplicable => 0.0,
+        .Passed => 1.0,
+        .Failed => 2.0,
+    }
+}
+
+// Op 8: standalone judgment matrix. rows = cols = order n in 1..15.
+priv fn ahp_weights_op(rows: i32, cols: i32, mut frame: [f64]) -> i32 {
+    if rows != cols { return 41i32 }
+    if rows == 0 || rows > 15 { return 40i32 }
+    let s = rows.to_u64()
+    let n = s * s
+    let output = 2 + n
+    let needed = output + s + 6
+    if frame.len() < needed { return 23i32 }
+    let values = Vec.filled<f64>(n, 0.0)
+    for i in 0..n { values[i] = frame[2 + i] }
+    try {
+        let result = mcdm.ahp_weights(mcdm.JudgmentMatrix { size: s, values: move values })?
+        for j in 0..s { frame[output + j] = result.weights[j] }
+        write_ahp(result, mut frame, output + s)
+        0i32
+    } catch {
+        mcdm.AhpError.InvalidSize => 40i32,
+        mcdm.AhpError.InvalidShape => 41i32,
+        mcdm.AhpError.NonFinite { row, col } => {
+            frame[0] = row.to_f64()
+            frame[1] = col.to_f64()
+            42i32
+        },
+        mcdm.AhpError.NonPositive { row, col } => {
+            frame[0] = row.to_f64()
+            frame[1] = col.to_f64()
+            43i32
+        },
+        mcdm.AhpError.InvalidDiagonal { row, col } => {
+            frame[0] = row.to_f64()
+            frame[1] = col.to_f64()
+            44i32
+        },
+        mcdm.AhpError.NonReciprocal { row, col } => {
+            frame[0] = row.to_f64()
+            frame[1] = col.to_f64()
+            45i32
+        },
+        mcdm.AhpError.InvalidTolerance => 46i32,
+        mcdm.AhpError.InvalidIterationLimit => 47i32,
+        mcdm.AhpError.InvalidThreshold => 48i32,
+        mcdm.AhpError.NonConvergence => 49i32,
+        mcdm.AhpError.NumericFailure => 50i32,
+        mcdm.AhpError.CriteriaMismatch => 51i32,
+        mcdm.AhpError.Inconsistent => 52i32,
+    }
+}
+
+// Op 9: raw decision matrix, directions and a judgment matrix for the
+// original criteria. The judgment order equals cols in the raw frame.
+priv fn ahp_topsis_op(rows: i32, cols: i32, mut frame: [f64]) -> i32 {
+    if rows < 2 { return 1i32 }
+    if cols == 0 { return 2i32 }
+    if rows > 10000 || cols > 512 { return 22i32 }
     let r = rows.to_u64()
     let c = cols.to_u64()
     let n = r * c
-    if n > 100000 { return 22 }
+    if n > 100000 { return 22i32 }
+    let jcount = c * c
+    let flags = 2 + n
+    let judgments = flags + c
+    let output = judgments + jcount
+    let needed = output + n + 3 * c + 6 + 4 * r
+    if frame.len() < needed { return 23i32 }
+
+    let directions = Vec.filled<mcdm.Direction>(c, .Benefit)
+    for j in 0..c {
+        let flag = frame[flags + j]
+        if flag != 0.0 && flag != 1.0 {
+            frame[1] = j.to_f64()
+            return 21i32
+        }
+        if flag == 1.0 { directions[j] = .Cost }
+    }
+    let values = Vec.filled<f64>(n, 0.0)
+    for i in 0..n { values[i] = frame[2 + i] }
+    let comparisons = Vec.filled<f64>(jcount, 0.0)
+    for i in 0..jcount { comparisons[i] = frame[judgments + i] }
+    try {
+        let result = mcdm.ahp_topsis(
+            mcdm.DecisionMatrix {
+                rows: r, cols: c, values: move values, directions: move directions
+            },
+            mcdm.JudgmentMatrix { size: c, values: move comparisons }
+        )?
+        let k = output
+        for i in 0..n { frame[k + i] = result.normalized.values[i] }
+        k = k + n
+        for j in 0..c {
+            frame[k + j] = if result.normalized.constant[j] { 1.0 } else { 0.0 }
+        }
+        k = k + c
+        for j in 0..c { frame[k + j] = result.ahp.weights[j] }
+        k = k + c
+        write_ahp(result.ahp, mut frame, k)
+        k = k + 6
+        write_evaluation(result.evaluation, mut frame, k)
+        0i32
+    } catch {
+        mcdm.MatrixError.TooFewRows => 1i32,
+        mcdm.MatrixError.NoColumns => 2i32,
+        mcdm.MatrixError.ShapeMismatch => 3i32,
+        mcdm.MatrixError.DirectionMismatch => 4i32,
+        mcdm.MatrixError.NonFinite { row, col } => {
+            frame[0] = row.to_f64()
+            frame[1] = col.to_f64()
+            5i32
+        },
+        mcdm.MatrixError.RangeOverflow { col } => { frame[1] = col.to_f64(); 6i32 },
+        mcdm.MatrixError.NoVariation => 7i32,
+        mcdm.TopsisError.InvalidShape => 11i32,
+        mcdm.TopsisError.InvalidMask { col } => { frame[1] = col.to_f64(); 12i32 },
+        mcdm.TopsisError.InvalidValue { row, col } => {
+            frame[0] = row.to_f64()
+            frame[1] = col.to_f64()
+            13i32
+        },
+        mcdm.TopsisError.InvalidWeights => 14i32,
+        mcdm.TopsisError.NumericFailure => 15i32,
+        mcdm.AhpError.InvalidSize => 40i32,
+        mcdm.AhpError.InvalidShape => 41i32,
+        mcdm.AhpError.NonFinite { row, col } => {
+            frame[0] = row.to_f64()
+            frame[1] = col.to_f64()
+            42i32
+        },
+        mcdm.AhpError.NonPositive { row, col } => {
+            frame[0] = row.to_f64()
+            frame[1] = col.to_f64()
+            43i32
+        },
+        mcdm.AhpError.InvalidDiagonal { row, col } => {
+            frame[0] = row.to_f64()
+            frame[1] = col.to_f64()
+            44i32
+        },
+        mcdm.AhpError.NonReciprocal { row, col } => {
+            frame[0] = row.to_f64()
+            frame[1] = col.to_f64()
+            45i32
+        },
+        mcdm.AhpError.InvalidTolerance => 46i32,
+        mcdm.AhpError.InvalidIterationLimit => 47i32,
+        mcdm.AhpError.InvalidThreshold => 48i32,
+        mcdm.AhpError.NonConvergence => 49i32,
+        mcdm.AhpError.NumericFailure => 50i32,
+        mcdm.AhpError.CriteriaMismatch => 51i32,
+        mcdm.AhpError.Inconsistent => 52i32,
+    }
+}
+
+// The first two slots report zero-based error coordinates, or -1 if unknown.
+@export("bm_run") pub fn run(op: i32, rows: i32, cols: i32, mut frame: [f64]) -> i32 {
+    if frame.len() < 2 { return 23i32 }
+    frame[0] = -1.0
+    frame[1] = -1.0
+    if op < 1 || op > 9 { return 20i32 }
+    if rows < 0 || cols < 0 { return 22i32 }
+    if op == 8 { return ahp_weights_op(rows, cols, mut frame) }
+    if op == 9 { return ahp_topsis_op(rows, cols, mut frame) }
+
+    if (op == 5 || op == 6) && (rows < 2 || cols == 0) { return 11i32 }
+    if rows < 2 { return 1i32 }
+    if cols == 0 { return 2i32 }
+    if rows > 10000 || cols > 512 { return 22i32 }
+    let r = rows.to_u64()
+    let c = cols.to_u64()
+    let n = r * c
+    if n > 100000 { return 22i32 }
 
     let manual = op == 3 || op == 5
     let flags = 2 + n
@@ -43,7 +215,7 @@ priv fn write_evaluation(result: mcdm.TopsisResult, mut frame: [f64], start: u64
     // Op 7 appends constant, sigma, conflict, information, critic_weights and
     // the TOPSIS weights after the normalized matrix: N + 6C + 4R output slots.
     if op == 7 { needed = needed + n + 5 * c + 4 * r }
-    if frame.len() < needed { return 23 }
+    if frame.len() < needed { return 23i32 }
 
     let directions = Vec.filled<mcdm.Direction>(c, .Benefit)
     let constant = Vec.filled<bool>(c, false)
@@ -51,7 +223,7 @@ priv fn write_evaluation(result: mcdm.TopsisResult, mut frame: [f64], start: u64
         let flag = frame[flags + j]
         if flag != 0.0 && flag != 1.0 {
             frame[1] = j.to_f64()
-            return 21
+            return 21i32
         }
         if flag == 1.0 {
             if op <= 4 || op == 7 { directions[j] = .Cost } else { constant[j] = true }
@@ -75,7 +247,7 @@ priv fn write_evaluation(result: mcdm.TopsisResult, mut frame: [f64], start: u64
                 frame[k + 4 * c + j] = result.critic.weights[j]
             }
             write_evaluation(result.evaluation, mut frame, k + 5 * c)
-            return 0
+            return 0i32
         }
         if op == 4 {
             let result = mcdm.entropy_topsis(mcdm.DecisionMatrix {
@@ -84,7 +256,7 @@ priv fn write_evaluation(result: mcdm.TopsisResult, mut frame: [f64], start: u64
             for i in 0..n { frame[output + i] = result.normalized.values[i] }
             for j in 0..c { frame[output + n + j] = result.entropy[j] }
             write_evaluation(result.evaluation, mut frame, output + n + c)
-            return 0
+            return 0i32
         }
         let z = if op <= 3 {
             mcdm.normalize(mcdm.DecisionMatrix {
@@ -110,30 +282,30 @@ priv fn write_evaluation(result: mcdm.TopsisResult, mut frame: [f64], start: u64
         if op <= 3 {
             for i in 0..n { frame[output + i] = z.values[i] }
         }
-        0
+        0i32
     } catch {
-        mcdm.MatrixError.TooFewRows => 1,
-        mcdm.MatrixError.NoColumns => 2,
-        mcdm.MatrixError.ShapeMismatch => 3,
-        mcdm.MatrixError.DirectionMismatch => 4,
+        mcdm.MatrixError.TooFewRows => 1i32,
+        mcdm.MatrixError.NoColumns => 2i32,
+        mcdm.MatrixError.ShapeMismatch => 3i32,
+        mcdm.MatrixError.DirectionMismatch => 4i32,
         mcdm.MatrixError.NonFinite { row, col } => {
             frame[0] = row.to_f64()
             frame[1] = col.to_f64()
-            5
+            5i32
         },
-        mcdm.MatrixError.RangeOverflow { col } => { frame[1] = col.to_f64(); 6 },
-        mcdm.MatrixError.NoVariation => 7,
-        mcdm.TopsisError.InvalidShape => 11,
-        mcdm.TopsisError.InvalidMask { col } => { frame[1] = col.to_f64(); 12 },
+        mcdm.MatrixError.RangeOverflow { col } => { frame[1] = col.to_f64(); 6i32 },
+        mcdm.MatrixError.NoVariation => 7i32,
+        mcdm.TopsisError.InvalidShape => 11i32,
+        mcdm.TopsisError.InvalidMask { col } => { frame[1] = col.to_f64(); 12i32 },
         mcdm.TopsisError.InvalidValue { row, col } => {
             frame[0] = row.to_f64()
             frame[1] = col.to_f64()
-            13
+            13i32
         },
-        mcdm.TopsisError.InvalidWeights => 14,
-        mcdm.TopsisError.NumericFailure => 15,
-        mcdm.CriticError.NoVariation => 16,
-        mcdm.CriticError.NoConflict => 17,
+        mcdm.TopsisError.InvalidWeights => 14i32,
+        mcdm.TopsisError.NumericFailure => 15i32,
+        mcdm.CriticError.NoVariation => 16i32,
+        mcdm.CriticError.NoConflict => 17i32,
     }
 }
 

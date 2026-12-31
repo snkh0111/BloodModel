@@ -34,7 +34,7 @@ The [BloodModel Playground](https://snkh0111.github.io/BloodModel/playground/) r
 
 ## In Development
 
-- **Browser computation:** [Experimental WebAssembly bindings](bindings/wasm/README.md) for dynamic decision matrices and an [Experimental Browser SDK](bindings/wasm/browser/README.md) with isolated Worker execution, bounded inputs and cancellation. The browser tests compare Worker results with the direct adapter, native Blood and Decimal.
+- **Browser computation:** [Experimental WebAssembly bindings](bindings/wasm/README.md) for dynamic decision matrices and an [Experimental Browser SDK](bindings/wasm/browser/README.md) with isolated Worker execution, bounded inputs and cancellation. ABI operation 7 exposes CRITIC-TOPSIS; additive operations 8–9 expose AHP consistency diagnostics and AHP-TOPSIS for SDK callers (not yet a Playground page entry). The browser tests compare Worker results with the direct adapter, native Blood and Decimal/high-precision references.
 
 - **Cross-language numerical verification:** Comparing native Blood against pure Python, vectorized NumPy, and Rust across uniform, stress, and large `10M`-element matrix shapes using lossless `BMDS0001` / `BMOUT001` formats and strict Draft 2020-12 result validation.
 - **Reproducible benchmarking & integrity auditing:** Separate in-memory timing harnesses, deterministic UTF-8 LF configuration hashing, standalone staged Peak RSS probing, read-only integrity auditing, and round-level statistical analysis tools.
@@ -44,7 +44,9 @@ The [BloodModel Playground](https://snkh0111.github.io/BloodModel/playground/) r
 
 [AHP and AHP-TOPSIS](docs/algorithms/ahp.md) support 1–15 criteria, eigenvector and geometric weights, consistency diagnostics and a procurement example.
 
-Native [CRITIC and CRITIC-TOPSIS](docs/algorithms/critic-design.md) include an independent reference, parity tests and benchmarks. The experimental WebAssembly binding and Browser SDK expose `critic_topsis` as additive ABI operation 7; the Playground runs CRITIC-TOPSIS, exports its CRITIC weight detail and generates standalone projects pinned to commit `e66a9698ff6374c413035d805d7ad0b71e698b60`. AHP and combined weighting remain unavailable in the Playground.
+Native [CRITIC and CRITIC-TOPSIS](docs/algorithms/critic-design.md) include an independent reference, parity tests and benchmarks. The experimental WebAssembly binding and Browser SDK expose `critic_topsis` as additive ABI operation 7; the Playground runs CRITIC-TOPSIS, exports its CRITIC weight detail and generates standalone projects pinned to commit `e66a9698ff6374c413035d805d7ad0b71e698b60`.
+
+The experimental WebAssembly binding and Browser SDK also expose `ahp_weights` and `ahp_topsis` as additive ABI operations 8 and 9. `ahp_weights` returns native consistency diagnostics even when a judgment fails the consistency gate; `ahp_topsis` preserves constant-column masks and rejects inconsistent judgments with a recoverable error instead of ranking. **These AHP interfaces are available to SDK callers but are not yet exposed in the Playground page, UI or code-generation workflow.**
 
 Multi-source [combined weighting and combined TOPSIS](docs/algorithms/combined-weighting.md) aggregate manual, equal, entropy, CRITIC and consistency-checked AHP sources through linear convex pooling or weighted geometric pooling, with a procurement teaching example, independent high-precision comparison and benchmarks. Browser integration is pending.
 

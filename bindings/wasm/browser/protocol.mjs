@@ -47,7 +47,8 @@ export function modelKind(error) {
   if (error.code === 32 || error.code === 35) return 'ALLOCATION_ERROR';
   if (error.code === 33) return 'TRAP';
   if (error.code === 20) return 'UNSUPPORTED_OPERATION';
-  if ([1, 2, 3, 4, 5, 6, 7, 11, 12, 13, 14, 15, 16, 17, 21].includes(error.code)) {
+  if ([1, 2, 3, 4, 5, 6, 7, 11, 12, 13, 14, 15, 16, 17, 21,
+    40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52].includes(error.code)) {
     return 'MATHEMATICAL_ERROR';
   }
   return 'ABI_MISMATCH';
@@ -68,14 +69,39 @@ export function decodeError(data) {
   return failure(data.kind, data.message, data);
 }
 
-export function validResult(result, { fields, rows }) {
-  if (!result || Object.keys(result).length !== Object.keys(fields).length) return false;
-  for (const [name, count] of Object.entries(fields)) {
-    const values = result[name];
-    if (!Array.isArray(values) || values.length !== count) return false;
-    for (const value of values) {
-      if (!Number.isFinite(value) || (name === 'constant' && value !== 0 && value !== 1) ||
-          (name === 'ranks' && (!Number.isInteger(value) || value < 1 || value > rows))) return false;
+const vectorKinds = new Set(['numbers', 'mask', 'ranks']);
+
+export function validResult(result, { schema, rows }) {
+  if (!result || typeof result !== 'object' || Array.isArray(result)) return false;
+  const keys = Object.keys(result);
+  if (keys.length !== schema.length) return false;
+  for (let i = 0; i < schema.length; i++) {
+    if (keys[i] !== schema[i].name) return false;
+  }
+  const statusField = schema.find(field => field.kind === 'status');
+  const status = statusField ? result[statusField.name] : undefined;
+  if (statusField && !statusField.allowed.includes(status)) return false;
+  for (const field of schema) {
+    const value = result[field.name];
+    if (vectorKinds.has(field.kind)) {
+      if (!Array.isArray(value) || value.length !== field.count) return false;
+      for (const x of value) {
+        if (typeof x !== 'number' || !Number.isFinite(x)) return false;
+        if (field.kind === 'mask' && x !== 0 && x !== 1) return false;
+        if (field.kind === 'ranks' && (!Number.isInteger(x) || x < 1 || x > rows)) return false;
+      }
+    } else if (field.kind === 'number') {
+      if (typeof value !== 'number' || !Number.isFinite(value)) return false;
+    } else if (field.kind === 'integer') {
+      if (!Number.isSafeInteger(value) || value < 1) return false;
+    } else if (field.kind === 'ratio') {
+      if (status === 'NotApplicable') {
+        if (value !== null) return false;
+      } else if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+        return false;
+      }
+    } else if (field.kind !== 'status') {
+      return false;
     }
   }
   return true;

@@ -1,5 +1,9 @@
 import { createBloodModelClient } from '../client.mjs';
-import { criticExample, criticExceptionCases, same } from '../../suite.mjs';
+import {
+  ahpInconsistentWeightsExample, ahpTopsisExample, ahpTopsisExceptionCases,
+  ahpTopsisInconsistentExample, ahpWeightsExample, ahpWeightsExceptionCases,
+  criticExample, criticExceptionCases, same,
+} from '../../suite.mjs';
 
 const sample = { op: 'normalize', rows: 2, cols: 1, values: [1, 2], directions: [0] };
 const now = () => performance.now();
@@ -106,6 +110,16 @@ export async function lifecycle(wasmURL) {
       if ([5, 6, 7, 17, 21].includes(code)) continue;
       await rejects(c.run({ ...criticExample, ...patch }), 'INPUT_ERROR', code, row, col);
     }
+    for (const [name, patch, code, row = -1, col = -1] of ahpWeightsExceptionCases()) {
+      if (![30, 40, 41].includes(code)) continue;
+      const kind = code >= 40 && code <= 52 ? 'MATHEMATICAL_ERROR' : 'INPUT_ERROR';
+      await rejects(c.run({ ...ahpWeightsExample, ...patch }), kind, code, row, col);
+    }
+    for (const [name, patch, code, row = -1, col = -1] of ahpTopsisExceptionCases()) {
+      if (![30, 41, 51].includes(code)) continue;
+      const kind = code >= 40 && code <= 52 ? 'MATHEMATICAL_ERROR' : 'INPUT_ERROR';
+      await rejects(c.run({ ...ahpTopsisExample, ...patch }), kind, code, row, col);
+    }
     for (const wasmURL of [undefined, '', 'data:,x', 'file:///bad.wasm', 'https://invalid.example/bad.wasm']) {
       let error;
       try { client({ wasmURL }); } catch (e) { error = e; }
@@ -156,6 +170,41 @@ export async function lifecycle(wasmURL) {
       check(status(c, 'ready') === generation, `critic ${name} retired a healthy worker`);
       result(await c.run(sample));
       same(await c.run(criticExample), criticRef);
+    }
+    const ahpWeightsRef = await c.run(ahpWeightsExample);
+    check(ahpWeightsRef.status === 'Passed' && ahpWeightsRef.consistency_ratio === 0 &&
+      ahpWeightsRef.iterations === 2 &&
+      Object.keys(ahpWeightsRef).join() ===
+      'weights,lambda_max,iterations,residual,consistency_index,consistency_ratio,status',
+    'ahp weights worker result');
+    const ahpFailed = await c.run(ahpInconsistentWeightsExample);
+    check(ahpFailed.status === 'Failed' && typeof ahpFailed.consistency_ratio === 'number' &&
+      ahpFailed.consistency_ratio > 0.1, 'ahp failed diagnostics');
+    const ahpLow = await c.run({ op: 'ahp_weights', size: 2, values: [1, 2, 0.5, 1] });
+    check(ahpLow.status === 'NotApplicable' && ahpLow.consistency_ratio === null,
+      'ahp low-order missing CR');
+    for (const [name, patch, code, row = -1, col = -1] of ahpWeightsExceptionCases()) {
+      const kind = (code >= 40 && code <= 52) || [5, 6, 7, 21].includes(code)
+        ? 'MATHEMATICAL_ERROR' : 'INPUT_ERROR';
+      await rejects(c.run({ ...ahpWeightsExample, ...patch }), kind, code, row, col);
+      check(status(c, 'ready') === generation, `ahp weights ${name} retired a healthy worker`);
+      same(await c.run(ahpWeightsExample), ahpWeightsRef);
+    }
+    const ahpTopsisRef = await c.run(ahpTopsisExample);
+    check(ahpTopsisRef.ranks.join() === '2,1,2' && ahpTopsisRef.constant.join() === '0,1,0' &&
+      ahpTopsisRef.status === 'Passed' &&
+      Object.keys(ahpTopsisRef).join() ===
+      'normalized,constant,ahp_weights,lambda_max,iterations,residual,consistency_index,consistency_ratio,status,weights,d_plus,d_minus,scores,ranks',
+    'ahp topsis worker result');
+    await rejects(c.run(ahpTopsisInconsistentExample), 'MATHEMATICAL_ERROR', 52, -1, -1);
+    check(status(c, 'ready') === generation, 'ahp topsis inconsistency retired a healthy worker');
+    same(await c.run(ahpTopsisExample), ahpTopsisRef);
+    for (const [name, patch, code, row = -1, col = -1] of ahpTopsisExceptionCases()) {
+      const kind = (code >= 40 && code <= 52) || [5, 6, 7, 21].includes(code)
+        ? 'MATHEMATICAL_ERROR' : 'INPUT_ERROR';
+      await rejects(c.run({ ...ahpTopsisExample, ...patch }), kind, code, row, col);
+      check(status(c, 'ready') === generation, `ahp topsis ${name} retired a healthy worker`);
+      same(await c.run(ahpTopsisExample), ahpTopsisRef);
     }
   }
   async function blocking(kind, abort = false, request = sample, key = abort ? 'abort' : kind.toLowerCase()) {
@@ -217,6 +266,19 @@ export async function lifecycle(wasmURL) {
     result(await c.run({ ...sample, directions: [1] }), '1,0');
     result(copied);
     await mathematics(c);
+
+    const lateReference = await c.run(ahpWeightsExample);
+    const lateWorker = latest();
+    const latePending = c.run(ahpTopsisExample);
+    const lateRun = lateWorker.sent.at(-1);
+    lateWorker.dispatchEvent(new MessageEvent('message', { data: { version: 1, type: 'RESULT',
+      generation: lateRun.generation, requestId: lateRun.requestId - 1,
+      pages: c.status().pages, live: 0, result: lateReference } }));
+    status(c, 'running', 1);
+    stats.stale++;
+    const lateResult = await latePending;
+    check(lateResult.ranks.join() === '2,1,2' && lateResult.ahp_weights.length === 3,
+      'stale AHP response leaked');
 
     const previous = latest();
     const cancelled = rejects(c.run(sample), 'CANCELLED');
@@ -358,11 +420,65 @@ export async function lifecycle(wasmURL) {
     } finally {
       criticFaults.dispose();
     }
+    const ahpFaults = client();
+    try {
+      await ahpFaults.warmup();
+      const freshW = await ahpFaults.run(ahpWeightsExample);
+      const freshT = await ahpFaults.run(ahpTopsisExample);
+      const badWeights = [
+        { ...freshW, status: 'Bogus' },
+        { ...freshW, status: 'NotApplicable', consistency_ratio: 0 },
+        { ...freshW, status: 'Passed', consistency_ratio: null },
+        { ...freshW, consistency_ratio: -1 },
+        { ...freshW, iterations: 2.5 },
+        { ...freshW, iterations: 0 },
+        { ...freshW, weights: [...freshW.weights, 1] },
+        { ...freshW, lambda_max: NaN },
+        { ...freshW, weights: [1] },
+      ];
+      for (const bad of badWeights) {
+        const old = latest(), pending = ahpFaults.run(ahpWeightsExample);
+        const { generation, requestId } = old.sent.at(-1);
+        old.dispatchEvent(new MessageEvent('message', { data: { version: 1, type: 'RESULT',
+          generation, requestId, pages: ahpFaults.status().pages, live: 0, result: bad } }));
+        await rejects(pending, 'PROTOCOL_ERROR');
+        await recover(ahpFaults, old);
+      }
+      const badTopsis = [
+        { ...freshT, status: 'Failed' },
+        { ...freshT, constant: [0, 2, 0] },
+        { ...freshT, ranks: [1, 2, 7] },
+        { ...freshT, ahp_weights: NaN },
+        { ...freshT, weights: [2 / 3, 0] },
+      ];
+      for (const bad of badTopsis) {
+        const old = latest(), pending = ahpFaults.run(ahpTopsisExample);
+        const { generation, requestId } = old.sent.at(-1);
+        old.dispatchEvent(new MessageEvent('message', { data: { version: 1, type: 'RESULT',
+          generation, requestId, pages: ahpFaults.status().pages, live: 0, result: bad } }));
+        await rejects(pending, 'PROTOCOL_ERROR');
+        await recover(ahpFaults, old);
+      }
+      const worker = latest(), pending = ahpFaults.run(ahpTopsisExample);
+      const { generation, requestId } = worker.sent.at(-1);
+      worker.dispatchEvent(new MessageEvent('message', { data: { version: 1, type: 'ERROR',
+        generation, requestId, pages: ahpFaults.status().pages, live: 0,
+        error: { kind: 'UNSUPPORTED_OPERATION', message: 'Unsupported', code: 20, row: -1, col: -1 } } }));
+      await rejects(pending, 'UNSUPPORTED_OPERATION', 20, -1, -1);
+      check(ahpFaults.status().state === 'ready' && latest() === worker,
+        'unsupported AHP operation retired a healthy worker');
+      same(await ahpFaults.run(ahpTopsisExample), freshT);
+      same(await ahpFaults.run(ahpWeightsExample), freshW);
+    } finally {
+      ahpFaults.dispose();
+    }
     await blocking('CANCELLED');
     await blocking('CANCELLED', true);
     await blocking('TIMEOUT');
     await blocking('CANCELLED', false, criticExample, 'critic-cancelled');
     await blocking('TIMEOUT', false, criticExample, 'critic-timeout');
+    await blocking('CANCELLED', false, ahpTopsisExample, 'ahp-cancelled');
+    await blocking('TIMEOUT', false, ahpWeightsExample, 'ahp-timeout');
     check(workers.every(w => w.terminated === 1), 'worker leak or duplicate termination');
     return { ...stats, workers: workers.length, elapsedMs: now() - start };
   } finally {

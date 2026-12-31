@@ -30,7 +30,7 @@ The project focuses on numerical reliability, reproducibility, and practical dec
 
 ## Browser tools
 
-The [BloodModel Playground](https://snkh0111.github.io/BloodModel/playground/) runs normalization, entropy weighting and TOPSIS locally with Blood WebAssembly. It supports matrices of up to 100,000 cells, CSV and TSV export, and reproducible Blood project generation for up to 1,000 cells.
+The [BloodModel Playground](https://snkh0111.github.io/BloodModel/playground/) runs Min-Max normalization, entropy weighting, manual TOPSIS, Entropy-TOPSIS and CRITIC-TOPSIS locally with Blood WebAssembly. It supports matrices of up to 100,000 cells, CSV and TSV export of every table (including the CRITIC weight detail), and reproducible standalone Blood project generation for up to 1,000 cells. Projects for CRITIC-TOPSIS pin the public commit `e66a9698ff6374c413035d805d7ad0b71e698b60` with `rev` because the v0.2.0 tag has no CRITIC.
 
 ## In Development
 
@@ -44,7 +44,7 @@ The [BloodModel Playground](https://snkh0111.github.io/BloodModel/playground/) r
 
 [AHP and AHP-TOPSIS](docs/algorithms/ahp.md) support 1–15 criteria, eigenvector and geometric weights, consistency diagnostics and a procurement example.
 
-Native [CRITIC and CRITIC-TOPSIS](docs/algorithms/critic-design.md) include an independent reference, parity tests and benchmarks. The experimental WebAssembly binding and Browser SDK expose `critic_topsis` as additive ABI operation 7; Playground interface integration is pending.
+Native [CRITIC and CRITIC-TOPSIS](docs/algorithms/critic-design.md) include an independent reference, parity tests and benchmarks. The experimental WebAssembly binding and Browser SDK expose `critic_topsis` as additive ABI operation 7; the Playground runs CRITIC-TOPSIS, exports its CRITIC weight detail and generates standalone projects pinned to commit `e66a9698ff6374c413035d805d7ad0b71e698b60`. AHP and combined weighting remain unavailable in the Playground.
 
 Multi-source [combined weighting and combined TOPSIS](docs/algorithms/combined-weighting.md) aggregate manual, equal, entropy, CRITIC and consistency-checked AHP sources through linear convex pooling or weighted geometric pooling, with a procurement teaching example, independent high-precision comparison and benchmarks. Browser integration is pending.
 

@@ -2,7 +2,7 @@
 
 [简体中文](ahp.zh-CN.md) · [Blood source](../../packages/mcdm/ahp.blood) · [Procurement example](../../examples/ahp_procurement/main.blood)
 
-AHP and CRITIC are native features on `main`. Neither is in the v0.2.0 tag or Playground. The Analytic Hierarchy Process here compares criteria under one goal. TOPSIS then ranks alternatives measured on those criteria.
+AHP and CRITIC are native features on `main`. Neither is in the v0.2.0 tag. The Playground exposes CRITIC-TOPSIS, but not AHP. The Analytic Hierarchy Process here compares criteria under one goal. TOPSIS then ranks alternatives measured on those criteria.
 
 ## Equipment procurement
 

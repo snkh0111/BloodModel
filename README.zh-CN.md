@@ -110,15 +110,15 @@ Entropy weights [0.435815, 0.564185]  ->  A 0.564185 (#1), B 0.352908 (#3), C 0.
 
 ## AHP 设备采购示例（开发分支）
 
-在 `main` 分支运行 `blood run ahp_procurement.main`，比较性能、成本、可靠性和能耗。[AHP 与 AHP-TOPSIS 教程](docs/algorithms/ahp.zh-CN.md)介绍如何构造互反判断矩阵、比较主特征向量法与行几何平均法的权重，并在排名前排查矛盾判断。v0.2.0 标签和 Playground 均未包含 AHP 与 CRITIC。
+在 `main` 分支运行 `blood run ahp_procurement.main`，比较性能、成本、可靠性和能耗。[AHP 与 AHP-TOPSIS 教程](docs/algorithms/ahp.zh-CN.md)介绍如何构造互反判断矩阵、比较主特征向量法与行几何平均法的权重，并在排名前排查矛盾判断。v0.2.0 标签和 Playground 均未包含 AHP；CRITIC-TOPSIS 已在 Playground 提供，见下文。
 
 ## CRITIC 赋权（开发分支）
 
-使用 `main` 分支源码时，可调用 `mcdm.critic_weights(normalized)?` 或 `mcdm.critic_topsis(matrix)?`。设备案例的性能、成本权重分别为 0.489996 和 0.510004，A、B、C 得分为 0.510004、0.378120、0.489996，排序仍为 A、C、B。详见[接口、边界与复算命令](docs/algorithms/critic-design.zh-CN.md)。v0.2.0 标签和在线工作台暂不包含这些接口。
+使用 `main` 分支源码时，可调用 `mcdm.critic_weights(normalized)?` 或 `mcdm.critic_topsis(matrix)?`。设备案例的性能、成本权重分别为 0.489996 和 0.510004，A、B、C 得分为 0.510004、0.378120、0.489996，排序仍为 A、C、B。详见[接口、边界与复算命令](docs/algorithms/critic-design.zh-CN.md)。v0.2.0 标签暂不包含这些接口。在线 [Playground](https://snkh0111.github.io/BloodModel/playground/?lang=zh) 通过 WebAssembly 在本地运行 CRITIC-TOPSIS，支持导出 CRITIC 权重明细，并可生成以 `rev` 固定到公开 `main` 提交 `e66a9698ff6374c413035d805d7ad0b71e698b60` 的独立 Blood 工程用于复算。
 
 ## 组合赋权（开发分支）
 
-使用 `main` 分支源码时，可通过 `mcdm.combine_weights_linear`、`mcdm.combine_weights_geometric`、`mcdm.combine_weights_alpha` 或 `mcdm.combined_topsis` 聚合手动、等权、熵权、CRITIC 以及通过一致性检查的 AHP 权重来源。运行 `blood run combined_procurement.main` 查看四设备 AHP + Entropy + CRITIC 组合教学案例。详见[组合赋权公式、零权重规则、错误类型与复算命令](docs/algorithms/combined-weighting.zh-CN.md)。组合赋权、AHP 与 CRITIC 均为 `main` 分支能力；v0.2.0 标签和在线工作台暂不包含这些接口。
+使用 `main` 分支源码时，可通过 `mcdm.combine_weights_linear`、`mcdm.combine_weights_geometric`、`mcdm.combine_weights_alpha` 或 `mcdm.combined_topsis` 聚合手动、等权、熵权、CRITIC 以及通过一致性检查的 AHP 权重来源。运行 `blood run combined_procurement.main` 查看四设备 AHP + Entropy + CRITIC 组合教学案例。详见[组合赋权公式、零权重规则、错误类型与复算命令](docs/algorithms/combined-weighting.zh-CN.md)。组合赋权与 AHP 均为 `main` 分支能力；v0.2.0 标签和在线工作台暂不包含这些接口。CRITIC-TOPSIS 本身已可在在线工作台使用。
 
 ## 应用案例
 

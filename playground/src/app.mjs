@@ -1,4 +1,5 @@
 import { setupOutput } from './output.mjs';
+import { CRITIC_REV } from './generate.mjs';
 import { openImport } from './import.mjs';
 import { renderAnalysis } from './analysis.mjs';
 import { drawMap, heatCell, readPalette } from './charts.mjs';
@@ -397,7 +398,7 @@ function renderNotes() {
   const critic = op === 'critic_topsis';
   $('method-note').textContent = t(`${op}Note`);
   $('output-note').hidden = !(critic && result);
-  if (critic && result) $('output-note').textContent = t('criticCodeNote');
+  if (critic && result) $('output-note').textContent = t('criticCodeNote').replace('{rev}', CRITIC_REV);
   // The thumb bar repeats the headline only when the result is off screen; the
   // state pill already reports every other condition.
   const quick = $('quick-result');

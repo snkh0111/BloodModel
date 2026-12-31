@@ -1,5 +1,5 @@
 import { tableIds, csv, tsv } from './export.mjs';
-import { generate, MAX_CELLS } from './generate.mjs';
+import { CRITIC_REV, generate, MAX_CELLS } from './generate.mjs';
 
 const $ = id => document.getElementById(id);
 
@@ -18,6 +18,9 @@ export function setupOutput(t) {
   const dialog = $('output'), table = $('table-kind'), fallback = $('copy-fallback');
   const files = { 'show-main': 'main.blood', 'show-package': 'package.blood', 'show-readme': 'README.md' };
   let current, program, file, revision = 0;
+  // A stale snapshot, a closed dialog or a failed run never leaves a download
+  // target behind: both handlers require the live dialog and its own payload.
+  const live = () => Boolean(current) && dialog.open;
   const filename = () => `bloodmodel-${current.input.op}-${table.value}.csv`;
 
   function resetCopy() {
@@ -51,16 +54,12 @@ export function setupOutput(t) {
   function open(code) {
     if (!current) return;
     const { input, version, compiler, abi } = current;
-    // v0.2.0 has no mcdm.critic_topsis, so a generated project could not
-    // reproduce a CRITIC run. Refuse instead of emitting entropy-shaped code.
     const critic = input.op === 'critic_topsis';
-    if (code && critic) return;
     const limited = code && input.rows * input.cols > MAX_CELLS;
     $('output-title').textContent = t(code ? 'generateCode' : 'exportResults');
-    $('scope').textContent = `${t(input.op)} · ${input.rows} ${t('rows')} × ${input.cols} ${t('cols')} · BloodModel v${version} / Blood ${compiler} / ABI ${abi}`;
+    const model = critic ? `commit ${CRITIC_REV.slice(0, 12)}` : `v${version}`;
+    $('scope').textContent = `${t(input.op)} · ${input.rows} ${t('rows')} × ${input.cols} ${t('cols')} · BloodModel ${model} / Blood ${compiler} / ABI ${abi}`;
     $('table-panel').hidden = code;
-    $('critic-note').hidden = code || !critic;
-    if (!code && critic) $('critic-note').textContent = t('criticExportNote');
     $('code-panel').hidden = !code || limited;
     $('code-limit').hidden = !limited;
     if (limited) {
@@ -70,8 +69,12 @@ export function setupOutput(t) {
       selectFile('show-main');
     } else {
       const ids = tableIds(current);
-      table.replaceChildren(...ids.map(id => new Option(
-        t(id === 'weights' && current.result.entropy ? 'entropyTable' : `${id}Table`), id)));
+      const label = id => {
+        if (id !== 'weights') return `${id}Table`;
+        if (current.result.entropy) return 'entropyTable';
+        return critic ? 'criticTable' : 'weightsTable';
+      };
+      table.replaceChildren(...ids.map(id => new Option(t(label(id)), id)));
       table.value = ids.at(-1);
       table.onchange();
     }
@@ -89,18 +92,28 @@ export function setupOutput(t) {
   };
   table.onchange = () => {
     resetCopy();
-    $('filename').textContent = filename();
+    $('filename').textContent = current && table.value ? filename() : '';
   };
   for (const key of Object.keys(files)) $(key).onclick = () => selectFile(key);
-  $('download-csv').onclick = () => download(filename(), csv(current, table.value), 'text/csv');
-  $('copy-table').onclick = () => copy(tsv(current, table.value));
-  $('download-code').onclick = () => download(file, program[file]);
-  $('copy-code').onclick = () => copy(program[file]);
+  $('download-csv').onclick = () => {
+    if (!live() || !table.value) return;
+    download(filename(), csv(current, table.value), 'text/csv');
+  };
+  $('copy-table').onclick = () => {
+    if (!live() || !table.value) return;
+    copy(tsv(current, table.value));
+  };
+  $('download-code').onclick = () => {
+    if (!live() || !program || !file) return;
+    download(file, program[file]);
+  };
+  $('copy-code').onclick = () => {
+    if (!live() || !program || !file) return;
+    copy(program[file]);
+  };
   return snapshot => {
     if (snapshot !== current && dialog.open) dialog.close();
     current = snapshot;
-    const critic = current?.input.op === 'critic_topsis';
-    $('export-results').disabled = !current;
-    $('generate-code').disabled = !current || critic;
+    $('export-results').disabled = $('generate-code').disabled = !current;
   };
 }

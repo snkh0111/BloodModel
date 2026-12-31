@@ -2,7 +2,7 @@
 
 [简体中文](critic-design.zh-CN.md) · [Reference](../../validation/critic_reference.py) · [Tests](../../validation/test_critic_reference.py)
 
-Available on the development branch in [critic.blood](../../packages/mcdm/critic.blood). The v0.2.0 release and Playground do not expose CRITIC.
+Available on the development branch in [critic.blood](../../packages/mcdm/critic.blood). The v0.2.0 release tag does not include CRITIC. The [Playground](../../playground/README.md) runs CRITIC-TOPSIS through WebAssembly and can generate a standalone project pinned to commit `e66a9698ff6374c413035d805d7ad0b71e698b60` with `rev` for reproduction.
 
 ## Definition
 

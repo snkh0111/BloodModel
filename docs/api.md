@@ -31,7 +31,7 @@ Pure native Blood package (`packages/mcdm`) with zero external runtime dependenc
 
 ### Additional native functions on main
 
-These APIs are outside the v0.2.0 tag. Of these, `critic_topsis` is also exposed by the experimental WebAssembly ABI as additive operation 7 and by the experimental Browser SDK (see `bindings/wasm/README.md` and `bindings/wasm/browser/README.md`); the Playground interface does not yet integrate CRITIC.
+These APIs are outside the v0.2.0 tag. Of these, `critic_topsis` is also exposed by the experimental WebAssembly ABI as additive operation 7, by the experimental Browser SDK (see `bindings/wasm/README.md` and `bindings/wasm/browser/README.md`) and by the [Playground](../playground/README.md), which exports its CRITIC weight detail and generates standalone projects pinned to commit `e66a9698ff6374c413035d805d7ad0b71e698b60` with `rev`. AHP and combined weighting are not available in the Playground.
 
 | Function | Signature | Notes |
 |---|---|---|

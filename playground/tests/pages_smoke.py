@@ -63,8 +63,14 @@ def exercise(page, url, assets):
     assert len(weights) == 2 and all(
         math.isclose(a, b, rel_tol=1e-13)
         for a, b in zip(weights, (0.48999599679679645, 0.5100040032032036))), weights
-    assert page.locator('#generate-code').is_disabled()
+    assert page.locator('#generate-code').is_enabled()
     assert page.locator('#export-results').is_enabled()
+    page.locator('#generate-code').click()
+    source = page.locator('#source').text_content()
+    assert 'mcdm.critic_topsis(matrix)?' in source
+    page.locator('#show-package').click()
+    assert 'rev: "e66a9698ff6374c413035d805d7ad0b71e698b60"' in page.locator('#source').text_content()
+    page.locator('#close-output').click()
     assert not errors, errors
     for address in assets:
         if address.endswith('.mjs'):

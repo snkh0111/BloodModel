@@ -110,15 +110,15 @@ For full `package.blood` setup, Blood `0.0.23` `.Path` limitations, error handli
 
 ## AHP procurement example (development branch)
 
-Run `blood run ahp_procurement.main` on `main` to compare performance, cost, reliability and energy use. [AHP and AHP-TOPSIS](docs/algorithms/ahp.md) show how to construct reciprocal judgments, compare eigenvector and geometric weights, and review inconsistent preferences before ranking. AHP and CRITIC are absent from the v0.2.0 tag and Playground.
+Run `blood run ahp_procurement.main` on `main` to compare performance, cost, reliability and energy use. [AHP and AHP-TOPSIS](docs/algorithms/ahp.md) show how to construct reciprocal judgments, compare eigenvector and geometric weights, and review inconsistent preferences before ranking. AHP is not in the v0.2.0 tag or Playground; CRITIC-TOPSIS is in the Playground, as described below.
 
 ## CRITIC weighting (development branch)
 
-With a checkout of `main`, call `mcdm.critic_weights(normalized)?` or `mcdm.critic_topsis(matrix)?`. For the equipment case, CRITIC gives performance and cost weights of 0.489996 and 0.510004. Scores in A/B/C order are 0.510004, 0.378120 and 0.489996. The order remains A, C, B. See the [API, edge cases and verification commands](docs/algorithms/critic-design.md). The v0.2.0 tag and browser interface do not include these functions.
+With a checkout of `main`, call `mcdm.critic_weights(normalized)?` or `mcdm.critic_topsis(matrix)?`. For the equipment case, CRITIC gives performance and cost weights of 0.489996 and 0.510004. Scores in A/B/C order are 0.510004, 0.378120 and 0.489996. The order remains A, C, B. See the [API, edge cases and verification commands](docs/algorithms/critic-design.md). The v0.2.0 tag does not include these functions. The [Playground](https://snkh0111.github.io/BloodModel/playground/) runs CRITIC-TOPSIS locally through WebAssembly, exports its CRITIC weight detail, and generates a standalone Blood project pinned to the public `main` commit `e66a9698ff6374c413035d805d7ad0b71e698b60` with `rev` for reproduction.
 
 ## Combined weighting (development branch)
 
-With a checkout of `main`, aggregate manual, equal, entropy, CRITIC and consistency-checked AHP weight sources with `mcdm.combine_weights_linear`, `mcdm.combine_weights_geometric`, `mcdm.combine_weights_alpha` or `mcdm.combined_topsis`. Run `blood run combined_procurement.main` for the four-device AHP + Entropy + CRITIC teaching case. See [combined weighting formulas, zero-weight rules, error types and verification commands](docs/algorithms/combined-weighting.md). Combined weighting, AHP and CRITIC are `main` capabilities; the v0.2.0 tag and Playground do not include them.
+With a checkout of `main`, aggregate manual, equal, entropy, CRITIC and consistency-checked AHP weight sources with `mcdm.combine_weights_linear`, `mcdm.combine_weights_geometric`, `mcdm.combine_weights_alpha` or `mcdm.combined_topsis`. Run `blood run combined_procurement.main` for the four-device AHP + Entropy + CRITIC teaching case. See [combined weighting formulas, zero-weight rules, error types and verification commands](docs/algorithms/combined-weighting.md). Combined weighting and AHP are `main` capabilities; the v0.2.0 tag and Playground do not include them. CRITIC-TOPSIS itself is available in the Playground.
 
 ## Examples
 

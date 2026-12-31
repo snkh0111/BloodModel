@@ -2,7 +2,7 @@
 
 [English](ahp.md) · [Blood 源码](../../packages/mcdm/ahp.blood) · [采购示例](../../examples/ahp_procurement/main.blood)
 
-AHP 和 CRITIC 均为 `main` 分支的原生能力，v0.2.0 标签和 Playground 尚未包含。这里用层次分析法（AHP）比较同一目标下各指标的重要性，再用 TOPSIS 根据各方案的实测指标排名。
+AHP 和 CRITIC 均为 `main` 分支的原生能力，v0.2.0 标签尚未包含。Playground 已提供 CRITIC-TOPSIS，但不提供 AHP。这里用层次分析法（AHP）比较同一目标下各指标的重要性，再用 TOPSIS 根据各方案的实测指标排名。
 
 ## 设备采购
 

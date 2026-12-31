@@ -307,7 +307,6 @@ footer small { display: flex; align-items: center; gap: 6px; color: var(--faint)
 #import-dialog .heading h2 svg, #output .heading h2 svg { display: none; }
 #output p { color: var(--muted); margin: 0 0 14px; line-height: 1.6; font-size: 13px; }
 #output #copy-status { color: var(--signal); margin-bottom: 0; }
-#output #critic-note { color: var(--blood); }
 #table-kind, #copy-fallback { width: 100%; margin: 6px 0 12px; }
 #source, #copy-fallback, #filename { font: 12.5px/1.6 var(--mono); }
 #filename { color: var(--muted); margin: 0 0 12px; }

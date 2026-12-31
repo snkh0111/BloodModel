@@ -30,7 +30,16 @@ CASES = {
                                  ['1e-323', '1e+280', '-1e+280', '1e-15']], [0, 1, 0, 1], []),
     'limit': ('entropy_topsis', [[(r * 11 + c * 3) % 37 - 18 for c in range(10)]
                                  for r in range(100)], [0, 1] * 5, []),
+    'critic-device': ('critic_topsis', EQUIPMENT, [0, 1], []),
+    'critic-constant': ('critic_topsis', [[5, 1, 3], [5, 2, 1], [5, 7, 2]], [0, 0, 1], []),
+    'critic-cloud': ('critic_topsis', [[8, 32, 121, 45], [16, 64, 178, 38], [4, 16, 66, 60],
+                                        [32, 128, 341, 30], [12, 48, 149, 52]], [0, 0, 1, 1], []),
+    'critic-limit': ('critic_topsis', [[(r * 11 + c * 3) % 37 - 18 for c in range(10)]
+                                        for r in range(100)], [0, 1] * 5, []),
 }
+CRITIC_REV = 'e66a9698ff6374c413035d805d7ad0b71e698b60'
+CRITIC_FIELDS = ['normalized', 'constant', 'sigma', 'conflict', 'information', 'critic_weights',
+                 'weights', 'd_plus', 'd_minus', 'scores', 'ranks']
 GENERATE = """
 import { readFileSync } from 'node:fs';
 import { generate } from './playground/src/generate.mjs';
@@ -47,6 +56,7 @@ REFERENCE = """async ({model, op}) => {
 
 
 def native(data):
+    op = data['op']
     # Compile only local generator output, never browser-supplied code.
     generated = subprocess.run(['node', '--input-type=module', '-e', GENERATE], cwd=ROOT,
                                input=json.dumps(data), encoding='utf-8', stdout=subprocess.PIPE, check=True)
@@ -62,21 +72,29 @@ def native(data):
                                  stdout=subprocess.PIPE, encoding='utf-8', timeout=180)
             if command == 'pkg lock':
                 lock = (folder / 'package.lock').read_text(encoding='utf-8')
-                assert 'ref: "refs/tags/v0.2.0"' in lock and 'path: "packages/mcdm"' in lock
-                assert 'commit: "e50eb1d342b4f04104dd5a31c28002d33af5f588"' in lock
+                assert 'path: "packages/mcdm"' in lock
+                if op == 'critic_topsis':
+                    assert f'commit: "{CRITIC_REV}"' in lock and 'ref:' not in lock, lock
+                else:
+                    assert 'ref: "refs/tags/v0.2.0"' in lock
+                    assert 'commit: "e50eb1d342b4f04104dd5a31c28002d33af5f588"' in lock
     fields = {}
     for line in run.stdout.splitlines():
         field, index, decimal, *bits = line.split()
         values = fields.setdefault(field, [])
         assert int(index) == len(values) + 1, line
-        if field == 'ranks':
-            assert not bits
+        if field in ('ranks', 'constant'):
+            assert not bits, line
             value = int(decimal)
+            if field == 'constant':
+                assert value in (0, 1), line
         else:
             word, = bits
             value, = struct.unpack('>d', int(word).to_bytes(8, 'big'))
             assert math.isfinite(value) and float(decimal) == value, line
         values.append(value)
+    if op == 'critic_topsis':
+        assert list(fields) == CRITIC_FIELDS, list(fields)
     return fields
 
 
@@ -88,7 +106,7 @@ def compare(actual, reference):
         maxima[key] = 0
         for i, (value, ref) in enumerate(zip(actual[key], expected)):
             error = abs(value - ref)
-            limit = 0 if key == 'ranks' else 1e-12 + 1e-10 * abs(ref)
+            limit = 0 if key in ('ranks', 'constant') else 1e-12 + 1e-10 * abs(ref)
             assert math.isfinite(ref) and error <= limit, (key, i, value, ref, limit)
             maxima[key] = max(maxima[key], error)
     return maxima
@@ -104,7 +122,7 @@ def main():
         parser.error('Assertions are required')
     version = subprocess.check_output(['blood', '--version'], encoding='utf-8').strip()
     assert version.startswith('blood 0.0.23 '), version
-    print(version, 'v0.2.0 e50eb1d342b4 | pkg lock, check, lint, build, run', flush=True)
+    print(version, f'v0.2.0 e50eb1d342b4 | CRITIC rev {CRITIC_REV[:12]} | pkg lock, check, lint, build, run', flush=True)
     with sync_playwright() as pw:
         try:
             browser = pw.chromium.launch()
@@ -122,6 +140,11 @@ def main():
             maxima = compare(result, reference)
             if name == 'default':
                 assert result['ranks'] == [1, 3, 2]
+            if name == 'critic-device':
+                assert result['ranks'] == [1, 3, 2]
+                assert [round(x, 12) for x in result['critic_weights']] == [0.489995996797, 0.510004003203]
+            if name == 'critic-constant':
+                assert result['constant'] == [1, 0, 0] and result['ranks'] == [3, 2, 1]
             if name == 'manual':
                 manual = result
             if name == 'scaled':

@@ -72,7 +72,7 @@ def table(page, op, kind, fallback):
     return rows
 
 
-def code(page, fallback, main_only=False):
+def code(page, fallback, main_only=False, critic=False):
     el = page.locator
     el('#generate-code').click()
     expect(el('#output')).to_be_visible()
@@ -81,7 +81,11 @@ def code(page, fallback, main_only=False):
         source = el('#source').text_content()
         assert source.strip() and PRIVATE not in source, filename
         if tab == 'package':
-            assert 'v0.2.0' in source and 'packages/mcdm' in source
+            assert 'packages/mcdm' in source
+            if critic:
+                assert 'rev: "e66a9698ff6374c413035d805d7ad0b71e698b60"' in source and 'tag:' not in source
+            else:
+                assert 'v0.2.0' in source and 'rev:' not in source
         elif tab == 'readme':
             assert 'blood run' in source and 'blood check' in source
         data = download(page, '#download-code', filename)
@@ -104,7 +108,7 @@ def algorithms(page, fallback):
     el('#col-1').fill('价格,"元"')
     el('#cell-0-0').fill('-12.375')
     el('#cell-1-0').fill('7.6543e1')
-    for op, count in [('normalize', 2), ('entropy_weights', 3), ('topsis', 5), ('entropy_topsis', 5)]:
+    for op, count in [('normalize', 2), ('entropy_weights', 3), ('topsis', 5), ('entropy_topsis', 5), ('critic_topsis', 5)]:
         el('#method').select_option(op)
         state(page, 'DIRTY')
         entries(page, False)
@@ -113,10 +117,20 @@ def algorithms(page, fallback):
         el('#export-results').click()
         options = el('#table-kind option:enabled').evaluate_all('opts => opts.map(o => o.value)')
         assert sorted(options) == sorted(TABLES[:count]), (op, options)
+        weights_rows = None
         for kind in TABLES[:count]:
             header, *rows = table(page, op, kind, fallback)
             assert [r[0] for r in rows] == (['1', '2'] if kind == 'weights' else ['1', '2', '3'])
             if kind == 'weights':
+                if op == 'critic_topsis':
+                    assert header == ['CriterionIndex', 'Criterion', 'Direction', 'Constant', 'Sigma', 'Conflict',
+                                      'Information', 'CriticWeight', 'EffectiveWeight'], header
+                    # Names keep the same quoting and formula guards as every other table.
+                    assert [r[1] for r in rows] == ["'@指标", '价格,"元"'], rows
+                    assert [r[2] for r in rows] == ['Benefit', 'Cost']
+                    assert [r[3] for r in rows] == ['0', '0']
+                    weights_rows = rows
+                    continue
                 middle = 'ManualWeight' if op == 'topsis' else 'Entropy'
                 assert header == ['CriterionIndex', 'Criterion', 'Direction', middle, 'EffectiveWeight'], header
                 assert [r[2] for r in rows] == ['Benefit', 'Cost']
@@ -144,14 +158,29 @@ def algorithms(page, fallback):
                         assert r[-1] == node.get_attribute('data-rank')
                         assert float(r[-2]) == float(node.get_attribute('data-score'))
         close(page)
-        main = code(page, fallback, main_only=op != 'entropy_topsis')
+        if op == 'critic_topsis':
+            # The exported CRITIC columns are the same returned numbers the detail table shows.
+            el('#tab-weights').click()
+            detail = el('#details tbody tr').evaluate_all(
+                'rows => rows.map(r => [...r.cells].slice(2).map(c => c.dataset.value))')
+            assert [r[4:] for r in weights_rows] == detail, (weights_rows, detail)
+            for column in (7, 8):
+                assert math.isclose(sum(float(r[column]) for r in weights_rows), 1, rel_tol=1e-14)
+        main = code(page, fallback, main_only=op not in ('entropy_topsis', 'critic_topsis'),
+                    critic=op == 'critic_topsis')
         compact = ' '.join(main.split())
         assert f'mcdm.{op}(' in compact and 'rows: 3, cols: 2' in compact
         assert 'directions: [.Benefit, .Cost]' in compact
         assert 'values: [ -12.375, 100.0, 76.543, 130.0, 90.0, 140.0 ]' in compact
         if op == 'topsis':
             assert 'mcdm.topsis(normalized, [3.0, 2.0])' in main
+        if op == 'critic_topsis':
+            assert 'mcdm.critic_topsis(matrix)?' in main
+            assert 'result.critic.weights' in main and 'entropy' not in main
         print(op, count, 'CSV/TSV tables and code OK', flush=True)
+    # Leave the default method for the tests that follow.
+    el('#method').select_option('entropy_topsis')
+    calculate(page)
 
 
 def large(page, fallback):
@@ -173,6 +202,46 @@ def large(page, fallback):
         assert len(rows) == count + 1 and rows[-1][0] == str(count), kind
     close(page)
     print('1000x100 CSV and TSV including off-page data OK', flush=True)
+
+
+def stale(page):
+    el = page.locator
+    downloads = []
+    page.on('download', lambda item: downloads.append(item.suggested_filename))
+    el('#export-results').click()
+    expect(el('#output')).to_be_visible()
+    el('#table-kind').select_option('weights')
+    # Editing while the export dialog is open invalidates the verified result.
+    el('#cell-0-0').evaluate("c => { c.value = '-12'; c.dispatchEvent(new Event('input', {bubbles: true})); }")
+    state(page, 'DIRTY')
+    expect(el('#output')).not_to_be_visible()
+    entries(page, False)
+    for button in ('#download-csv', '#copy-table', '#download-code', '#copy-code'):
+        el(button).evaluate('b => b.click()')
+    page.wait_for_timeout(300)
+    assert not downloads, downloads
+    # A failed run also leaves nothing downloadable.
+    el('#cell-0-0').fill('')
+    calculate(page, 'ERROR')
+    entries(page, False)
+    for button in ('#download-csv', '#copy-code'):
+        el(button).evaluate('b => b.click()')
+    page.wait_for_timeout(200)
+    assert not downloads, downloads
+    # Switching method while a generated project is open drops that program.
+    el('#reset').click()
+    calculate(page)
+    el('#generate-code').click()
+    expect(el('#code-panel')).to_be_visible()
+    el('#method').evaluate("s => { s.value = 'topsis'; s.dispatchEvent(new Event('change', {bubbles: true})); }")
+    state(page, 'DIRTY')
+    expect(el('#output')).not_to_be_visible()
+    entries(page, False)
+    for button in ('#download-code', '#copy-code'):
+        el(button).evaluate('b => b.click()')
+    page.wait_for_timeout(200)
+    assert not downloads, downloads
+    print('Invalidation, failure and method switch leave no downloadable result', flush=True)
 
 
 def capture(page, shots, name):
@@ -300,6 +369,7 @@ def run(browser, url, chromium, shots):
         deny_clipboard(page)
     algorithms(page, not chromium)
     large(page, not chromium)
+    stale(page)
     if chromium:
         deny_clipboard(page)
         el('#reset').click()

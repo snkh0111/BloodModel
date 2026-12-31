@@ -2,7 +2,7 @@
 
 [English](critic-design.md) · [参考程序](../../validation/critic_reference.py) · [测试](../../validation/test_critic_reference.py)
 
-[原生实现](../../packages/mcdm/critic.blood)已在开发分支提供。v0.2.0 和在线工作台暂不提供 CRITIC。
+[原生实现](../../packages/mcdm/critic.blood)已在开发分支提供。v0.2.0 发布标签暂不包含 CRITIC。在线 [Playground](../../playground/README.md) 已通过 WebAssembly 运行 CRITIC-TOPSIS，并可生成以 `rev` 固定到提交 `e66a9698ff6374c413035d805d7ad0b71e698b60` 的独立工程用于复算。
 
 ## 数学定义
 

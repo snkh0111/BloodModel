@@ -76,19 +76,93 @@ def verified_case(page):
     assert close_enough(numbers(page, '#details td[data-value]', 'value'), CRITIC_DISTANCES)
 
 
+CRITIC_TABLE = (
+    ['CriterionIndex', 'Criterion', 'Direction', 'Constant', 'Sigma', 'Conflict', 'Information',
+     'CriticWeight', 'EffectiveWeight'],
+    ['1', 'Performance', 'Benefit', '0', '0.4082482904638631', '1.9607689228305225',
+     '0.8004805607402311', '0.48999599679679645', '0.4899959967967964'],
+    ['2', 'Cost', 'Cost', '0', '0.42491829279939874', '1.9607689228305225',
+     '0.8331665832632617', '0.5100040032032036', '0.5100040032032036'],
+)
+
+
 def gating(page):
     el = page.locator
     expect(el('#export-results')).to_be_enabled()
-    expect(el('#generate-code')).to_be_disabled()
+    expect(el('#generate-code')).to_be_enabled()
     expect(el('#output-note')).to_be_visible()
+    expect(el('#output-note')).to_contain_text('e66a9698ff6374c413035d805d7ad0b71e698b60')
     el('#export-results').click()
     expect(el('#output')).to_be_visible()
     assert el('#table-kind option').evaluate_all('o => o.map(x => x.value)') == [
-        'original', 'normalized', 'distances', 'ranking']
-    expect(el('#critic-note')).to_be_visible()
-    expect(el('#code-panel')).not_to_be_visible()
+        'original', 'normalized', 'weights', 'distances', 'ranking']
+    assert el('#table-kind option:checked').inner_text() == 'Distances, scores and ranks'
+    expect(el('#critic-note')).to_have_count(0)
+    el('#table-kind').select_option('weights')
+    assert el('#table-kind option:checked').inner_text() == 'CRITIC weights detail'
+    expect(el('#filename')).to_have_text('bloodmodel-critic_topsis-weights.csv')
+    with page.expect_download() as event:
+        el('#download-csv').click()
+    item = event.value
+    assert item.suggested_filename == 'bloodmodel-critic_topsis-weights.csv'
+    raw = Path(item.path()).read_bytes()
+    assert raw.startswith(b'\xef\xbb\xbf')
+    assert raw.decode('utf-8-sig').split('\r\n') == [','.join(CRITIC_TABLE[0]), *[','.join(r) for r in CRITIC_TABLE[1:]]]
+    el('#copy-table').click()
+    page.wait_for_timeout(300)
+    area = el('#copy-fallback')
+    if area.is_visible():
+        copied = area.input_value()
+    else:
+        expect(el('#copy-status')).to_have_text('Copied to clipboard.')
+        copied = None
+    if copied is not None:
+        assert copied == '\n'.join('\t'.join(r) for r in CRITIC_TABLE), copied
     el('#close-output').click()
     expect(el('#output')).not_to_be_visible()
+    el('#generate-code').click()
+    expect(el('#output')).to_be_visible()
+    expect(el('#code-panel')).to_be_visible()
+    expect(el('#table-panel')).not_to_be_visible()
+    main = el('#source').text_content()
+    assert 'mcdm.critic_topsis(matrix)?' in main and 'entropy' not in main
+    assert 'rows: 3, cols: 2' in ' '.join(main.split())
+    el('#show-package').click()
+    package = el('#source').text_content()
+    assert 'rev: "e66a9698ff6374c413035d805d7ad0b71e698b60"' in package
+    assert 'tag:' not in package and 'packages/mcdm' in package
+    with page.expect_download() as event:
+        el('#download-code').click()
+    assert event.value.suggested_filename == 'package.blood'
+    assert event.value.path().read_bytes().decode('utf-8').replace('\r\n', '\n') == package
+    el('#show-readme').click()
+    readme = el('#source').text_content()
+    assert 'blood pkg lock' in readme and 'blood build' in readme and 'rev' in readme
+    assert 'v0.2.0 tag does not' in ' '.join(readme.split())
+    el('#close-output').click()
+    expect(el('#output')).not_to_be_visible()
+
+
+def stale_download(page):
+    el = page.locator
+    downloads = []
+    page.on('download', lambda item: downloads.append(item.suggested_filename))
+    el('#export-results').click()
+    expect(el('#output')).to_be_visible()
+    el('#table-kind').select_option('weights')
+    # Editing while the export dialog is open invalidates the verified result.
+    el('#cell-0-0').evaluate("c => { c.value = '61'; c.dispatchEvent(new Event('input', {bubbles: true})); }")
+    state(page, 'DIRTY')
+    expect(el('#output')).not_to_be_visible()
+    expect(el('#export-results')).to_be_disabled()
+    expect(el('#generate-code')).to_be_disabled()
+    for button in ('#download-csv', '#copy-table', '#download-code', '#copy-code'):
+        el(button).evaluate('b => b.click()')
+    page.wait_for_timeout(300)
+    assert not downloads, downloads
+    el('#cell-0-0').fill('60')
+    calculate(page)
+    ranks(page, [1, 3, 2])
 
 
 def errors_and_recovery(page):
@@ -142,7 +216,7 @@ def switching_keeps_data(page):
     calculate(page)
     ranks(page, [1, 3, 2])
     assert close_enough(numbers(page, '[data-weight]', 'weight'), CRITIC_WEIGHTS)
-    expect(el('#generate-code')).to_be_disabled()
+    expect(el('#generate-code')).to_be_enabled()
     # Switching the method while a run is in flight must leave no stale result.
     el('#calculate').click()
     el('#method').select_option('entropy_topsis')
@@ -153,6 +227,34 @@ def switching_keeps_data(page):
     el('#method').select_option('critic_topsis')
     calculate(page)
     ranks(page, [1, 3, 2])
+
+
+def large_critic(page):
+    el = page.locator
+    # 10,000 cells: above the 1,000-cell generation limit, within the 100,000 limit.
+    rows = ['\t'.join(str((r * 7 + c * 3) % 23) for c in range(10)) for r in range(1000)]
+    import_matrix(page, '\n'.join(rows))
+    el('#method').select_option('critic_topsis')
+    state(page, 'DIRTY')
+    calculate(page)
+    el('#export-results').click()
+    expect(el('#output')).to_be_visible()
+    assert el('#table-kind option').evaluate_all('o => o.map(x => x.value)') == [
+        'original', 'normalized', 'weights', 'distances', 'ranking']
+    el('#table-kind').select_option('weights')
+    expect(el('#filename')).to_have_text('bloodmodel-critic_topsis-weights.csv')
+    with page.expect_download() as event:
+        el('#download-csv').click()
+    lines = Path(event.value.path()).read_bytes().decode('utf-8-sig').split('\r\n')
+    assert lines[0] == ','.join(CRITIC_TABLE[0]) and len(lines) == 11, (lines[0], len(lines))
+    el('#close-output').click()
+    el('#generate-code').click()
+    expect(el('#output')).to_be_visible()
+    expect(el('#code-limit')).to_be_visible()
+    expect(el('#code-panel')).not_to_be_visible()
+    expect(el('#download-code')).not_to_be_visible()
+    el('#close-output').click()
+    expect(el('#output')).not_to_be_visible()
 
 
 def capture(page, shots, name):
@@ -186,8 +288,10 @@ def run(browser, url, shots):
         page.set_viewport_size({'width': 1440, 'height': 900})
     errors_and_recovery(page)
     switching_keeps_data(page)
+    stale_download(page)
+    large_critic(page)
     assert not errors, errors
-    print('CRITIC verified case, gating, errors, recovery and switching OK', flush=True)
+    print('CRITIC verified case, gating, exports, code, errors, recovery, switching, stale downloads and large tables OK', flush=True)
     context.close()
 
 

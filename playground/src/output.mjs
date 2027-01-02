@@ -52,7 +52,9 @@ export function setupOutput(t) {
     $('download-code').textContent = `${t('saveFile')} ${file}`;
   }
   function open(code) {
-    if (!current) return;
+    // AHP export and project generation belong to a later stage: no dialog, no
+    // download target and no clipboard payload may exist for that operation.
+    if (!current || current.input.op === 'ahp_topsis') return;
     const { input, version, compiler, abi } = current;
     const critic = input.op === 'critic_topsis';
     const limited = code && input.rows * input.cols > MAX_CELLS;
@@ -114,6 +116,7 @@ export function setupOutput(t) {
   return snapshot => {
     if (snapshot !== current && dialog.open) dialog.close();
     current = snapshot;
-    $('export-results').disabled = $('generate-code').disabled = !current;
+    const blocked = !current || current.input.op === 'ahp_topsis';
+    $('export-results').disabled = $('generate-code').disabled = blocked;
   };
 }

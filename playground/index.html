@@ -32,6 +32,28 @@
 </div>
 
 <main>
+  <section id="ahp" hidden aria-labelledby="ahp-title">
+    <div class="heading">
+      <h2 id="ahp-title" data-icon="scale" data-t="ahpTitle"></h2>
+      <small id="ahp-progress" role="status"></small>
+      <span class="spacer"></span>
+      <div class="ahp-modes" role="group" aria-labelledby="ahp-title">
+        <button id="ahp-mode-pairs" data-t="ahpModePairs"></button>
+        <button id="ahp-mode-matrix" data-t="ahpModeMatrix"></button>
+      </div>
+    </div>
+    <p id="ahp-meaning" class="hint"></p>
+    <div id="ahp-consistency" role="status"></div>
+    <div id="ahp-nav" class="ahp-nav"></div>
+    <div id="ahp-matrix" class="scroll" hidden></div>
+    <div id="ahp-editor"></div>
+    <div class="tools ahp-tools">
+      <button id="ahp-fill" data-t="ahpFill"></button>
+      <button id="ahp-clear" data-t="ahpClearAll"></button>
+    </div>
+    <p id="ahp-note" class="hint" hidden></p>
+  </section>
+
   <div class="workspace">
     <section class="editor">
       <div class="heading"><h2 data-icon="grid" data-t="matrix"></h2><small id="size"></small>

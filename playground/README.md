@@ -6,9 +6,9 @@ No installation or account is required. GitHub Pages serves static files. A Web 
 
 The Pages build passes the standalone `BloodModel/playground` directory to both `site/build.py` and `site/audit_dist.py` with `--playground-dir`. The published HTML points to a shared content digest directory for styles, modules, the Worker and WASM. Reload to pick up a new build. Save any results first.
 
-Edit a decision matrix, choose criterion directions and run Min-Max normalization, entropy weighting, manual TOPSIS, Entropy-TOPSIS or CRITIC-TOPSIS. The first calculation runs automatically. Edits invalidate the result; choose **Calculate** to run again. Cancel stops the Worker. A later calculation starts it again. Results are not recovered after a reload.
+Edit a decision matrix, choose criterion directions and run Min-Max normalization, entropy weighting, manual TOPSIS, Entropy-TOPSIS, CRITIC-TOPSIS or AHP-TOPSIS. The first calculation runs automatically. Edits invalidate the result; choose **Calculate** to run again. Cancel stops the Worker. A later calculation starts it again. Results are not recovered after a reload.
 
-Switching the method keeps the matrix, names, directions and manual weights. On narrow screens a fixed bar carries the method selector, **Calculate** and the current state; it repeats the headline result only while that result is scrolled out of view, so the answer follows the thumb without ever appearing twice on one screen.
+Switching the method keeps the matrix, names, directions, manual weights and AHP judgments. On narrow screens a fixed bar carries the method selector, **Calculate** and the current state; it repeats the headline result only while that result is scrolled out of view, so the answer follows the thumb without ever appearing twice on one screen.
 
 ## CRITIC-TOPSIS
 
@@ -18,6 +18,20 @@ CRITIC-TOPSIS runs in the same Worker through `op: 'critic_topsis'`. It normaliz
 - Ranking uses the returned `ranks`; display order follows the rank while every row keeps its original index. Constant criteria stay in place with weight zero. A single varying criterion takes the whole weight.
 - All-constant input reports NoVariation; criteria that become perfectly parallel after the cost reversal report NoConflict. Both keep the previous result hidden and offer a concrete fix. An older module reports an unsupported operation instead of silently falling back to entropy weights.
 - **Export Results** offers the input matrix, normalized matrix, the CRITIC weight detail, distances and ranking. The weight detail table is `CriterionIndex,Criterion,Direction,Constant,Sigma,Conflict,Information,CriticWeight,EffectiveWeight` in original criterion order: `Constant` is the returned 0/1 mask, `CriticWeight` is the returned `critic_weights`, and `EffectiveWeight` is the TOPSIS effective `weights`; every number is copied from the module response, never rounded for display or recomputed in JavaScript. **Generate Blood Code** writes a project that calls `mcdm.critic_topsis` and pins the public commit `e66a9698ff6374c413035d805d7ad0b71e698b60` with `rev`, because the published v0.2.0 tag has no CRITIC. Other methods keep the `v0.2.0` tag.
+
+## AHP-TOPSIS
+
+AHP-TOPSIS weights the criteria from your own pairwise judgments instead of from the data. The judgment editor appears above the decision matrix as soon as the method is selected; it works in the same Worker through `op: 'ahp_weights'` for the consistency check and `op: 'ahp_topsis'` for the ranking. All weights, λmax, CI, CR, distances, scores and ranks come from Blood; the page never recomputes them.
+
+- Every cell compares the **row criterion with the column criterion**. Filling 3 means the row criterion is three times as important as the column criterion, and the mirrored cell becomes 1/3 automatically from the unrounded value. Only the upper triangle is editable and the diagonal stays 1.
+- **Pairwise** mode answers one comparison at a time with a two-sided rail (9 … 1 … 9) plus an exact-value field that accepts positive decimals and fractions such as `1/3`. **Judgment matrix** mode shows the whole matrix; its cells open the same editor and arrow keys walk the upper triangle. A jump list, previous/next and **Next unfilled** reach any comparison, which matters at 15 criteria (105 comparisons).
+- Unfilled is not the same as equally important. Unanswered comparisons dim the rail and are counted in the progress readout; **Fill unfilled with 1** answers only what you have not answered. Empty input, a zero denominator, a non-positive value, a non-finite value and a reciprocal that cannot be represented are reported and never replaced by 1. Expressions are not evaluated.
+- Judgments follow criterion identity, not display names, so duplicate names, renames, added and removed criteria keep every comparison that still holds, and a swapped direction reads as the reciprocal. Replacing the whole matrix or loading another example never reuses old judgments. Constant criteria stay inside the judgment matrix.
+- The consistency check runs on the judgments alone, so it works before the decision matrix is complete. It shows the returned status, CR, CI and λmax, with iterations and residual under **Diagnostic details**. One or two criteria report *not applicable* and never a zero ratio. A value that rounds to the 0.10 threshold is shown unrounded with a note. A failed check keeps every diagnostic and an editable matrix, requests no ranking and never falls back to another weighting method; correcting the judgments restores the ranking on the same data.
+- The result panel separates the **AHP weights** (from your judgments, summing to 1 over all criteria including constant ones) from the **effective weights** TOPSIS actually uses (a constant criterion is zeroed and the rest are redistributed). **Calculation details** adds direction, constant mask and both weight vectors; **Calculation steps** explains the eigenvector, CI and CR.
+- AHP supports 1–15 criteria. With more criteria the editor is replaced by an explicit notice, nothing is truncated, **Calculate** is disabled for this method only and every other method keeps working.
+- **Export Results** and **Generate Blood Code** stay disabled for AHP-TOPSIS and explain why; no download target or clipboard payload is created. AHP export and project generation belong to a later stage.
+- The **AHP demo** example ships a deliberately inconsistent set of judgments (CR far above 0.10) so the same data can show a failed check, an edit and a recovered ranking. The page never changes your preferences for you.
 
 ## Build and preview
 
@@ -70,6 +84,7 @@ Use recent Node.js, Python Playwright with Chromium, Firefox and WebKit, and ins
 node --test playground/tests/*.test.mjs
 python playground/tests/browser.py URL
 python playground/tests/critic_browser.py URL
+python playground/tests/ahp_browser.py URL
 python playground/tests/recovery.py URL
 python playground/tests/usability_browser.py URL
 python -I playground/tests/exports_browser.py URL

@@ -77,6 +77,8 @@ export function renderAnalysis({ m, result, op, row, col, rowName, colName, zh, 
   const direction = cost ? t('Cost · lower is better', '成本型 · 越小越好') : t('Benefit · higher is better', '效益型 · 越大越好');
   const { normalized, entropy, weights, d_plus, d_minus, scores, ranks } = result;
   const { sigma, conflict, information, critic_weights: criticWeights, constant: constantMask } = result;
+  const { ahp_weights: ahpWeights, lambda_max: lambdaMax, iterations, residual,
+    consistency_index: consistencyIndex, consistency_ratio: consistencyRatio, status } = result;
   const z = normalized[row * width + col];
   const x = Number(m.values[row][col]);
   let lo = x, hi = x;
@@ -182,9 +184,32 @@ export function renderAnalysis({ m, result, op, row, col, rowName, colName, zh, 
     return body;
   }
 
+  function ahpStep() {
+    const body = [p(t('AHP turns your pairwise judgments into weights. The principal eigenvector of the judgment matrix is the weight vector, and its largest eigenvalue λmax measures how consistent those judgments are.',
+      'AHP 把你的两两判断转化为权重：判断矩阵的主特征向量就是权重向量，最大特征值 λmax 衡量这些判断的一致程度。')),
+    equation(group(sym('A'), sym('w')), sub('λ', 'max'), sym('w')),
+    p(t('A perfectly consistent matrix has λmax = n. Blood iterates the principal eigenvector and reports the residual it reached.',
+      '完全一致的判断矩阵满足 λmax = n。Blood 迭代求解主特征向量，并返回达到的残差。')),
+    equation(sym('CI'), fraction(group(sub('λ', 'max'), opSign('−'), math('mn', String(width))), group(math('mn', String(width)), opSign('−'), math('mn', '1')))),
+    equation(sym('CR'), fraction(sym('CI'), sub('RI', 'n'))),
+    p(t('CR is CI divided by the random index RI(n). With fewer than three criteria there is no RI and no CR. The module compares CR with 0.10 and returns the status; nothing is recomputed here.',
+      'CR = CI / RI(n)。少于三个指标时不存在 RI，也就没有 CR。是否通过由计算模块比较 CR 与 0.10 后返回状态，此处不重算。')),
+    example(`${criterion} · ${direction}`),
+    example(`${t('AHP weight', 'AHP 原始权重')} ≈ ${f(ahpWeights[col])} · ${t('Effective weight', '有效权重')} ≈ ${f(weights[col])}`)];
+    if (constantMask?.[col] === 1) {
+      body.push(p(t('Constant criterion: the AHP weight is kept, but TOPSIS gives it zero effective weight and redistributes the remaining weights.',
+        '常量指标：保留 AHP 原始权重，TOPSIS 将其有效权重置零并重新分配其余权重。')));
+    }
+    body.push(output(`${t('λmax', 'λmax')} ≈ ${f(lambdaMax)} · CI ≈ ${f(consistencyIndex)} · CR ≈ ${consistencyRatio === null ? t('not applicable', '不适用') : f(consistencyRatio)} · ${t('Iterations', '迭代次数')} ${iterations} · ${t('Residual', '残差')} ≈ ${f(residual)} · ${status}`),
+      p(t('The status comes from the module: Passed, Failed or NotApplicable. A failed check blocks the ranking in AHP-TOPSIS.',
+        '状态由计算模块给出：Passed、Failed 或 NotApplicable。一致性失败时 AHP-TOPSIS 不给出排名。')));
+    return body;
+  }
+
   function topsis() {
     const body = [p(manual ? t('Manual inputs u are normalized over varying columns V. Constant columns have zero effective weight. At least one active weight must be positive.',
       '手动输入权重 u 仅在非常量列集合 V 内归一化。常量列有效权重为零，至少一个非常量指标的权重必须为正。') :
+      ahpWeights ? t('TOPSIS uses the effective weights derived from your AHP weights: a constant criterion is set to zero and the remaining weights are renormalized. There is no second vector normalization.', 'TOPSIS 使用由 AHP 原始权重导出的有效权重：常量列置零，其余权重重新归一化，不再进行向量标准化。') :
       t('TOPSIS uses the effective weights from entropy weighting. There is no second vector normalization.', 'TOPSIS 使用熵权法得到的有效权重，不再进行向量标准化。'))];
     if (manual) {
       body.push(p(t('Blood first scales by the largest active weight to prevent overflow.',
@@ -220,6 +245,7 @@ export function renderAnalysis({ m, result, op, row, col, rowName, colName, zh, 
   }
 
   const pages = [['standardization', t('Normalization', '标准化'), standardization]];
+  if (ahpWeights) pages.push(['ahp', t('AHP weights', 'AHP 权重'), ahpStep]);
   if (entropy) pages.push(['entropy', t('Entropy weights', '熵权法'), entropyStep]);
   if (criticWeights) pages.push(['critic', t('CRITIC weights', 'CRITIC 权重'), criticStep]);
   if (scores) pages.push(['topsis', t('TOPSIS distances', 'TOPSIS 距离'), topsis], ['ranking', t('Score & rank', '得分与排名'), ranking]);
@@ -286,7 +312,15 @@ export function renderAnalysis({ m, result, op, row, col, rowName, colName, zh, 
     insights.push(summary + (manual ?
       t(' Effective weights reflect the normalized manual inputs.', '这里显示的是手动赋权归一化后的有效权重。') :
       criticWeights ? t(' CRITIC weights reflect contrast and conflict in the data, not preference.', 'CRITIC 权重反映数据中的对比强度与冲突程度，不代表主观偏好。') :
+      ahpWeights ? t(' These are the effective weights TOPSIS uses; the AHP weights come from your own judgments.', '这是 TOPSIS 使用的有效权重；AHP 原始权重来自你自己的判断。') :
         t(' Entropy weights reflect sample dispersion, not preference.', '熵权反映样本离散程度，不代表主观偏好。')));
+  }
+  if (ahpWeights) {
+    const flat = constantMask.filter(Boolean).length;
+    if (flat) {
+      insights.push(t(`${flat} constant ${flat > 1 ? 'criteria keep' : 'criterion keeps'} an AHP weight but ${flat > 1 ? 'receive' : 'receives'} zero effective weight.`,
+        `有 ${flat} 个常量指标保留 AHP 原始权重，但有效权重为零。`));
+    }
   }
   if (criticWeights) {
     const peak = information.reduce((a, b) => Math.max(a, b), 0);

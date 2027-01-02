@@ -104,3 +104,117 @@ export function request(m, op) {
   }
   return input;
 }
+
+// ── AHP pairwise judgments ────────────────────────────────────────────────
+// Comparisons are stored per unordered criterion pair and keyed by stable
+// criterion identity, never by display name, so renaming, adding and removing
+// criteria keep every comparison that still holds. An entry always means
+// "first relative to second"; reading the opposite direction returns the
+// unrounded reciprocal, so swapping direction never creates a second entry.
+export const AHP_MAX = 15;
+
+const decimalToken = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+// One importance ratio: a positive decimal or a two-term fraction such as 1/3.
+// Expressions are never evaluated, and nothing is repaired into 1.
+export function parseRatio(text) {
+  if (typeof text !== 'string') return { error: 'RATIO' };
+  const token = text.trim();
+  if (!token) return { error: 'EMPTY' };
+  const parts = token.split('/');
+  if (parts.length > 2) return { error: 'RATIO' };
+  const tokens = parts.map(part => part.trim());
+  if (tokens.some(part => !decimalToken.test(part))) return { error: 'RATIO' };
+  const numbers = tokens.map(Number);
+  if (numbers.some(value => !Number.isFinite(value))) return { error: 'RANGE' };
+  if (numbers.length === 2 && numbers[1] === 0) return { error: 'DENOMINATOR' };
+  const value = numbers.length === 2 ? numbers[0] / numbers[1] : numbers[0];
+  if (!Number.isFinite(value)) return { error: 'RANGE' };
+  if (value <= 0) return { error: 'NONPOSITIVE' };
+  if (!Number.isFinite(1 / value) || 1 / value <= 0) return { error: 'OVERFLOW' };
+  return { value };
+}
+
+// Display only: the stored double is never rewritten from this text.
+export function prettyRatio(value) {
+  if (Number.isInteger(value) && value >= 1 && value <= 99) return String(value);
+  const inverse = 1 / value;
+  if (Number.isInteger(inverse) && inverse >= 2 && inverse <= 99 &&
+      Math.abs(value * inverse - 1) <= 1e-9) return `1/${inverse}`;
+  return String(value);
+}
+
+export function createJudgments() {
+  return new Map();
+}
+
+const pairKey = (a, b) => `${a}:${b}`;
+
+export function writePair(store, a, b, entry) {
+  store.delete(pairKey(b, a));
+  store.set(pairKey(a, b), entry);
+  return store;
+}
+
+export function readPair(store, a, b) {
+  const direct = store.get(pairKey(a, b));
+  if (direct) return { value: direct.value, text: direct.text };
+  const mirrored = store.get(pairKey(b, a));
+  if (!mirrored) return null;
+  const value = 1 / mirrored.value;
+  return { value, text: prettyRatio(value) };
+}
+
+export function clearPair(store, a, b) {
+  store.delete(pairKey(a, b));
+  store.delete(pairKey(b, a));
+  return store;
+}
+
+export function pruneJudgments(store, ids) {
+  const live = new Set(ids);
+  for (const key of [...store.keys()]) {
+    const [a, b] = key.split(':').map(Number);
+    if (!live.has(a) || !live.has(b)) store.delete(key);
+  }
+  return store;
+}
+
+export function judgmentProgress(store, ids) {
+  const size = ids.length;
+  const total = size * (size - 1) / 2;
+  let filled = 0;
+  for (let i = 0; i < size; i++) {
+    for (let j = i + 1; j < size; j++) {
+      if (readPair(store, ids[i], ids[j])) filled++;
+    }
+  }
+  return { total, filled, complete: filled === total };
+}
+
+// Explicit equal-weight fill: only comparisons the user has not answered.
+export function fillEqual(store, ids) {
+  for (let i = 0; i < ids.length; i++) {
+    for (let j = i + 1; j < ids.length; j++) {
+      if (!readPair(store, ids[i], ids[j])) writePair(store, ids[i], ids[j], { value: 1, text: '1' });
+    }
+  }
+  return store;
+}
+
+// Complete row-major judgment matrix: diagonal 1, upper triangle as entered,
+// lower triangle from the unrounded reciprocal. Throws instead of repairing.
+export function judgmentMatrix(store, ids) {
+  const size = ids.length;
+  if (!Number.isInteger(size) || size < 1 || size > AHP_MAX) fail('AHP_SIZE');
+  const values = new Array(size * size).fill(1);
+  for (let i = 0; i < size; i++) {
+    for (let j = i + 1; j < size; j++) {
+      const pair = readPair(store, ids[i], ids[j]);
+      if (!pair) fail('AHP_INCOMPLETE', i, j);
+      values[i * size + j] = pair.value;
+      values[j * size + i] = 1 / pair.value;
+    }
+  }
+  return { size, values };
+}

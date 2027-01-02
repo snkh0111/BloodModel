@@ -3,6 +3,8 @@ python playground/tests/ahp_browser.py URL [--engine chromium|firefox|webkit] [-
 """
 
 import argparse
+import csv
+import io
 import math
 import re
 import sys
@@ -16,6 +18,8 @@ if sys.flags.safe_path:
 from browser import ENGINES, PRIVATE, import_matrix, local_preview, numbers, ranks, state
 
 CONSISTENT = (4 / 7, 2 / 7, 1 / 7)
+AHP_REV = 'f811b64048c1ef4c9800882c3b00513b4f4d41a2'
+AHP_TABLES = ['original', 'judgment', 'normalized', 'weights', 'diagnostics', 'distances', 'ranking']
 
 
 class Dialogs:
@@ -593,6 +597,139 @@ def demo(page, shots):
     page.set_viewport_size({'width': 1440, 'height': 900})
 
 
+def download_csv(page, kind):
+    page.locator('#table-kind').select_option(kind)
+    with page.expect_download(timeout=10000) as event:
+        page.locator('#download-csv').click()
+    item = event.value
+    assert item.suggested_filename == f'bloodmodel-ahp_topsis-{kind}.csv', item.suggested_filename
+    raw = item.path().read_bytes()
+    assert raw.startswith(b'\xef\xbb\xbf') and b'\r\n' in raw
+    rows = list(csv.reader(io.StringIO(raw.decode('utf-8-sig'), newline=''), strict=True))
+    assert all(len(row) == len(rows[0]) for row in rows), rows
+    return rows
+
+
+def download_code_file(page, tab, filename):
+    page.locator('#show-' + tab).click()
+    with page.expect_download(timeout=10000) as event:
+        page.locator('#download-code').click()
+    item = event.value
+    assert item.suggested_filename == filename, item.suggested_filename
+    return item.path().read_bytes().decode('utf-8')
+
+
+def no_download(page, selector):
+    events = []
+    page.on('download', lambda d: events.append(d))
+    page.locator(selector).evaluate('b => b.click()')
+    page.wait_for_timeout(120)
+    assert not events, (selector, events)
+
+
+def ahp_exports(page):
+    """Permanent regression: exports and generated Blood projects follow the latest
+    verified AHP judgment matrix, keep raw vs effective weights, and block stale output.
+    """
+    el = page.locator
+    # 1. Default equipment matrix with 3 -> C first (0.75)
+    el('#reset').click()
+    el('#method').select_option('ahp_topsis')
+    el('#ahp-exact').fill('3')
+    el('#ahp-apply').click()
+    equipment(page, 3)
+    expect(el('#output-note')).to_contain_text(AHP_REV)
+    el('#export-results').click()
+    expect(el('#output')).to_be_visible()
+    kinds = el('#table-kind option').evaluate_all('nodes => nodes.map(n => n.value)')
+    assert kinds == AHP_TABLES, kinds
+    j3 = download_csv(page, 'judgment')
+    assert j3[0] == ['RowIndex', 'RowCriterion (row vs column)', 'Performance [Col 1]', 'Cost [Col 2]'] or \
+        j3[0][0] == 'RowIndex' and '[Col 1]' in j3[0][2] and '[Col 2]' in j3[0][3], j3[0]
+    assert float(j3[1][3]) == 3.0 and float(j3[2][2]) == 1 / 3 and j3[1][2] == '1' and j3[2][3] == '1', j3
+    w3 = download_csv(page, 'weights')
+    assert w3[0] == ['CriterionIndex', 'Criterion', 'Direction', 'Constant', 'AhpWeight', 'EffectiveWeight']
+    assert [float(w3[1][4]), float(w3[2][4])] == [0.75, 0.25], w3
+    assert [float(w3[1][5]), float(w3[2][5])] == [0.75, 0.25], w3
+    d3 = download_csv(page, 'diagnostics')
+    assert d3[0] == ['CriteriaCount', 'LambdaMax', 'Iterations', 'Residual', 'ConsistencyIndex', 'ConsistencyRatio', 'Status']
+    assert d3[1][5] == '' and d3[1][6] == 'NotApplicable', d3
+    r3 = download_csv(page, 'ranking')
+    assert [int(r[5]) for r in r3[1:]] == [3, 2, 1], r3
+    assert float(r3[3][4]) == 0.75, r3
+    el('#close-output').click()
+
+    # Code generation for 3 pins AHP_REV and omits tag:.
+    el('#generate-code').click()
+    main3 = download_code_file(page, 'main', 'main.blood')
+    pkg3 = download_code_file(page, 'package', 'package.blood')
+    readme3 = download_code_file(page, 'readme', 'README.md')
+    assert 'mcdm.ahp_topsis(matrix, judgment)?' in main3
+    assert f'rev: "{AHP_REV}"' in pkg3 and 'tag:' not in pkg3 and 'branch:' not in pkg3
+    assert AHP_REV in readme3
+    el('#close-output').click()
+
+    # 2. Change directly to 1/3 and click Calculate (no Apply!) -> A first (0.75)
+    el('#ahp-exact').fill('1/3')
+    # While uncommitted draft exists, export and generate must be disabled!
+    for sel in ('#export-results', '#generate-code'):
+        expect(el(sel)).to_be_disabled()
+    no_download(page, '#download-csv')
+    no_download(page, '#download-code')
+    el('#calculate').click()
+    equipment(page, 1 / 3)
+    el('#export-results').click()
+    j_third = download_csv(page, 'judgment')
+    assert float(j_third[1][3]) == 1 / 3 and float(j_third[2][2]) == 3.0, j_third
+    w_third = download_csv(page, 'weights')
+    assert [float(w_third[1][4]), float(w_third[2][4])] == [0.25, 0.75], w_third
+    r_third = download_csv(page, 'ranking')
+    assert [int(r[5]) for r in r_third[1:]] == [1, 2, 3], r_third
+    assert float(r_third[1][4]) == 0.75, r_third
+    el('#close-output').click()
+
+    # 3. Code dialog open then switch method -> dialog closes, zero stale downloads.
+    el('#generate-code').click()
+    expect(el('#output')).to_be_visible()
+    el('#method').select_option('entropy_topsis')
+    expect(el('#output')).not_to_be_visible()
+    for sel in ('#export-results', '#generate-code'):
+        expect(el(sel)).to_be_disabled()
+    no_download(page, '#download-code')
+    no_download(page, '#download-csv')
+
+    # 4. Duplicate labels, unicode, quotes, tabs, newlines and formula guards in browser export.
+    el('#method').select_option('ahp_topsis')
+    state(page, 'SUCCESS')
+    el('#col-0').fill('=1+1')
+    el('#col-1').fill('指标,"重复"')
+    el('#row-0').fill('=SUM(1,2)')
+    el('#row-1').fill('同\t名')
+    el('#row-2').fill('同\t名')
+    el('#calculate').click()
+    state(page, 'SUCCESS')
+    el('#export-results').click()
+    j_special = download_csv(page, 'judgment')
+    assert j_special[0][2].startswith("'=1+1 [Col 1]")
+    assert j_special[0][3].startswith('指标,"重复" [Col 2]')
+    assert j_special[1][1] == "'=1+1" and j_special[2][1] == '指标,"重复"'
+    r_special = download_csv(page, 'ranking')
+    assert r_special[1][1] == "'=SUM(1,2)"
+    assert r_special[2][1] == '同\t名' and r_special[3][1] == '同\t名'
+    el('#close-output').click()
+
+    # 5. Inconsistent matrix keeps diagnostics visible and disables export/generate.
+    el('#example').select_option('4')
+    el('#method').select_option('ahp_topsis')
+    settle(page)
+    state(page, 'INCONSISTENT')
+    assert diagnostics(page)['status'] == 'Failed'
+    for sel in ('#export-results', '#generate-code'):
+        expect(el(sel)).to_be_disabled()
+    no_download(page, '#download-csv')
+    no_download(page, '#download-code')
+
+
 def run(browser, url, shots):
     context = browser.new_context(service_workers='block')
     target = urlsplit(url)
@@ -617,6 +754,7 @@ def run(browser, url, shots):
             exact_edits(page, width)
         draft_identity(page)
         delayed_replies(page)
+        ahp_exports(page)
         assert not errors, errors
     except Exception:
         print('Worker trace:', page.evaluate('trace.slice(-50)'), 'errors:', errors, flush=True)

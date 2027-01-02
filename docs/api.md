@@ -31,7 +31,7 @@ Pure native Blood package (`packages/mcdm`) with zero external runtime dependenc
 
 ### Additional native functions on main
 
-These APIs are outside the v0.2.0 tag. `critic_topsis`, `ahp_weights` and `ahp_topsis` are also exposed by the experimental WebAssembly ABI as additive operations 7, 8 and 9, and by the experimental Browser SDK (see `bindings/wasm/README.md` and `bindings/wasm/browser/README.md`). The [Playground](../playground/README.md) runs CRITIC-TOPSIS, exports its CRITIC weight detail and generates standalone projects pinned to commit `e66a9698ff6374c413035d805d7ad0b71e698b60` with `rev`. **AHP and AHP-TOPSIS are available through the browser SDK / WebAssembly interface but are not yet exposed as a Playground page entry or visual workflow; combined weighting is also not available in the Playground.**
+These APIs are outside the v0.2.0 tag. `critic_topsis`, `ahp_weights` and `ahp_topsis` are also exposed by the experimental WebAssembly ABI as additive operations 7, 8 and 9, and by the experimental Browser SDK (see `bindings/wasm/README.md` and `bindings/wasm/browser/README.md`). The [Playground](../playground/README.md) runs CRITIC-TOPSIS and AHP-TOPSIS, exports all result tables (including CRITIC weight detail, AHP judgment matrix, AHP raw vs effective weights and consistency diagnostics) and generates standalone projects pinned with `rev` to commit `e66a9698ff6374c413035d805d7ad0b71e698b60` for CRITIC-TOPSIS and commit `f811b64048c1ef4c9800882c3b00513b4f4d41a2` for AHP-TOPSIS. **Combined weighting is not yet available in the Playground.**
 
 | Function | Signature | Notes |
 |---|---|---|

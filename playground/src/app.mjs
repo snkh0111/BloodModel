@@ -1,5 +1,5 @@
 import { setupOutput } from './output.mjs';
-import { CRITIC_REV } from './generate.mjs';
+import { AHP_REV, CRITIC_REV } from './generate.mjs';
 import { openImport } from './import.mjs';
 import { renderAnalysis } from './analysis.mjs';
 import { drawMap, heatCell, readPalette } from './charts.mjs';
@@ -226,10 +226,28 @@ async function diagnose(id) {
   return output.status === 'Failed' ? 'failed' : matrix;
 }
 function accept(input, output) {
-  // request() detached the numeric arrays from the editable strings before the run.
-  snapshot = { input, result: output, alternatives: m.rows.map((_, i) => rowName(i)),
-    criteria: m.cols.map((_, i) => colName(i)), version: '0.2.0', compiler: '0.0.23', abi: 1 };
-  result = output;
+  // request() and judgmentMatrix() detached the arrays from editable strings.
+  // Slice again and freeze structure so exports and codegen read an immutable run.
+  const detachedInput = Object.freeze({
+    ...input,
+    values: input.values.slice(),
+    directions: input.directions.slice(),
+    ...(input.weights ? { weights: input.weights.slice() } : {}),
+    ...(input.judgment ? {
+      judgment: Object.freeze({ size: input.judgment.size, values: input.judgment.values.slice() }),
+    } : {}),
+  });
+  const detachedResult = Object.freeze(Object.fromEntries(
+    Object.entries(output).map(([k, v]) => [k, Array.isArray(v) ? v.slice() : v]),
+  ));
+  snapshot = Object.freeze({
+    input: detachedInput,
+    result: detachedResult,
+    alternatives: Object.freeze(m.rows.map((_, i) => rowName(i))),
+    criteria: Object.freeze(m.cols.map((_, i) => colName(i))),
+    version: '0.2.0', compiler: '0.0.23', abi: 1,
+  });
+  result = detachedResult;
   edited.clear();
   order = output.ranks?.map((_, i) => i).sort((a, b) => output.ranks[a] - output.ranks[b]);
   page.ranking = page.weights = page.data = page.fields = 0;
@@ -911,9 +929,9 @@ function renderNotes() {
   const critic = op === 'critic_topsis';
   const ahp = op === 'ahp_topsis';
   $('method-note').textContent = t(`${op}Note`);
-  // AHP export and project generation stay disabled, so the reason is always shown.
-  $('output-note').hidden = !(ahp || (critic && result));
-  if (ahp) $('output-note').textContent = t('ahpExportNote');
+  // Show the pinned-commit note once a CRITIC or AHP result is ready to export.
+  $('output-note').hidden = !((ahp || critic) && result);
+  if (ahp && result) $('output-note').textContent = t('ahpCodeNote').replace('{rev}', AHP_REV);
   else if (critic && result) $('output-note').textContent = t('criticCodeNote').replace('{rev}', CRITIC_REV);
   // The thumb bar repeats the headline only when the result is off screen; the
   // state pill already reports every other condition.

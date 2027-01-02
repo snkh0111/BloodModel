@@ -1,5 +1,5 @@
 import { tableIds, csv, tsv } from './export.mjs';
-import { CRITIC_REV, generate, MAX_CELLS } from './generate.mjs';
+import { AHP_REV, CRITIC_REV, generate, MAX_CELLS } from './generate.mjs';
 
 const $ = id => document.getElementById(id);
 
@@ -52,14 +52,13 @@ export function setupOutput(t) {
     $('download-code').textContent = `${t('saveFile')} ${file}`;
   }
   function open(code) {
-    // AHP export and project generation belong to a later stage: no dialog, no
-    // download target and no clipboard payload may exist for that operation.
-    if (!current || current.input.op === 'ahp_topsis') return;
+    if (!current || (current.input.op === 'ahp_topsis' && current.result.status === 'Failed')) return;
     const { input, version, compiler, abi } = current;
     const critic = input.op === 'critic_topsis';
+    const ahp = input.op === 'ahp_topsis';
     const limited = code && input.rows * input.cols > MAX_CELLS;
     $('output-title').textContent = t(code ? 'generateCode' : 'exportResults');
-    const model = critic ? `commit ${CRITIC_REV.slice(0, 12)}` : `v${version}`;
+    const model = ahp ? `commit ${AHP_REV.slice(0, 12)}` : critic ? `commit ${CRITIC_REV.slice(0, 12)}` : `v${version}`;
     $('scope').textContent = `${t(input.op)} · ${input.rows} ${t('rows')} × ${input.cols} ${t('cols')} · BloodModel ${model} / Blood ${compiler} / ABI ${abi}`;
     $('table-panel').hidden = code;
     $('code-panel').hidden = !code || limited;
@@ -73,6 +72,7 @@ export function setupOutput(t) {
       const ids = tableIds(current);
       const label = id => {
         if (id !== 'weights') return `${id}Table`;
+        if (ahp) return 'ahpTable';
         if (current.result.entropy) return 'entropyTable';
         return critic ? 'criticTable' : 'weightsTable';
       };
@@ -116,7 +116,7 @@ export function setupOutput(t) {
   return snapshot => {
     if (snapshot !== current && dialog.open) dialog.close();
     current = snapshot;
-    const blocked = !current || current.input.op === 'ahp_topsis';
+    const blocked = !current || (current.input.op === 'ahp_topsis' && current.result.status === 'Failed');
     $('export-results').disabled = $('generate-code').disabled = blocked;
   };
 }

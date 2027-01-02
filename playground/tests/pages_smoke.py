@@ -71,6 +71,22 @@ def exercise(page, url, assets):
     page.locator('#show-package').click()
     assert 'rev: "e66a9698ff6374c413035d805d7ad0b71e698b60"' in page.locator('#source').text_content()
     page.locator('#close-output').click()
+    # AHP-TOPSIS runs, exports all seven tables and pins commit f811b64.
+    page.locator('#method').select_option('ahp_topsis')
+    page.locator('#ahp-exact').fill('3')
+    calculate(page)
+    ranks(page, [3, 2, 1])
+    assert page.locator('#export-results').is_enabled()
+    assert page.locator('#generate-code').is_enabled()
+    page.locator('#export-results').click()
+    kinds = page.locator('#table-kind option').evaluate_all('nodes => nodes.map(n => n.value)')
+    assert kinds == ['original', 'judgment', 'normalized', 'weights', 'diagnostics', 'distances', 'ranking'], kinds
+    page.locator('#close-output').click()
+    page.locator('#generate-code').click()
+    assert 'mcdm.ahp_topsis(matrix, judgment)?' in page.locator('#source').text_content()
+    page.locator('#show-package').click()
+    assert 'rev: "f811b64048c1ef4c9800882c3b00513b4f4d41a2"' in page.locator('#source').text_content()
+    page.locator('#close-output').click()
     assert not errors, errors
     for address in assets:
         if address.endswith('.mjs'):

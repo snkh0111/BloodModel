@@ -2,7 +2,7 @@
 
 [简体中文](ahp.zh-CN.md) · [Blood source](../../packages/mcdm/ahp.blood) · [Procurement example](../../examples/ahp_procurement/main.blood)
 
-AHP and CRITIC are native features on `main`. Neither is in the v0.2.0 tag. The experimental WebAssembly ABI/Browser SDK exposes `ahp_weights` and `ahp_topsis` as additive operations 8 and 9 for browser callers; the Playground page does not yet expose an AHP entry or visual workflow (CRITIC-TOPSIS is available there). The Analytic Hierarchy Process here compares criteria under one goal. TOPSIS then ranks alternatives measured on those criteria.
+AHP and CRITIC are native features on `main`. Neither is in the v0.2.0 tag. The experimental WebAssembly ABI/Browser SDK exposes `ahp_weights` and `ahp_topsis` as additive operations 8 and 9, and the [Playground](../../playground/README.md) runs AHP-TOPSIS (1–15 criteria), exports the judgment matrix, raw vs effective weights and consistency diagnostics as CSV/TSV, and generates a standalone project pinned to commit `f811b64048c1ef4c9800882c3b00513b4f4d41a2` with `rev` for reproduction. The Analytic Hierarchy Process here compares criteria under one goal. TOPSIS then ranks alternatives measured on those criteria.
 
 ## Equipment procurement
 

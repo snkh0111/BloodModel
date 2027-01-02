@@ -44,7 +44,7 @@ Package {
 }
 ```
 
-To pin a specific commit instead of a release tag, replace `tag: "v0.2.0"` with `rev: "<40-hex-commit-sha>"`. The Playground uses this form for generated CRITIC-TOPSIS projects (`rev: "e66a9698ff6374c413035d805d7ad0b71e698b60"`), because the `v0.2.0` tag has no `mcdm.critic_topsis`.
+To pin a specific commit instead of a release tag, replace `tag: "v0.2.0"` with `rev: "<40-hex-commit-sha>"`. The Playground uses this form for generated CRITIC-TOPSIS projects (`rev: "e66a9698ff6374c413035d805d7ad0b71e698b60"`) and AHP-TOPSIS projects (`rev: "f811b64048c1ef4c9800882c3b00513b4f4d41a2"`), because the `v0.2.0` tag does not include either method.
 
 > **Blood `0.0.23` limitation:** `.Path { path: "..." }` is only accepted for packages inside the same `workspace.blood`. Pointing `.Path` at an external checkout fails with `does not resolve to a workspace member`. Use `.Git` with an `https://` URL (note: on Windows, `blood pkg lock` may reject `file://` URLs or drive-letter paths) for standalone projects.
 

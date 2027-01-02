@@ -110,7 +110,7 @@ For full `package.blood` setup, Blood `0.0.23` `.Path` limitations, error handli
 
 ## AHP procurement example (development branch)
 
-Run `blood run ahp_procurement.main` on `main` to compare performance, cost, reliability and energy use. [AHP and AHP-TOPSIS](docs/algorithms/ahp.md) show how to construct reciprocal judgments, compare eigenvector and geometric weights, and review inconsistent preferences before ranking. AHP is not in the v0.2.0 tag or Playground page; the experimental WebAssembly ABI and Browser SDK expose `ahp_weights` and `ahp_topsis` for browser callers (see `bindings/wasm/README.md`). CRITIC-TOPSIS is in the Playground, as described below.
+Run `blood run ahp_procurement.main` on `main` to compare performance, cost, reliability and energy use. [AHP and AHP-TOPSIS](docs/algorithms/ahp.md) show how to construct reciprocal judgments, compare eigenvector and geometric weights, and review inconsistent preferences before ranking. AHP is not in the v0.2.0 tag. The [Playground](https://snkh0111.github.io/BloodModel/playground/) runs AHP-TOPSIS locally through WebAssembly (1–15 criteria), exports the judgment matrix, raw vs effective weights and consistency diagnostics as CSV/TSV, and generates a standalone Blood project pinned to the public `main` commit `f811b64048c1ef4c9800882c3b00513b4f4d41a2` with `rev` for reproduction. CRITIC-TOPSIS is also in the Playground, as described below.
 
 ## CRITIC weighting (development branch)
 

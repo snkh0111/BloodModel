@@ -79,6 +79,7 @@ let criterionIds = [];
 let nextCriterionId = 1;
 let ahpMode = 'pairs';
 let ahpIndex = 0;
+let ahpDraft = null;
 let diagnostics = null;
 let ahpTimer = null;
 const mint = count => Array.from({ length: count }, () => nextCriterionId++);
@@ -112,6 +113,7 @@ const compact = value => full || (value !== 0 && Math.abs(value) < 0.0005) ? Str
 function adoptCriteria(count, preset) {
   criterionIds = mint(count);
   judgments = createJudgments();
+  ahpDraft = null;
   diagnostics = null;
   ahpIndex = 0;
   clearTimeout(ahpTimer);
@@ -147,7 +149,7 @@ function setState(next, error) {
   $('calculate').disabled = active() || ahpBlocked();
   $('error').hidden = !failure;
   if (!failure) $('error').replaceChildren();
-  document.querySelectorAll('[aria-invalid]').forEach(node => node.removeAttribute('aria-invalid'));
+  document.querySelectorAll('[aria-invalid]:not(#ahp-exact)').forEach(node => node.removeAttribute('aria-invalid'));
   if (error) showError(error);
   // Annotations belong to a verified result only; a stale matrix shows none.
   if (next === 'SUCCESS') renderGridKeepingFocus();
@@ -367,8 +369,10 @@ function nameField(axis, i) {
   const del = button(`remove-${key}`, `${t('remove')} ${name}`, () => {
     change(() => {
       const populated = row ? m.values[i].some(Boolean) : m.values.some(values => values[i]);
-      if (populated && !confirm(`${t('deleteData')} ${name}`)) return false;
+      const dropsDraft = !row && ahpDraft && (ahpDraft.a === criterionIds[i] || ahpDraft.b === criterionIds[i]);
+      if ((populated || dropsDraft) && !confirm(`${t('deleteData')} ${name}`)) return false;
       m = remove(m, axis, i);
+      if (dropsDraft) ahpDraft = null;
       resetSelection();
       if (!row) {
         // Comparisons keyed to the removed identity go with it; the rest survive.
@@ -638,6 +642,8 @@ function renderAhp(focusId) {
 
 function renderAhpBody() {
   const list = ahpPairs();
+  // The pair index can change when unrelated criteria are inserted or removed.
+  if (ahpDraft) ahpIndex = list.findIndex(([i, j]) => criterionIds[i] === ahpDraft.a && criterionIds[j] === ahpDraft.b);
   if (ahpIndex >= list.length) ahpIndex = Math.max(0, list.length - 1);
   const blocked = ahpBlocked();
   $('ahp-mode-pairs').setAttribute('aria-pressed', String(ahpMode === 'pairs'));
@@ -656,14 +662,24 @@ function renderAhpBody() {
   if (ahpMode === 'pairs') $('ahp-nav').append(...ahpNav(list));
   else $('ahp-matrix').append(ahpMatrix(list));
   $('ahp-editor').append(...ahpEditor(list[ahpIndex]));
+  if (ahpDraft) showDraft();
+}
+
+function selectPair(index, focusId) {
+  if (ahpDraft) {
+    if ($('ahp-jump')) $('ahp-jump').value = ahpIndex;
+    $('ahp-exact').focus();
+    return;
+  }
+  ahpIndex = index;
+  renderAhp(focusId);
 }
 
 function moveAhp(step, focusId) {
   const list = ahpPairs();
   const next = Math.min(list.length - 1, Math.max(0, ahpIndex + step));
   if (next === ahpIndex) return;
-  ahpIndex = next;
-  renderAhp(focusId ?? (ahpMode === 'matrix' ? `ahp-cell-${list[ahpIndex][0]}-${list[ahpIndex][1]}` : 'ahp-rail'));
+  selectPair(next, focusId ?? (ahpMode === 'matrix' ? `ahp-cell-${list[next][0]}-${list[next][1]}` : 'ahp-rail'));
 }
 
 function ahpNav(list) {
@@ -678,17 +694,13 @@ function ahpNav(list) {
   jump.setAttribute('aria-label', t('ahpJump'));
   options(jump, list.map(([a, b], k) => [k, `${k + 1} · ${ahpName(a)} / ${ahpName(b)}` +
     (readPair(judgments, criterionIds[a], criterionIds[b]) ? '' : ` · ${t('ahpUnfilled')}`)]), ahpIndex);
-  jump.onchange = () => {
-    ahpIndex = Number(jump.value);
-    renderAhp('ahp-jump');
-  };
+  jump.onchange = () => selectPair(Number(jump.value), 'ahp-jump');
   const missing = list.map(([a, b], k) => [k, readPair(judgments, criterionIds[a], criterionIds[b]) ? -1 : k])
     .filter(([, k]) => k >= 0).map(([k]) => k);
   const nextUnfilled = button('ahp-next-unfilled', t('ahpJumpNext'), () => {
     const after = missing.find(k => k > ahpIndex) ?? missing[0];
     if (after === undefined) return;
-    ahpIndex = after;
-    renderAhp('ahp-rail');
+    selectPair(after, 'ahp-rail');
   });
   nextUnfilled.disabled = !missing.length;
   return [prev, position, next, jump, nextUnfilled];
@@ -713,8 +725,7 @@ function ahpMatrix(list) {
         const label = pair ? fmt('ahpCellLabel', { a: ahpName(i), b: ahpName(j), v: pair.text })
           : `${ahpName(i)} / ${ahpName(j)}: ${t('ahpUnfilled')}`;
         const cell = button(`ahp-cell-${i}-${j}`, label, () => {
-          ahpIndex = order.get(`${i}:${j}`);
-          renderAhp('ahp-rail');
+          selectPair(order.get(`${i}:${j}`), 'ahp-rail');
           $('ahp-editor').scrollIntoView({ block: 'nearest' });
         }, pair ? pair.text : '—');
         cell.className = 'ahp-cell';
@@ -727,8 +738,7 @@ function ahpMatrix(list) {
           const [di, dj] = step;
           const a = i + di, b = j + dj;
           if (a >= 0 && a < size && b > a && b < size) {
-            ahpIndex = order.get(`${a}:${b}`);
-            renderAhp(`ahp-cell-${a}-${b}`);
+            selectPair(order.get(`${a}:${b}`), `ahp-cell-${a}-${b}`);
           } else moveAhp(di + dj > 0 ? 1 : -1);
         };
         tr.append(el('td', cell));
@@ -801,23 +811,29 @@ function ahpEditor([i, j]) {
   exact.inputMode = 'decimal';
   exact.autocomplete = 'off';
   exact.spellcheck = false;
-  exact.value = pair ? pair.text : '';
+  exact.value = ahpDraft?.text ?? pair?.text ?? '';
   const error = el('p');
   error.className = 'ahp-error';
   error.id = 'ahp-error';
   error.setAttribute('role', 'alert');
-  exact.setAttribute('aria-describedby', error.id);
-  const apply = () => {
-    const parsed = parseRatio(exact.value);
-    if (parsed.error) {
-      // Nothing is repaired into 1: the stored comparison keeps its value.
-      error.textContent = t(`ahpErr${parsed.error}`);
-      exact.setAttribute('aria-invalid', 'true');
-      return;
+  exact.setAttribute('aria-describedby', 'ahp-readout ahp-error');
+  const edit = () => {
+    // Keep the live input (including its selection and composition) in place.
+    const first = !ahpDraft;
+    ahpDraft = { a: criterionIds[i], b: criterionIds[j], text: exact.value };
+    if (first) {
+      clearTimeout(ahpTimer);
+      ahpTimer = null;
+      diagnostics = null;
+      invalidate();
+      renderGrid();
     }
-    error.textContent = '';
-    exact.removeAttribute('aria-invalid');
-    commitPair(i, j, { value: parsed.value, text: exact.value.trim() });
+    showDraft();
+  };
+  exact.oninput = edit;
+  const apply = () => {
+    if (!ahpDraft) edit();
+    submitDraft(false);
   };
   exact.onkeydown = event => {
     if (event.isComposing) return;
@@ -825,15 +841,12 @@ function ahpEditor([i, j]) {
       event.preventDefault();
       apply();
     }
-    if (event.key === 'Escape') {
-      exact.value = pair ? pair.text : '';
-      error.textContent = '';
-      exact.removeAttribute('aria-invalid');
-    }
+    if (event.key === 'Escape' && ahpDraft) undoDraft();
   };
   const label = el('label', t('ahpExact'));
   label.htmlFor = exact.id;
   const clearButton = button('ahp-clear-pair', t('ahpClearPair'), () => {
+    if (ahpDraft) return undoDraft();
     clearPair(judgments, criterionIds[i], criterionIds[j]);
     afterJudgmentChange();
   });
@@ -843,22 +856,54 @@ function ahpEditor([i, j]) {
   return [versus, railBox, readout, exactBox];
 }
 
+function showDraft() {
+  $('ahp-readout').replaceChildren(el('span', t('ahpDraft')));
+  $('ahp-fill').disabled = $('ahp-rail').disabled = true;
+  const undo = $('ahp-clear-pair');
+  undo.disabled = false;
+  undo.textContent = undo.title = t('ahpUndo');
+  undo.setAttribute('aria-label', undo.title);
+  $('ahp-error').textContent = ahpDraft.error ? t(`ahpErr${ahpDraft.error}`) : '';
+  if (ahpDraft.error) $('ahp-exact').setAttribute('aria-invalid', 'true');
+  else $('ahp-exact').removeAttribute('aria-invalid');
+}
+function undoDraft() {
+  ahpDraft = null;
+  renderAhp('ahp-exact');
+  if (judgmentProgress(judgments, criterionIds).complete) calculate();
+}
+function submitDraft(immediate) {
+  const { a, b, text } = ahpDraft;
+  const parsed = parseRatio(text);
+  if (parsed.error) {
+    ahpDraft.error = parsed.error;
+    showDraft();
+    $('ahp-exact').focus();
+    return;
+  }
+  writePair(judgments, a, b, { value: parsed.value, text: text.trim() });
+  ahpDraft = null;
+  afterJudgmentChange(immediate);
+}
 function commitPair(i, j, entry) {
   writePair(judgments, criterionIds[i], criterionIds[j], entry);
   afterJudgmentChange();
 }
-function afterJudgmentChange() {
+function afterJudgmentChange(immediate = false) {
   // A judgment edit invalidates the diagnostics and any ranking at the same time.
   diagnostics = null;
   invalidate();
   renderAhp();
-  if (op === 'ahp_topsis') scheduleAhp();
+  if (immediate) calculate();
+  else scheduleAhp();
 }
 function scheduleAhp() {
   clearTimeout(ahpTimer);
+  if (ahpDraft || ahpBlocked()) return;
+  const id = revision;
   ahpTimer = setTimeout(() => {
     ahpTimer = null;
-    if (op === 'ahp_topsis' && !ahpBlocked()) calculate();
+    if (id === revision && op === 'ahp_topsis' && !ahpDraft) calculate();
   }, 180);
 }
 
@@ -1226,9 +1271,10 @@ $('ahp-fill').onclick = () => { fillEqual(judgments, criterionIds); afterJudgmen
 $('ahp-clear').onclick = () => {
   if (!confirm(t('ahpClearConfirm'))) return;
   judgments = createJudgments();
+  ahpDraft = null;
   afterJudgmentChange();
 };
-$('calculate').onclick = () => calculate();
+$('calculate').onclick = () => op === 'ahp_topsis' && ahpDraft ? submitDraft(true) : calculate();
 $('cancel').onclick = () => invalidate('CANCELLED');
 $('step-precision').onclick = $('precision').onclick = () => { full = !full; render(); };
 $('lang').onclick = () => {

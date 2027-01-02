@@ -341,6 +341,192 @@ def responsive(page, shots):
     expect(el('#ahp-exact')).to_have_value('3')
 
 
+# Capture requests before transfer. Keep the real callback so a reply queued before
+# cancellation can be delivered even after the SDK has detached the old Worker.
+TRACE = '''
+    window.trace = [];
+    window.held = [];
+    const record = (type, data = {}) => trace.push({type, state: document.body?.dataset.state, ...data});
+    new MutationObserver(() => record('state', {error: document.querySelector('#error').textContent}))
+        .observe(document, {subtree: true, attributes: true, attributeFilter: ['data-state']});
+    window.Worker = class extends Worker {
+        constructor(...args) {
+            super(...args);
+            this.addEventListener('error', e => record('worker-error', {message: e.message}));
+            this.addEventListener('message', event => {
+                const {type, generation, requestId, error} = event.data;
+                record(type, {generation, requestId, kind: error?.kind, code: error?.code});
+                if (type !== 'RESULT' || !window.hold || window.hold !== this.op) return;
+                window.hold = null;
+                event.stopImmediatePropagation();
+                const receive = this.onmessage;
+                held.push(() => receive.call(this, event));
+            }, true);
+        }
+        postMessage(message, ...args) {
+            const {type, generation, requestId, request} = message;
+            this.generation = generation;
+            this.op = request?.op;
+            const values = request?.judgment?.values ?? (this.op === 'ahp_weights' ? request.values : []);
+            record(type, {generation, requestId, op: this.op, values: Array.from(values)});
+            super.postMessage(message, ...args);
+        }
+        terminate() {
+            record('terminate', {generation: this.generation});
+            super.terminate();
+        }
+    };
+'''
+
+
+def equipment(page, ratio):
+    state(page, 'SUCCESS')
+    leader, order, weights = ('C', [3, 2, 1], [0.75, 0.25]) if ratio == 3 else ('A', [1, 2, 3], [0.25, 0.75])
+    ranks(page, order)
+    winner = page.locator('#ranking tr[data-rank="1"]')
+    expect(winner.locator('button')).to_have_text(re.compile(f' {leader}$'))
+    assert float(winner.get_attribute('data-score')) == 0.75
+    expect(page.locator('#quick-result strong')).to_have_text(re.compile(f' {leader}$'))
+    assert raw_weights(page) == numbers(page, '[data-weight]', 'weight') == weights
+    runs = page.evaluate("trace.filter(e => e.type === 'RUN').slice(-2)")
+    assert [r['op'] for r in runs] == ['ahp_weights', 'ahp_topsis'], runs
+    assert all(r['values'] == [1, ratio, 1 / ratio, 1] for r in runs), runs
+
+
+def no_outcome(page):
+    el = page.locator
+    assert el('body').get_attribute('data-state') == 'DIRTY'
+    assert diagnostics(page)['status'] == 'pending'
+    assert not el('#ranking, [data-weight], .ahp-rawweights, #grid [data-rank], #grid .wbar, #heatmap button').count()
+    assert el('#distance canvas').evaluate('c => c.width') == 0
+    assert el('#quick-result').text_content() == ''
+    for selector in ('#quick-result', '#research', '#output'):
+        expect(el(selector)).to_be_hidden()
+    for selector in ('#export-results', '#generate-code'):
+        expect(el(selector)).to_be_disabled()
+
+
+def exact_edits(page, width):
+    el = page.locator
+    page.set_viewport_size({'width': width, 'height': 844})
+    el('#reset').click()
+    el('#method').select_option('ahp_topsis')
+    exact = el('#ahp-exact')
+    exact.fill('3')
+    el('#ahp-apply').click()
+    equipment(page, 3)
+    exact.fill('1/3')
+    el('#calculate').click()
+    equipment(page, 1 / 3)
+    exact.fill('3')
+    exact.press('Enter')
+    equipment(page, 3)
+    invalid_edits(page)
+
+
+def invalid_edits(page):
+    el = page.locator
+    exact = el('#ahp-exact')
+    count = page.evaluate("trace.filter(e => e.type === 'RUN').length")
+    for action in ('#ahp-apply', '#calculate', 'Enter'):
+        exact.fill('1/0')
+        if action == 'Enter':
+            exact.press('Enter')
+        else:
+            el(action).click()
+        no_outcome(page)
+        expect(exact).to_have_value('1/0')
+        expect(exact).to_be_focused()
+        expect(exact).to_have_attribute('aria-invalid', 'true')
+        expect(el('#ahp-error')).to_contain_text(re.compile('denominator|分母'))
+    exact.fill('')
+    for char in '1/3':
+        page.keyboard.type(char)
+        expect(exact).to_be_focused()
+        no_outcome(page)
+        assert exact.get_attribute('aria-invalid') is None and not el('#ahp-error').text_content()
+    expect(exact).to_have_value('1/3')
+    expect(el('#ahp-readout')).to_contain_text(re.compile('not applied|未应用', re.I))
+    assert page.evaluate("trace.filter(e => e.type === 'RUN').length") == count
+    el('#calculate').click()
+    equipment(page, 1 / 3)
+    expect(el('#ahp-error')).to_be_empty()
+    exact.fill('1/')
+    exact.press('Escape')
+    expect(exact).to_have_value('1/3')
+    equipment(page, 1 / 3)
+    el('#ahp-clear-pair').click()
+    exact.fill('1')
+    exact.press('Escape')
+    expect(exact).to_have_value('')
+    expect(el('#ahp-rail')).to_have_attribute('data-unfilled', 'true')
+    no_outcome(page)
+    exact.fill('1')
+    el('#calculate').click()
+    state(page, 'SUCCESS')
+    assert raw_weights(page) == [0.5, 0.5]
+
+
+def draft_identity(page):
+    el = page.locator
+    page.set_viewport_size({'width': 1440, 'height': 900})
+    el('#example').select_option('4')
+    el('#ahp-jump').select_option('2')
+    exact = el('#ahp-exact')
+    exact.fill('1/3')
+    el('#ahp-jump').select_option('0')
+    expect(el('#ahp-jump')).to_have_value('2')
+    expect(el('#ahp-rail')).to_be_disabled()
+    for control in ('#lang', '#theme', '#lang', '#theme', '#ahp-mode-matrix', '#ahp-cell-0-1', '#ahp-mode-pairs'):
+        el(control).click()
+        expect(exact).to_have_value('1/3')
+    el('#method').select_option('entropy_topsis')
+    el('#calculate').click()
+    state(page, 'SUCCESS')
+    el('#add-col').click()
+    el('#remove-col-0').click()
+    el('#method').select_option('ahp_topsis')
+    expect(el('#ahp-jump')).to_have_value('0')
+    expect(exact).to_have_value('1/3')
+    no_outcome(page)
+    el('#calculate').click()
+    el('#ahp-mode-matrix').click()
+    expect(el('#ahp-cell-0-1')).to_have_text('1/3')
+    assert '1 / 3' in el('#ahp-progress').inner_text()
+    el('#ahp-mode-pairs').click()
+
+
+def delayed_replies(page):
+    el = page.locator
+    el('#reset').click()
+    el('#method').select_option('ahp_topsis')
+    exact = el('#ahp-exact')
+    exact.fill('3')
+    el('#ahp-apply').click()
+    equipment(page, 3)
+    # Retire a diagnostic on input, then a ranking on a method switch.
+    for index, op in enumerate(('ahp_weights', 'ahp_topsis')):
+        page.evaluate('op => window.hold = op', op)
+        el('#calculate').click()
+        page.wait_for_function('n => held.length === n', arg=index + 1)
+        state(page, 'COMPUTING')
+        if index == 0:
+            exact.fill('1/3')
+        else:
+            el('#method').select_option('entropy_topsis')
+        assert el('body').get_attribute('data-state') == 'DIRTY'
+    el('#method').select_option('ahp_topsis')
+    expect(exact).to_have_value('1/3')
+    exact.fill('3')
+    el('#calculate').click()
+    equipment(page, 3)
+    count = page.evaluate('trace.length')
+    page.evaluate('async () => { held.pop()(); held.pop()(); await new Promise(requestAnimationFrame); }')
+    assert page.evaluate('trace.length') == count
+    equipment(page, 3)
+    expect(el('#error')).to_be_hidden()
+
+
 def rapid_edits(page):
     el = page.locator
     el('#reset').click()
@@ -350,23 +536,25 @@ def rapid_edits(page):
     for token in ('9', '2', '7', '4'):
         el('#ahp-exact').fill(token)
         el('#ahp-apply').click()
-    settle(page)
     state(page, 'SUCCESS')
     expect(el('#ahp-exact')).to_have_value('4')
     raw = raw_weights(page)
     assert len(raw) == 2 and math.isclose(sum(raw), 1, rel_tol=1e-12), raw
-    # Switching the method while a run is in flight must leave no stale ranking.
+    # Hold the diagnostic until after the switch; the call is provably in flight.
+    page.evaluate("window.hold = 'ahp_weights'")
     el('#calculate').click()
+    page.wait_for_function('() => held.length === 1')
     el('#method').select_option('entropy_topsis')
     state(page, 'DIRTY')
-    page.wait_for_timeout(400)
+    page.evaluate('async () => { held.pop()(); await new Promise(requestAnimationFrame); }')
     state(page, 'DIRTY')
     expect(el('#ranking')).to_have_count(0)
     # The judgments survive the switch and the ranking returns on the same data.
     el('#method').select_option('ahp_topsis')
-    settle(page)
     state(page, 'SUCCESS')
     expect(el('#ahp-exact')).to_have_value('4')
+    ranks(page, [3, 2, 1])
+    assert raw_weights(page) == [0.8, 0.2]
 
 
 def demo(page, shots):
@@ -413,16 +601,26 @@ def run(browser, url, shots):
     context.on('page', lambda page: page.on('pageerror', lambda e: errors.append(str(e))))
     page = context.new_page()
     page.on('dialog', handle_dialog)
+    page.add_init_script(TRACE)
+    page.on('requestfailed', lambda req: errors.append((req.url, req.failure)))
     page.goto(url)
     state(page, 'SUCCESS')
-    acceptance(page, shots)
-    demo(page, shots)
-    editor_behaviour(page)
-    identity(page)
-    orders(page)
-    responsive(page, shots)
-    rapid_edits(page)
-    assert not errors, errors
+    try:
+        acceptance(page, shots)
+        demo(page, shots)
+        editor_behaviour(page)
+        identity(page)
+        orders(page)
+        responsive(page, shots)
+        rapid_edits(page)
+        for width in (1440, 390):
+            exact_edits(page, width)
+        draft_identity(page)
+        delayed_replies(page)
+        assert not errors, errors
+    except Exception:
+        print('Worker trace:', page.evaluate('trace.slice(-50)'), 'errors:', errors, flush=True)
+        raise
     for method, address, body in requests:
         resource = urlsplit(address)
         assert (resource.scheme, resource.netloc) == (target.scheme, target.netloc), address

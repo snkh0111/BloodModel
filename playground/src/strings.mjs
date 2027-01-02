@@ -105,6 +105,8 @@ export const strings = {
   ahpSideB: ['“{b}” matters more', '“{b}”更重要'],
   ahpExact: ['Exact value', '精确数值'],
   ahpApply: ['Apply', '应用'],
+  ahpDraft: ['Not applied · Apply, calculate or undo before changing comparisons.', '未应用 · 请先应用、计算或撤销，再切换比较。'],
+  ahpUndo: ['Undo edit', '撤销编辑'],
   ahpClearPair: ['Clear this comparison', '清除此比较'],
   ahpFill: ['Fill unfilled with 1', '未填项填 1'],
   ahpFillTitle: ['Set every comparison you have not answered to equally important. Answered comparisons are kept.', '把你尚未回答的比较全部设为同等重要，已填写的比较保持不变。'],
